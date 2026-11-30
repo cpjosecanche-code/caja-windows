@@ -1,0 +1,61 @@
+{
+  "name": "caja-modelorama",
+  "productName": "Caja Modelorama",
+  "version": "1.0.0",
+  "description": "Caja del punto de venta de los Modeloramas San José (Tenabo) y Pioneros (Hecelchakán)",
+  "author": "José Manuel",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "preparar": "node scripts/preparar-caja.js",
+    "revisar": "node --check src/main.js && node --check src/preload.js && node --check src/app-puente.js && node scripts/preparar-caja.js",
+    "start": "npm run preparar && electron .",
+    "instalador": "npm run preparar && electron-builder --win --x64 --publish never",
+    "publicar": "npm run preparar && electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "mx.modelorama.caja",
+    "productName": "Caja Modelorama",
+    "artifactName": "Caja-Modelorama-Setup-${version}.${ext}",
+    "files": [
+      "src/**/*",
+      "app/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Caja Modelorama",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "cpjosecanche-code",
+        "repo": "caja-windows",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+name: Instalador de Windows
+
+# - Cada cambio en main: revisión rápida (que la caja se arme bien).
+# - Etiqueta vX.Y.Z (igual a "version" de package.json): arma el instalador .exe y lo publica
+#   en Releases; las cajas lo descargan e instalan solas.
+# - "Run workflow" a mano: arma el instalador de prueba (se descarga en Artifacts) sin publicarlo.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  revisar:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run revisar
+
+  windows:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run revisar
+      - name: La etiqueta debe ser igual a la versión
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "v$V" != "$GITHUB_REF_NAME" ]; then echo "package.json dice $V y la etiqueta es $GITHUB_REF_NAME"; exit 1; fi
+      - name: Armar y publicar el instalador
+        if: github.ref_type == 'tag'
+        run: npm run publicar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Armar el instalador de prueba
+        if: github.ref_type != 'tag'
+        run: npm run instalador
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: dist/*.exe
+          if-no-files-found: error
