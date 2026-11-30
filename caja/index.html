@@ -443,6 +443,7 @@ const MENSAJES = {
   tarjeta_no_valida: 'El monto con tarjeta no es válido.',
   efectivo_insuficiente: 'No alcanza el efectivo.',
   todavia_no_toca: 'Todavía no toca el retiro de seguridad.',
+  retiro_mayor: 'No hay tanto efectivo en la caja (sin contar el fondo). Cuenta de nuevo cuánto vas a sacar.',
   desglose_no_cuadra: 'Los billetes no suman exactamente el monto del retiro.',
   categoria_no_valida: 'Elige el tipo de gasto.',
   falta_concepto: 'Escribe el concepto.',
@@ -1485,14 +1486,14 @@ function abrirCantidad() {
 
 // F10: salidas de dinero de la caja
 function abrirSalidas() {
-  const op = [['1', '💵 Retiro de seguridad', abrirRetiro], ['2', '🧾 Gasto', abrirGasto], ['3', '🚚 Pago a proveedor', abrirProveedor], ['4', '🍾 Envases (devolver depósito / comprar envase)', abrirEnvases], ['5', '💳 Saldo a proveedor (la mercancía ya llegó)', abrirSaldoProveedor]];
+  const op = [['1', '💵 Retiro de seguridad', abrirRetiro], ['2', '🧾 Gasto', abrirGasto], ['3', '🚚 Pago a proveedor', abrirProveedor], ['4', '🍾 Envases (devolver depósito / comprar envase)', abrirEnvases], ['5', '💳 Saldo a proveedor (la mercancía ya llegó)', abrirSaldoProveedor], ['6', '💰 Retiro voluntario (monto libre, con autorización)', abrirRetiroVoluntario]];
   abrirModal(`<h2>Salidas de la caja</h2>
     <div style="display:grid;gap:8px">${op.map(([k, t]) => `<button class="sec" data-sal="${k}" style="justify-content:flex-start;font-size:18px;padding:12px">${t} <kbd>${k}</kbd></button>`).join('')}</div>
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cerrar <kbd>Esc</kbd></button></div>`);
   const elegir = k => { const o = op.find(x => x[0] === k); if (o) { cerrarModal(); o[2](); } };
   $('modal').querySelectorAll('[data-sal]').forEach(b => b.onclick = () => elegir(b.dataset.sal));
   const caja = $('modal').querySelector('[data-sal]').parentNode;
-  caja.onkeydown = e => { if (/^[1-5]$/.test(e.key)) { e.preventDefault(); elegir(e.key); } };
+  caja.onkeydown = e => { if (/^[1-6]$/.test(e.key)) { e.preventDefault(); elegir(e.key); } };
   setTimeout(() => caja.querySelector('button').focus(), 30);
 }
 
@@ -2056,6 +2057,44 @@ function abrirRetiro() {
 }
 
 // =====================================================================
+//  Retiro voluntario (paso 46): monto libre, en cualquier momento.
+//  Solo con autorización del encargado o del propietario (NIP), o del propietario por celular.
+// =====================================================================
+function abrirRetiroVoluntario() {
+  if (necesitaInternet()) return;
+  abrirModal(`<h2>Retiro voluntario</h2>
+    <p>Para sacar dinero a la caja fuerte <b>antes</b> de que toque el retiro de seguridad. Escribe cuántos billetes de cada uno sacas:</p>
+    ${htmlConteo('rv')}
+    <label>Motivo (opcional)</label><input id="rvMotivo" placeholder="Ej. mucho billete grande en la caja">
+    ${htmlAutorizacion('rva', 'la da el encargado o el propietario', true)}
+    <div id="rvMsg"></div>
+    <div class="pie"><button class="sec" onclick="cerrarModal()">Cancelar <kbd>Esc</kbd></button><button id="rvOk" class="verde" disabled>Registrar retiro e imprimir</button></div>`);
+  activarConteo('rv', t => $('rvOk').disabled = !(t > 0));
+  activarRemoto('rva', () => {
+    const { total } = leerConteo('rv');
+    if (!(total > 0)) { msg('rvMsg', 'Primero escribe cuántos billetes sacas.'); return null; }
+    const m = $('rvMotivo').value.trim();
+    return { tipo: 'retiro', monto: total, descripcion: 'Retiro voluntario' + (m ? ': ' + m : ''), enviar: () => $('rvOk').click() };
+  });
+  $('rvOk').onclick = async () => {
+    const { desglose, total } = leerConteo('rv');
+    if (!(total > 0)) { msg('rvMsg', 'Primero escribe cuántos billetes sacas.'); return; }
+    $('rvOk').disabled = true;
+    const r = await rpc('retiro_voluntario', { p_turno: S.estado.turno.id, p_desglose: desglose,
+      p_motivo: $('rvMotivo').value.trim() || null, ...leerAutorizacion('rva') });
+    $('rvOk').disabled = false;
+    if (!r || !r.ok) { msg('rvMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 46 en Supabase.' : textoError(r)); return; }
+    imprimirSalida('RETIRO VOLUNTARIO', [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro voluntario'], ['Destino', 'Caja fuerte'],
+      ['Autorizó', r.autorizo || ''], ['Motivo', r.motivo || '—']], r.desglose);
+    cerrarModal();
+    await refrescarEstado();
+    pintarAvisoRetiro(S.estado.turno && S.estado.turno.retiro);
+    abrirModal(`<h2>Retiro registrado</h2><div class="msg ok">Guarda ${dinero(r.monto)} con su ticket en la caja fuerte.</div>
+      <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
+  };
+}
+
+// =====================================================================
 //  Gastos
 // =====================================================================
 function abrirGasto() {
@@ -2596,23 +2635,50 @@ async function sincronizar() {
 //  El efectivo se muestra como una CUENTA que suma exacto lo que debe haber (paso 45).
 //  Cancelaciones y productos quitados van aparte: solo informan, no se suman ni se restan.
 // =====================================================================
+// Desglose de lo cobrado: productos y depósitos de envase, cada uno en efectivo y con tarjeta.
+// El depósito de una venta se cuenta primero en efectivo (lo mismo que hace el paso 46 venta por venta).
+function desgloseVentas(r) {
+  const v = x => Number(x || 0), k = r.cuenta, sep = k && k.depositos_efectivo !== undefined;
+  const efe = k ? v(k.ventas_efectivo) : v(r.vendido) - v(r.tarjeta) + v(r.depositos_cobrados);
+  const tj = k ? v(k.tarjeta) : v(r.tarjeta);
+  const dep = k ? v(k.depositos_en_ventas) : v(r.depositos_cobrados);
+  if (!sep) return { exacto: false, efe, tj, dep };   // sin el paso 46 no se sabe con qué se pagó cada depósito
+  const depEf = v(k.depositos_efectivo), depTj = Math.max(0, dep - depEf);
+  return { exacto: true, efe, tj, dep, depEf, depTj, prodEf: efe - depEf, prodTj: tj - depTj };
+}
 function cuentaCorteX(r) {
-  const v = x => Number(x || 0), k = r.cuenta;
+  const v = x => Number(x || 0), k = r.cuenta, sep = k && k.efectivo_productos !== undefined;   // sep: paso 46 instalado
+  // Todos los renglones se muestran siempre, aunque estén en $0 (pedido de José Manuel, 29 nov)
   const c = k ? [
     ['Fondo inicial', k.fondo],
-    ['+ Ventas cobradas en efectivo', k.ventas_efectivo, v(k.depositos_en_ventas) ? `ya sin cancelaciones · incluye ${dinero(k.depositos_en_ventas)} de depósito de envase` : 'ya sin cancelaciones'],
-    ...(v(k.entradas) ? [['+ Entradas de efectivo', k.entradas]] : []),
-    ['− Retiros de seguridad', k.retiros], ['− Gastos de la caja', k.gastos], ['− Pagos a proveedor (de la caja)', k.proveedores],
-    ...(v(k.depositos_devueltos) ? [['− Depósitos de envase devueltos', k.depositos_devueltos]] : []),
-    ...(v(k.envases_comprados) ? [['− Envases comprados', k.envases_comprados]] : []),
+    ...(sep ? [['+ Ventas cobradas en efectivo', k.efectivo_productos, 'solo productos (sin depósitos de envase)'],
+               ['+ Depósitos de envase cobrados', k.depositos_efectivo, 'en efectivo']]
+            : [['+ Ventas cobradas en efectivo', k.ventas_efectivo, `ya sin cancelaciones · incluye ${dinero(k.depositos_en_ventas)} de depósito de envase`]]),
+    ['+ Entradas de efectivo', k.entradas, 'cambio, morralla, la trae el propietario…'],
+    ...(sep ? [['− Devoluciones de dinero a clientes', k.devoluciones_clientes, 'cancelaciones y devoluciones de ventas']] : []),
+    ['− Depósitos de envase devueltos', k.depositos_devueltos],
+    ['− Envases comprados', k.envases_comprados],
+    ...(sep ? [['− Retiros de seguridad', k.retiros_seguridad], ['− Retiros voluntarios', k.retiros_voluntarios],
+               ...(v(k.retiros_otros) ? [['− Otros retiros', k.retiros_otros]] : [])]
+            : [['− Retiros', k.retiros]]),
+    ['− Gastos de la caja', k.gastos],
+    ['− Pagos a proveedor (de la caja)', k.proveedores],
     ...(Math.abs(v(k.otros)) >= 0.01 ? [[(v(k.otros) < 0 ? '− ' : '+ ') + 'Otros movimientos', Math.abs(v(k.otros))]] : [])
   ] : [   // sin el paso 45: aproximado con lo que manda el Corte X de antes
     ['Fondo inicial', r.fondo_inicial], ['+ Ventas en efectivo', v(r.vendido) - v(r.tarjeta) + v(r.depositos_cobrados)],
-    ...(v(r.entradas) ? [['+ Entradas de efectivo', r.entradas]] : []),
-    ['− Retiros', r.retiros], ['− Gastos de la caja', r.gastos], ['− Pagos a proveedor', r.proveedores],
-    ...(v(r.depositos_devueltos) ? [['− Depósitos de envase devueltos', r.depositos_devueltos]] : []),
-    ...(v(r.envases_comprados) ? [['− Envases comprados', r.envases_comprados]] : [])];
-  return { cuenta: c, debe: k ? k.debe_haber : r.efectivo_esperado, tarjeta: k ? k.tarjeta : r.tarjeta,
+    ['+ Entradas de efectivo', r.entradas], ['− Depósitos de envase devueltos', r.depositos_devueltos], ['− Envases comprados', r.envases_comprados],
+    ['− Retiros', r.retiros], ['− Gastos de la caja', r.gastos], ['− Pagos a proveedor', r.proveedores]];
+  // Resumen de lo vendido (solo informa; la cuenta del efectivo es la de abajo)
+  const dsg = desgloseVentas(r);   // productos y depósitos de envase, cada uno en efectivo y con tarjeta (29 nov)
+  const resumen = [['Tickets', String(r.ventas || 0)], ['Vendido (productos)', dinero(r.vendido)],
+    ...(dsg.exacto ? [['· En efectivo', dinero(dsg.prodEf)], ['· Con tarjeta', dinero(dsg.prodTj)]] : []),
+    ['Depósitos de envase cobrados', dinero(dsg.dep)],
+    ...(dsg.exacto ? [['· En efectivo', dinero(dsg.depEf)], ['· Con tarjeta', dinero(dsg.depTj)]]
+                   : [['· Efectivo / tarjeta: falta instalar el paso 46', '—']]),
+    ['Total cobrado (productos + depósitos)', dinero(dsg.efe + dsg.tj)],
+    ['· En efectivo', dinero(dsg.efe)], ['· Con tarjeta', dinero(dsg.tj)],
+    ...(sep ? [['Devuelto a clientes (efectivo)', dinero(k.devoluciones_clientes)]] : [])];
+  return { cuenta: c, resumen, debe: k ? k.debe_haber : r.efectivo_esperado, tarjeta: k ? k.tarjeta : r.tarjeta,
            cobrosTj: k ? k.cobros_tarjeta : null, cambios: k ? v(k.cambios_pago) : 0, aprox: !k };
 }
 function abrirCorteX() {
@@ -2642,7 +2708,9 @@ function abrirCorteX() {
       ${htmlRechazadas(sy.rechazadas)}
       ${r.retiro && r.retiro.aviso ? `<div class="msg err">Retiro de seguridad pendiente${r.retiro.bloqueado ? ' (caja bloqueada)' : ''}.</div>` : ''}
       ${x.aprox ? '<div class="msg aviso">Falta instalar el paso 45: la cuenta es aproximada.</div>' : ''}
-      <h3 style="margin:10px 0 4px;font-size:17px">Efectivo</h3>
+      <h3 style="margin:10px 0 4px;font-size:17px">Ventas</h3>
+      <table>${x.resumen.map(([t, m]) => `<tr><td${t[0] === '·' ? ' style="padding-left:28px" class="suave"' : ''}>${esc(t)}</td><td class="num">${esc(m)}</td></tr>`).join('')}</table>
+      <h3 style="margin:14px 0 4px;font-size:17px">Efectivo (entradas y salidas)</h3>
       <table>${x.cuenta.map(([t, m, nota]) => `<tr><td>${esc(t)}${nota ? `<br><small class="suave">${esc(nota)}</small>` : ''}</td><td class="num">${dinero(m)}</td></tr>`).join('')}
         <tr><td style="border-top:2px solid var(--texto)"><b>= EFECTIVO QUE DEBE HABER</b></td><td class="num" style="border-top:2px solid var(--texto);font-size:22px;font-weight:800">${dinero(x.debe)}</td></tr></table>
       <h3 style="margin:14px 0 4px;font-size:17px">Tarjeta (Clip)</h3>
@@ -2659,6 +2727,7 @@ function abrirCorteX() {
     $('modal').style.width = 'min(680px, 96vw)';
     $('cxImp').onclick = () => imprimirSalida('CORTE X (sin cerrar)', [['Consultó', r.consulto], ['Cajero', r.cajero],
       ['Abrió', new Date(r.abierto_en).toLocaleString('es-MX')], ['Ventas', String(r.ventas)], ['Vendido', dinero(r.vendido)],
+      ['VENTAS', ''], ...x.resumen,
       ['EFECTIVO', ''], ...x.cuenta.map(([t, m]) => [t, dinero(m)]), ['= DEBE HABER', dinero(x.debe)],
       ['TARJETA (Clip)', dinero(x.tarjeta)],
       ...(sy.pendientes ? [['OJO: sin subir', sy.pendientes + ' operaciones']] : []),
@@ -2717,7 +2786,11 @@ async function abrirCorte() {
     <div class="pie"><button class="sec" onclick="cerrarModal()">Regresar <kbd>Esc</kbd></button><button id="coOk" class="rojo grande">Hacer corte</button></div>`);
   $('modal').style.width = 'min(720px, 96vw)';
   const retiroDe = t => Math.max(0, Math.round((t - tope) * 100) / 100);
-  const sinMotivo = () => { $('coMotivoW').classList.add('oculto'); $('coMotivo').value = ''; };
+  // (29 nov) Si SOBRA efectivo, al cajero no se le dice: solo se le avisa cuando FALTA.
+  // El sobrante queda anotado en el corte para que lo revise el propietario.
+  let sobranteOculto = false;
+  const NOTA_SOBRANTE = 'Sobrante de efectivo: no se le mostró al cajero (lo revisa el propietario).';
+  const sinMotivo = () => { $('coMotivoW').classList.add('oculto'); $('coMotivo').value = ''; sobranteOculto = false; };
   activarConteo('co', t => {
     $('coRetiroW').classList.toggle('oculto', retiroDe(t) === 0);
     $('coRetiroMonto').textContent = dinero(retiroDe(t));
@@ -2744,14 +2817,19 @@ async function abrirCorte() {
     if (!/^[0-9]{4}$/.test($('coNip').value)) { msg('coMsg', 'Escribe tu NIP.'); return; }
     if (!MODO_DUENO && !RED.sin22 && (sinRed || RED.sin)) { await corteSinInternet(c, ret > 0 ? cr.desglose : null); return; }
     const args = { p_turno: S.estado.turno.id, p_nip: $('coNip').value, p_desglose: c.desglose,
-      p_motivo_diferencia: $('coMotivoW').classList.contains('oculto') ? null : ($('coMotivo').value.trim() || null),
+      p_motivo_diferencia: $('coMotivoW').classList.contains('oculto') ? null
+        : ($('coMotivo').value.trim() ? $('coMotivo').value.trim() + (sobranteOculto ? ' · ' + NOTA_SOBRANTE : '') : null),
       p_tarjeta_clip: num($('coClip').value), p_desglose_retiro: ret > 0 ? cr.desglose : null };
     if ($('coSeg') && num($('coSeg').value) > 0) {
       const a = leerAutorizacion('cos');
       Object.assign(args, { p_segundo_conteo: num($('coSeg').value), p_segundo_por: a.p_autoriza, p_nip_segundo: a.p_nip_autoriza });
     }
     $('coOk').disabled = true;
-    const r = await rpc('hacer_corte', args);
+    let r = await rpc('hacer_corte', args);
+    // Solo sobra efectivo (la tarjeta cuadra): se cierra sin decirle nada al cajero
+    if (r && !r.ok && r.motivo === 'hay_diferencia' && !MODO_DUENO && r.tipo === 'sobrante' && !Number(r.diferencia_tarjeta || 0)) {
+      r = await rpc('hacer_corte', { ...args, p_motivo_diferencia: NOTA_SOBRANTE });
+    }
     $('coOk').disabled = false;
     if (!r.ok && r.motivo === 'error_red' && r.red && !MODO_DUENO && !RED.sin22) {
       msg('coMsg', 'Se fue el internet. Presiona otra vez <Hacer corte> para guardarlo sin internet.'.replace(/[<>]/g, '"'));
@@ -2760,10 +2838,12 @@ async function abrirCorte() {
     if (!r.ok) {
       if (r.motivo === 'hay_diferencia') {
         const dTj = Number(r.diferencia_tarjeta || 0);
+        const ocultar = !MODO_DUENO && r.tipo === 'sobrante';   // el sobrante no se le muestra al cajero
+        sobranteOculto = ocultar;
         $('coDifTxt').innerHTML =
-          (r.tipo ? `<div class="msg err">Efectivo: hay un ${esc(r.tipo.toUpperCase())}.</div>` : '')
+          (r.tipo && !ocultar ? `<div class="msg err">Efectivo: hay un ${esc(r.tipo.toUpperCase())}.</div>` : '')
           + (dTj && !$('coTjAviso').textContent ? `<div class="msg err">Tarjeta: la terminal tiene ${dinero(Math.abs(dTj))} ${dTj < 0 ? 'menos' : 'más'} que el sistema.</div>` : '')
-          + (r.se_compensan ? `<div class="msg aviso"><b>Las dos diferencias se compensan.</b> Casi siempre es un cobro que se pasó con tarjeta
+          + (r.se_compensan && !ocultar ? `<div class="msg aviso"><b>Las dos diferencias se compensan.</b> Casi siempre es un cobro que se pasó con tarjeta
               y se registró como efectivo (o al revés). Busca en Ventas (Alt+V) un ticket de ${dinero(Math.abs(dTj))}: cierra esta ventana, corrígelo con <b>Cambiar pago</b> y vuelve a hacer el corte.</div>` : '');
         $('coMotivoW').classList.remove('oculto');
         $('coMotivo').focus();
@@ -2781,23 +2861,26 @@ function terminarCorte(r, conteo, desgloseRetiro) {
   const dif = Number(r.diferencia);
   const difTj = r.tarjeta_clip == null ? 0 : Math.round((Number(r.tarjeta_clip) - Number(r.tarjeta_sistema)) * 100) / 100;
   const seCompensan = dif !== 0 && difTj !== 0 && Math.abs(dif + difTj) < 1;
+  // El cajero solo ve el efectivo cuando FALTA. Si cuadra o sobra ve lo mismo (no se distingue).
+  const verDif = MODO_DUENO || dif < 0;
   imprimirSalida('CORTE DE CAJA', [
     ['Cajero', r.cajero], ['Abrió', new Date(r.abierto_en).toLocaleString('es-MX')], ['Cerró', new Date(r.cerrado_en).toLocaleString('es-MX')],
     ['Fondo inicial', dinero(r.fondo_inicial)], ['Ventas', String(r.ventas)], ['Vendido', dinero(r.vendido)],
-    ['Efectivo esperado', dinero(r.efectivo_esperado)], ['Efectivo contado', dinero(r.efectivo_contado)],
-    [dif < 0 ? 'FALTANTE EFECTIVO' : dif > 0 ? 'SOBRANTE EFECTIVO' : 'Diferencia efectivo', dinero(Math.abs(dif))],
+    ...(verDif ? [['Efectivo esperado', dinero(r.efectivo_esperado)]] : []), ['Efectivo contado', dinero(r.efectivo_contado)],
+    ...(verDif ? [[dif < 0 ? 'FALTANTE EFECTIVO' : dif > 0 ? 'SOBRANTE EFECTIVO' : 'Diferencia efectivo', dinero(Math.abs(dif))]] : []),
     ['Tarjeta (sistema)', dinero(r.tarjeta_sistema)], ['Tarjeta (terminal)', r.tarjeta_clip == null ? '—' : dinero(r.tarjeta_clip)],
     [difTj < 0 ? 'FALTANTE TARJETA' : difTj > 0 ? 'SOBRANTE TARJETA' : 'Diferencia tarjeta', dinero(Math.abs(difTj))],
-    ...(seCompensan ? [['Nota', 'Efectivo y tarjeta se compensan']] : []),
+    ...(seCompensan && verDif ? [['Nota', 'Efectivo y tarjeta se compensan']] : []),
     ['Retiro de cierre (caja fuerte)', dinero(r.retiro_cierre)], ['Queda de fondo', dinero(r.queda_de_fondo)],
     ['Productos quitados antes de cobrar', `${r.quitados || 0} (${dinero(r.quitados_importe)})`],
     ['Ventas borradas', String(r.ventas_borradas || 0)]
   ], conteo.desglose);
   abrirModal(`<h2>Corte terminado</h2>
-    ${dif === 0 ? '<div class="msg ok">El efectivo cuadra.</div>' : `<div class="msg err">Efectivo: ${dif < 0 ? 'faltante' : 'sobrante'} de ${dinero(Math.abs(dif))}.</div>`}
+    ${!verDif ? `<div class="msg ok">Efectivo contado: ${dinero(r.efectivo_contado)}. Quedó registrado.</div>`
+      : dif === 0 ? '<div class="msg ok">El efectivo cuadra.</div>' : `<div class="msg err">Efectivo: ${dif < 0 ? 'faltante' : 'sobrante'} de ${dinero(Math.abs(dif))}.</div>`}
     ${difTj === 0 ? (r.tarjeta_clip == null ? '' : '<div class="msg ok">La tarjeta cuadra.</div>')
       : `<div class="msg err">Tarjeta: ${difTj < 0 ? 'faltante' : 'sobrante'} de ${dinero(Math.abs(difTj))} (sistema ${dinero(r.tarjeta_sistema)}, terminal ${dinero(r.tarjeta_clip)}).</div>`}
-    ${seCompensan ? '<div class="msg aviso">El efectivo y la tarjeta se compensan: quedó anotado para que el propietario lo revise.</div>' : ''}
+    ${seCompensan && verDif ? '<div class="msg aviso">El efectivo y la tarjeta se compensan: quedó anotado para que el propietario lo revise.</div>' : ''}
     ${r.retiro_cierre > 0 ? `<div class="msg aviso">Lleva ${dinero(r.retiro_cierre)} a la caja fuerte con su ticket.</div>` : ''}
     <p>Se quedan <b>${dinero(r.queda_de_fondo)}</b> en la caja para el siguiente turno.</p>
     <div class="pie"><button class="sec" id="coRet">Imprimir ticket del retiro</button><button autofocus id="coFin">Terminar</button></div>`, () => salirAEmpleados());
