@@ -1175,7 +1175,7 @@ function promosDe(productoId) {
       && (pr.tienda_id == null || pr.tienda_id === S.estado.tienda_id)
       && new Date(pr.inicio) <= ahora && ahora <= new Date(pr.fin))
     .map(pr => { const pt = pr.precios_tienda || {}, precio = Number(pt[S.estado.tienda_id] != null ? pt[S.estado.tienda_id] : pr.precio);
-      return { n: pr.cantidad, precio, nombre: (pr.nombre ? pr.nombre + ' — ' : '') + `${pr.cantidad} por ${dinero(precio)}` }; })
+      return { id: pr.id, n: pr.cantidad, precio, nombre: (pr.nombre ? pr.nombre + ' — ' : '') + `${pr.cantidad} por ${dinero(precio)}` }; })
     .sort((x, y) => y.n - x.n).slice(0, 1);
 }
 // Las promociones se vuelven a leer cada 5 minutos (por si una empieza o termina a media jornada)
@@ -3034,7 +3034,14 @@ function cobrarSinInternet(id, d) {
   const n = (Number(leerLS('caja-folio-local', 0)) || 0) + 1; guardarLS('caja-folio-local', n);
   const folio = 'SI-' + n, ahora = new Date();
   const dias = Number((S.estado.configuracion || {}).dias_devolucion_envase || 3);
-  encolar('venta', { turno_id: S.estado.turno.id, renglones: d.renglones, cliente: null, tarjeta,
+  // Paso 48: cada producto lleva el precio y la promoción que vio el cajero; la nube guarda la venta con ESOS precios
+  const renglones = d.renglones.map(r => {
+    const l = S.lineas.find(x => x.producto_id === r.producto_id);
+    if (!l) return r;
+    const pr = promosDe(l.producto_id)[0];
+    return { ...r, precio_caja: l.precio, ...(pr && l.cantidad >= pr.n ? { promo_caja: { id: pr.id, cantidad: pr.n, precio: pr.precio } } : {}) };
+  });
+  encolar('venta', { turno_id: S.estado.turno.id, renglones, cliente: null, tarjeta,
     recibido: efectivo > 0 ? d.recibido : null, total_caja: total }, id, { folio_local: folio });
   return { ok: true, sin_internet: true, folio, fecha: ahora.toISOString(),
     total_productos: d.prod, deposito: S.deposito.monto, deposito_detalle: S.deposito.detalle,

@@ -30,5 +30,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 
 ## Plan (claude/plan_app_windows.md en el Proyecto)
 - Etapa 1 (esta): caja instalable + impresión silenciosa + arranque automático + actualizaciones.
-- Etapa 2a (versión 1.1.0): base local SQLite. Etapa 2b: en la nube, respetar el precio de la venta sin internet. Etapa 3: resto de funciones sin internet con NIP local.
+- Etapa 2a (versión 1.1.0): base local SQLite.
+- Etapa 2b (versión 1.1.1 + paso 48 en Supabase): la venta sin internet manda en cada renglón `precio_caja` y `promo_caja`
+  ({id, cantidad, precio}); `cobrar()` sin internet usa `lineas_caja()` con esos precios (si faltan o vienen mal, cobra como antes).
+- Etapa 3: resto de funciones sin internet con NIP local.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).
