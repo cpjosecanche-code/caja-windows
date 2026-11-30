@@ -15,8 +15,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 
 ## Sacar una versión nueva
 1. Subir `version` en `package.json` (1.0.0 → 1.0.1).
-2. Commit en `main`, luego etiqueta `vX.Y.Z` igual a la versión y `git push --tags`.
-3. GitHub Actions (`.github/workflows/instalador.yml`) arma el .exe y lo publica en Releases.
+2. Commit y push a `main` (no hace falta etiqueta: desde aquí no se pueden subir etiquetas).
+3. GitHub Actions (`.github/workflows/instalador.yml`) ve que esa versión no tiene Release,
+   arma el .exe y lo publica en Releases (crea la etiqueta vX.Y.Z).
    Las cajas lo descargan solas y lo instalan al cerrar el programa o cuando están 10 min sin usar
    en la pantalla "¿Quién eres?".
 
