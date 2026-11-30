@@ -11,8 +11,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - `src/main.js`: ventana, servidor interno `app://caja` (ahí vive el localStorage de la caja: NO cambiar
   esa dirección o se pierden la cola sin internet, las huellas de NIP y la configuración de impresión),
   impresión silenciosa, arranque automático, actualizaciones (electron-updater + GitHub Releases).
-- `src/base-local.js` (etapa 2a): base SQLite `%APPDATA%\Caja Modelorama\caja.db` (better-sqlite3; si no carga,
-  node:sqlite). `app-puente.js` cambia `Storage.prototype` para que las claves `caja-*`, `espera-*` y `sb-*` de
+- `src/base-local.js` (etapa 2a): base SQLite `%APPDATA%\Caja Modelorama\caja.db` (node:sqlite, el SQLite que trae
+  Electron; better-sqlite3 no se pudo compilar en GitHub Actions). `app-puente.js` cambia `Storage.prototype` para que las claves `caja-*`, `espera-*` y `sb-*` de
   localStorage se guarden y lean de la base (y localStorage queda de copia; si la base falla, la caja sigue como antes).
   La primera vez pasa a la base lo que había en localStorage; si localStorage se borra, lo recupera de la base.
   Tabla `operaciones`: registro permanente de lo hecho sin internet (pendiente / subida / rechazada, folio real).

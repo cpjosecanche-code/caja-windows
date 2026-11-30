@@ -23,16 +23,9 @@ const DIAS_RESPALDO = 14;
 const DIAS_HISTORIAL = 120;             // operaciones ya subidas se guardan 4 meses
 
 function abrirMotor(archivo) {
-  const errores = [];
-  try {
-    const Database = require('better-sqlite3');
-    return { db: new Database(archivo), motor: 'better-sqlite3' };
-  } catch (e) { errores.push('better-sqlite3: ' + (e && e.message || e)); }
-  try {
-    const { DatabaseSync } = require('node:sqlite');
-    return { db: new DatabaseSync(archivo), motor: 'node:sqlite' };
-  } catch (e) { errores.push('node:sqlite: ' + (e && e.message || e)); }
-  throw new Error(errores.join(' | '));
+  // SQLite que ya trae Electron (node:sqlite): no hay que compilar nada.
+  const { DatabaseSync } = require('node:sqlite');
+  return { db: new DatabaseSync(archivo), motor: 'node:sqlite' };
 }
 
 const ahora = () => new Date().toISOString();
