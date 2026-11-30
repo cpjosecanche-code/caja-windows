@@ -1,8 +1,9 @@
 'use strict';
 // =====================================================================
-//  Caja Modelorama — programa de Windows (etapa 1)
+//  Caja Modelorama — programa de Windows (etapas 1 y 2a)
 //  Trae dentro la misma caja de Netlify (caja/index.html) y le agrega:
 //   · impresión directa del ticket, sin ventana
+//   · base de datos local SQLite (lo hecho sin internet, catálogo, NIP) con respaldo diario
 //   · arranque automático al prender la computadora
 //   · actualizaciones automáticas desde GitHub Releases
 //  Teclas del programa (no chocan con las de la caja):
@@ -14,6 +15,7 @@
 const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { BaseLocal } = require('./base-local');
 
 const ORIGEN = 'app://caja';                       // la caja siempre vive en esta dirección (ahí guarda sus datos)
 const CARPETA_CAJA = path.join(__dirname, '..', 'app', 'caja');
@@ -34,6 +36,7 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 
 let ventana = null;
+let base = null;   // base de datos local (src/base-local.js)
 let saliendo = false;
 const actualizacion = { estado: 'Todavía no se revisa', version: null, lista: false, updater: null };
 
@@ -60,7 +63,33 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('window-all-closed', () => app.quit());
 
+// ---------- Base de datos local ----------
+// La página la usa a través de preload.js / app-puente.js (llamadas inmediatas).
+const sinBase = () => ({ ok: false, error: base ? base.error : 'La base todavía no abre' });
+ipcMain.on('db-estado', e => { e.returnValue = base && base.ok ? { ok: true, motor: base.motor } : sinBase(); });
+ipcMain.on('db-todo', e => {
+  try { e.returnValue = base && base.ok ? { ok: true, datos: base.todo() } : sinBase(); }
+  catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.on('db-guardar', (e, k, v) => {
+  try { e.returnValue = base && base.ok ? { ok: base.guardar(k, v) } : sinBase(); }
+  catch (err) { console.error('db-guardar', k, err); e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.on('db-borrar', (e, k) => {
+  try { e.returnValue = base && base.ok ? { ok: base.borrar(k) } : sinBase(); }
+  catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+});
+app.on('will-quit', () => { if (base) base.cerrar(); });
+
 function arrancar() {
+  base = new BaseLocal(app.getPath('userData'));
+  if (base.ok) {
+    base.respaldarHoy();
+    setInterval(() => base.respaldarHoy(), 60 * 60 * 1000);   // revisa cada hora si ya toca la copia del día
+  } else {
+    console.error('Base local:', base.error);
+  }
+
   // Los archivos de la caja se sirven desde dentro del programa (funciona sin internet)
   protocol.handle('app', async req => {
     try {
@@ -257,15 +286,17 @@ async function instalarEnReposo() {
 
 async function verVersion() {
   if (!ventana) return;
-  const botones = actualizacion.lista ? ['Instalar ahora', 'Cerrar'] : ['Buscar versión nueva', 'Cerrar'];
+  const botones = [actualizacion.lista ? 'Instalar ahora' : 'Buscar versión nueva', 'Abrir carpeta de datos', 'Cerrar'];
   const c = leerConfig();
   const { response } = await dialog.showMessageBox(ventana, {
-    type: 'info', title: 'Caja Modelorama', buttons: botones, cancelId: 1, defaultId: 1, noLink: true,
+    type: 'info', title: 'Caja Modelorama', buttons: botones, cancelId: 2, defaultId: 2, noLink: true,
     message: `Caja Modelorama — versión ${app.getVersion()}`,
     detail: `Actualizaciones: ${actualizacion.estado}\n`
       + `Impresora de tickets: ${c.impresora || 'la predeterminada de Windows'} (Ctrl+Shift+P para cambiarla)\n`
-      + `Arranque automático: ${c.arranqueAutomatico === false ? 'apagado' : 'prendido'}`
+      + `Arranque automático: ${c.arranqueAutomatico === false ? 'apagado' : 'prendido'}\n\n`
+      + textoBase()
   });
+  if (response === 1) { shell.openPath(app.getPath('userData')); return; }
   if (response !== 0) return;
   if (actualizacion.lista) {
     const ok = dialog.showMessageBoxSync(ventana, {
@@ -281,4 +312,17 @@ async function verVersion() {
   } else {
     dialog.showMessageBox(ventana, { type: 'info', buttons: ['Entendido'], message: actualizacion.estado });
   }
+}
+
+function textoBase() {
+  if (!base) return 'Base de datos local: todavía no abre';
+  const r = base.resumen();
+  if (!r.ok) return 'Base de datos local: NO FUNCIONA (' + (r.error || '').slice(0, 160) + ').\nLa caja guarda como antes, en el navegador del programa.';
+  const fecha = t => t ? new Date(t).toLocaleString('es-MX') : 'todavía no';
+  return 'Base de datos local: funcionando\n'
+    + `· Por subir a la nube: ${r.pendientes}${r.ventas_pendientes ? ` (${r.ventas_pendientes} venta${r.ventas_pendientes === 1 ? '' : 's'})` : ''}\n`
+    + `· Subidas hoy (hechas sin internet): ${r.subidas_hoy}\n`
+    + (r.rechazadas_7d ? `· Rechazadas por la nube en 7 días: ${r.rechazadas_7d} (revísalas en el Panel → Inicio)\n` : '')
+    + `· Catálogo y precios guardados: ${fecha(r.catalogo)}\n`
+    + `· Último respaldo diario: ${r.ultimo_respaldo ? r.ultimo_respaldo.replace(/^caja-|\.db$/g, '') : 'todavía no'}`;
 }

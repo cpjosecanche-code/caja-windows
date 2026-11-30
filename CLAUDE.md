@@ -11,6 +11,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - `src/main.js`: ventana, servidor interno `app://caja` (ahí vive el localStorage de la caja: NO cambiar
   esa dirección o se pierden la cola sin internet, las huellas de NIP y la configuración de impresión),
   impresión silenciosa, arranque automático, actualizaciones (electron-updater + GitHub Releases).
+- `src/base-local.js` (etapa 2a): base SQLite `%APPDATA%\Caja Modelorama\caja.db` (better-sqlite3; si no carga,
+  node:sqlite). `app-puente.js` cambia `Storage.prototype` para que las claves `caja-*`, `espera-*` y `sb-*` de
+  localStorage se guarden y lean de la base (y localStorage queda de copia; si la base falla, la caja sigue como antes).
+  La primera vez pasa a la base lo que había en localStorage; si localStorage se borra, lo recupera de la base.
+  Tabla `operaciones`: registro permanente de lo hecho sin internet (pendiente / subida / rechazada, folio real).
+  Copia diaria en `respaldos\caja-AAAA-MM-DD.db` (14 días). Ctrl+Shift+U muestra el resumen.
+  Pruebas: `node scripts/probar-base.js` (en `npm run revisar` y, en Windows, dentro de Electron antes de publicar).
 - Configuración por computadora: `%APPDATA%\Caja Modelorama\config.json` (`impresora`, `urlPanel`, `arranqueAutomatico`).
 
 ## Sacar una versión nueva
@@ -23,5 +30,5 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 
 ## Plan (claude/plan_app_windows.md en el Proyecto)
 - Etapa 1 (esta): caja instalable + impresión silenciosa + arranque automático + actualizaciones.
-- Etapa 2: base local SQLite y sincronización. Etapa 3: resto de funciones sin internet con NIP local.
+- Etapa 2a (versión 1.1.0): base local SQLite. Etapa 2b: en la nube, respetar el precio de la venta sin internet. Etapa 3: resto de funciones sin internet con NIP local.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).

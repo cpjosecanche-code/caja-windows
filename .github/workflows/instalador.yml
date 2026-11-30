@@ -53,6 +53,13 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      # La base local (better-sqlite3) se arma para Electron y se prueba con el Electron de verdad.
+      # Si falla, NO se publica nada: las cajas se quedan con la versión que tienen.
+      - run: npx electron-builder install-app-deps
+      - name: Probar la base local dentro de Electron
+        run: npx electron scripts/probar-base.js
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
       - name: Armar y publicar el instalador
         if: github.event_name == 'push'
         run: npm run publicar
