@@ -511,6 +511,8 @@ async function rpc(nombre, args = {}, cliente = sb) {
   if (error) {
     console.error(nombre, error);
     if (error.code === 'PGRST202') return { ok: false, motivo: 'sin_funcion', detalle: error.message };
+    // Se cerró la sesión de la caja (401, permiso negado, JWT vencido): la caja sigue cobrando como sin internet
+    if (cliente === sb && !MODO_DUENO && esSesionCerrada(res, error)) { sesionCerrada(); return { ok: false, motivo: 'error_red', red: true, sin_sesion: true }; }
     const red = !error.code || /fetch|network|abort|timeout/i.test(error.message || '');
     if (red && cliente === sb) marcarRed(false);
     return { ok: false, motivo: 'error_red', red, detalle: error.message };
@@ -733,8 +735,9 @@ function pedirNip(titulo, subtitulo) {
 async function iniciar() {
   if (MODO_DUENO) return iniciarDueno();
   const { data } = await sb.auth.getSession();
-  const haySesionGuardada = Object.keys(localStorage).some(k => /^sb-.*-auth-token$/.test(k));
-  if (!data.session && !(haySesionGuardada && leerLS('caja-datos', null))) { await mostrarLogin(); return; }
+  if (!data.session && !leerLS('caja-datos', null)) { await mostrarLogin(); return; }
+  // Sin sesión pero con datos de esta caja (se cerró la sesión): sigue trabajando como sin internet y pide volver a entrar
+  if (!data.session) { RED.sinSesion = true; RED.sin = true; pintarRed(); }
   await cargarCaja();
 }
 
@@ -796,6 +799,8 @@ $('btnLogin').onclick = async () => {
   msg('loginMsg', '');
   const { error } = await sb.auth.signInWithPassword({ email: $('loginCorreo').value.trim(), password: $('loginPass').value });
   if (error) { msg('loginMsg', 'Correo o contraseña incorrectos.'); return; }
+  guardarLS('caja-correo', $('loginCorreo').value.trim().toLowerCase());   // para volver a entrar si se cierra la sesión
+  RED.sinSesion = false;
   $('loginPass').value = '';
   await cargarCaja();
 };
@@ -828,7 +833,7 @@ async function cargarCaja() {
   }
   if (MODO_DUENO && (!est || !est.ok)) { location.href = 'panel.html'; return; }
   if (!est || !est.ok) {
-    await sb.auth.signOut();
+    await salirDeLaCuenta();
     await mostrarLogin(est && est.motivo === 'no_es_caja' ? 'Esa cuenta no es de una caja. Usa el correo de la caja (con +caja…).' : textoError(est));
     return;
   }
@@ -987,7 +992,7 @@ async function conCuentaAdmin(correo, pass, accion) {
     { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'admin-temporal' } });
   const { error } = await admin.auth.signInWithPassword({ email: correo, password: pass });
   if (error) return { ok: false, motivo: 'credenciales' };
-  try { return await accion(admin); } finally { await admin.auth.signOut(); }
+  try { return await accion(admin); } finally { await admin.auth.signOut({ scope: 'local' }); }   // solo aquí: no saca al propietario de su celular
 }
 MENSAJES.credenciales = 'Correo o contraseña incorrectos.';
 
@@ -1016,8 +1021,11 @@ $('lnkAdminNip').onclick = e => {
 
 $('lnkCambiarCaja').onclick = async e => {
   e.preventDefault();
+  const pend = leerCola().length;
+  if (pend) { alert(`Hay ${pend} operación${pend === 1 ? '' : 'es'} hecha${pend === 1 ? '' : 's'} sin internet que todavía no se ${pend === 1 ? 'sube' : 'suben'} a la nube. Primero sincroniza (o vuelve a entrar con la cuenta de esta caja); si cambias de caja se subirían a la otra.`); return; }
   if (!confirm('¿Cambiar de tienda o caja en esta computadora? Después habrá que elegir la tienda, la caja y escribir su contraseña.')) return;
-  await sb.auth.signOut();
+  await salirDeLaCuenta();
+  try { localStorage.removeItem('caja-datos'); } catch (e) {}
   location.reload();
 };
 
@@ -3126,7 +3134,66 @@ async function abrirRecepcion() {
 //  huella de esta computadora (debe haber autorizado o entrado aquí con internet).
 //  Etapa 3b (paso 50): también pago a proveedor (con productos sin registrar) y recibir mercancía.
 // =====================================================================
-const RED = { sin: false, sin22: false };
+const RED = { sin: false, sin22: false, sinSesion: false };
+// ---------- Sesión de la caja cerrada (30 nov) ----------
+// Antes: si la cuenta de la caja se cerraba (por ejemplo, al cambiar de caja en otra computadora), cada cobro decía
+// "No se pudo conectar" y no se podía vender. Ahora se trabaja como sin internet y se pide la contraseña de la caja.
+let saliendo = false;
+async function salirDeLaCuenta() {   // solo en ESTA computadora: las demás que usan la misma cuenta siguen trabajando
+  saliendo = true;
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+  saliendo = false;
+}
+function esSesionCerrada(res, error) {
+  const t = String((error && error.message) || '');
+  return (res && res.status === 401) || ['42501', 'PGRST301', 'PGRST302', 'PGRST303'].includes(error && error.code)
+    || /jwt|permission denied for function/i.test(t);
+}
+function sesionCerrada() {
+  if (MODO_DUENO || RED.sinSesion) return;
+  RED.sinSesion = true;
+  marcarRed(false);
+  pintarRed();
+}
+if (!MODO_DUENO) sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && !saliendo && S.estado) sesionCerrada(); });
+async function volverAEntrar() {
+  let correo = leerLS('caja-correo', '');
+  if (!correo && S.estado) try {   // cajas que entraron antes de este cambio: se busca el correo de esta caja
+    const { data } = await sb.rpc('cajas_para_entrar');
+    const t = (data || []).find(x => x.tienda === S.estado.tienda) || {};
+    correo = ((t.cajas || []).find(c => c.nombre === S.estado.caja) || {}).correo || '';
+  } catch (e) {}
+  abrirModal(`<h2>🔑 Volver a entrar con la cuenta de la caja</h2>
+    <div class="msg aviso" style="font-weight:400">La sesión de esta caja se cerró (pasa si en otra computadora se salió o se cambió de caja con la misma cuenta).
+      Mientras tanto la caja <b>sigue cobrando</b> y guarda todo aquí, como sin internet. Al volver a entrar se sube solo.</div>
+    <label>Correo de la caja</label><input id="veCorreo" type="email" value="${esc(correo)}" ${correo ? 'readonly' : ''} placeholder="tucorreo+caja1…@gmail.com">
+    <label>Contraseña de la caja</label><input id="vePass" type="password">
+    <p class="suave">Es la contraseña de la cuenta de la caja (la del correo con +caja), no un NIP. Si nadie la sabe, el propietario la cambia en Supabase → Authentication → Users.</p>
+    <div id="veMsg"></div>
+    <div class="pie"><button class="sec" onclick="cerrarModal()">Después</button><button class="verde" id="veOk">Entrar</button></div>`);
+  setTimeout(() => $(correo ? 'vePass' : 'veCorreo').focus(), 40);
+  $('vePass').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('veOk').click(); } };
+  $('veOk').onclick = async () => {
+    const em = $('veCorreo').value.trim().toLowerCase();
+    if (!em || !$('vePass').value) { msg('veMsg', 'Escribe el correo y la contraseña de la caja.'); return; }
+    $('veOk').disabled = true;
+    let r;
+    try { r = await sb.auth.signInWithPassword({ email: em, password: $('vePass').value }); } catch (e) { r = { error: e }; }
+    if ($('veOk')) $('veOk').disabled = false;
+    if (r.error) { msg('veMsg', /fetch|network/i.test(String(r.error.message || '')) ? MENSAJES.error_red : 'Correo o contraseña incorrectos.'); $('vePass').value = ''; return; }
+    // Debe ser la MISMA caja: si no, lo guardado aquí se subiría a otra caja
+    const est = await sb.rpc('estado_caja').then(x => x.data).catch(() => null);
+    if (est && est.ok && S.estado && (est.tienda_id !== S.estado.tienda_id || est.caja !== S.estado.caja)) {
+      await salirDeLaCuenta();
+      msg('veMsg', `Esa cuenta es de ${est.caja} de ${est.tienda}. Usa la cuenta de ${S.estado.caja} de ${S.estado.tienda}.`); return;
+    }
+    guardarLS('caja-correo', em);
+    RED.sinSesion = false;
+    cerrarModal();
+    marcarRed(true); pintarRed();
+    if (leerCola().length) subirPendientes(); else rpc('estado_caja');
+  };
+}
 const RPC_ESPERA = 12000;                                   // máximo 12 s esperando a la nube
 const RPC_SIEMPRE = new Set(['estado_caja', 'caja_subir']);  // con estas se revisa si ya regresó
 MENSAJES.sin_internet = 'Esto necesita internet.';
@@ -3136,6 +3203,7 @@ const guardarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); 
 const leerLS = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } };
 
 function marcarRed(hay) {
+  if (hay && RED.sinSesion) hay = false;
   if (MODO_DUENO || hay === !RED.sin) return;
   RED.sin = !hay;
   pintarRed();
@@ -3146,7 +3214,10 @@ function pintarRed() {
   const n = leerCola().length, ops = n === 1 ? '1 operación' : n + ' operaciones';
   if ($('nSync')) { $('nSync').textContent = n; $('nSync').classList.toggle('oculto', !n); }
   el.className = RED.sin ? 'sin' : n ? 'subiendo' : 'oculto';
-  el.innerHTML = RED.sin
+  el.innerHTML = RED.sinSesion
+    ? `🔑 <b>Se cerró la sesión de esta caja.</b> La caja sigue cobrando y guarda todo aquí.${n ? ` ${ops} guardada${n === 1 ? '' : 's'};` : ''}
+       <button onclick="volverAEntrar()" style="margin-left:8px;padding:4px 12px;background:#fff;color:#8B1E1E">Volver a entrar</button>`
+    : RED.sin
     ? `📡 <b>Sin internet.</b> La caja sigue cobrando.${n ? ` ${ops} guardada${n === 1 ? '' : 's'} en esta computadora;` : ''} se sube todo solo cuando regrese.`
     : n ? `⏫ Subiendo ${ops} hecha${n === 1 ? '' : 's'} sin internet… No apagues esta computadora.` : '';
 }

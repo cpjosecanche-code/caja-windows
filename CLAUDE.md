@@ -44,5 +44,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `caja_subir` da de alta los `nuevo` como pendientes (o usa el producto si ya existe ese código) y, si el pago se rechaza, no deja
   esos productos. La recepción va con `tipo_recepcion`, `ticket` y `renglones` {producto_id, piezas, rotos}; recibe su folio al subir.
   La lista de proveedores se guarda en `caja-proveedores` para usarla sin internet.
+- También en la 1.3.0 (30 nov): si la nube ya no reconoce la sesión de la caja (401 / 42501 / JWT), la caja trabaja como sin internet
+  (`RED.sinSesion`) y el aviso rojo trae "Volver a entrar" (solo con el correo de ESA caja, guardado en `caja-correo`). Todos los
+  `signOut` son `{ scope: 'local' }`: salir o cambiar de caja en una computadora ya no saca a las demás. No deja cambiar de caja con
+  operaciones sin subir.
 - Etapa 3c (pendiente): cancelaciones/devoluciones, devolución de depósito, Corte X.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).
