@@ -33,5 +33,10 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Etapa 2a (versión 1.1.0): base local SQLite.
 - Etapa 2b (versión 1.1.1 + paso 48 en Supabase): la venta sin internet manda en cada renglón `precio_caja` y `promo_caja`
   ({id, cantidad, precio}); `cobrar()` sin internet usa `lineas_caja()` con esos precios (si faltan o vienen mal, cobra como antes).
-- Etapa 3: resto de funciones sin internet con NIP local.
+- Etapa 3a (versión 1.2.0 + paso 49 en Supabase): sin internet también mayoreo, gastos, entradas de efectivo, saldo a proveedor
+  y compra de envase. El NIP de quien autoriza se revisa con la huella local (se guarda cada vez que esa persona autoriza
+  bien con internet, además de al entrar). En la cola va `autoriza` + `nip_autoriza: 'LOCAL'` (nunca el NIP); `caja_subir`
+  acepta los tipos `gasto`, `entrada`, `saldo_proveedor`, `compra_envase` (solo sin internet) y respeta la revisión local
+  (`caja.nip_local`), pero sigue revisando el permiso de quien autoriza, el efectivo y la caja fuerte.
+- Etapa 3b (pendiente): pago a proveedor y recepción. Etapa 3c (pendiente): cancelaciones/devoluciones, devolución de depósito, Corte X.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).
