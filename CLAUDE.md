@@ -38,5 +38,11 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   bien con internet, además de al entrar). En la cola va `autoriza` + `nip_autoriza: 'LOCAL'` (nunca el NIP); `caja_subir`
   acepta los tipos `gasto`, `entrada`, `saldo_proveedor`, `compra_envase` (solo sin internet) y respeta la revisión local
   (`caja.nip_local`), pero sigue revisando el permiso de quien autoriza, el efectivo y la caja fuerte.
-- Etapa 3b (pendiente): pago a proveedor y recepción. Etapa 3c (pendiente): cancelaciones/devoluciones, devolución de depósito, Corte X.
+- Etapa 3b (versión 1.3.0 + paso 50 en Supabase): sin internet también pago a proveedor y recibir mercancía (pedido o reposición).
+  El pago lleva en la cola `renglones` (`producto_id` o, si el producto no estaba registrado, `nuevo: {codigo, nombre, sabritas}`),
+  `ieps`, `monto_caja`, `monto_caja_fuerte`, `total_caja`; la caja revisa que más del límite lo autorice solo el propietario.
+  `caja_subir` da de alta los `nuevo` como pendientes (o usa el producto si ya existe ese código) y, si el pago se rechaza, no deja
+  esos productos. La recepción va con `tipo_recepcion`, `ticket` y `renglones` {producto_id, piezas, rotos}; recibe su folio al subir.
+  La lista de proveedores se guarda en `caja-proveedores` para usarla sin internet.
+- Etapa 3c (pendiente): cancelaciones/devoluciones, devolución de depósito, Corte X.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).

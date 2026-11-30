@@ -2154,9 +2154,10 @@ function abrirGasto() {
 //  Pago a proveedor (compra que entra al inventario)
 // =====================================================================
 function abrirProveedor() {
-  if (necesitaInternet()) return;
+  // Etapa 3b (paso 50): también sin internet. Los productos sin registrar se dan de alta al subirlo.
   const limite = Number(S.estado.configuracion.limite_compra_encargado);
   const items = [];
+  const nuevosLocales = new Map();   // sin internet: código → producto sin registrar (todavía no existe en la nube)
   const r2 = n => Math.round(n * 100) / 100;
   const esSab = p => !!p && String(p.categoria || '').trim().toUpperCase() === 'SABRITAS';
   abrirModal(`<h2>Pago a proveedor</h2>
@@ -2224,7 +2225,8 @@ function abrirProveedor() {
   const agregarItem = (p, nuevo) => {
     const x = items.find(y => y.producto_id === p.id);
     if (x) x.cantidad++;
-    else items.unshift({ producto_id: p.id, nombre: p.nombre, cantidad: 1, costo: 0, sabritas: nuevo ? !!p.es_sabritas : esSab(p), nuevo: !!nuevo });
+    else items.unshift({ producto_id: p.id, nombre: p.nombre, cantidad: 1, costo: 0, sabritas: nuevo ? !!p.es_sabritas : esSab(p), nuevo: !!nuevo,
+      local: p.local ? { codigo: p.codigo_barras, nombre: p.nombre, sabritas: !!p.es_sabritas } : null });
     $('pvNuevo').innerHTML = ''; msg('pvMsg', '');
     pintar();
     const inp = $('pvLineas').querySelector(`[data-i="${items.indexOf(x || items[0])}"][data-c="costo"]`);
@@ -2247,9 +2249,18 @@ function abrirProveedor() {
     $('pvnNombre').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pvnSi').click(); } };
     $('pvnSi').onclick = async () => {
       if (!$('pvnNombre').value.trim()) { msg('pvnMsg', 'Escribe el nombre como viene en el ticket.'); $('pvnNombre').focus(); return; }
+      // Sin internet: queda anotado en este pago y se da de alta (pendiente) cuando se sube
+      const local = () => {
+        const p = { id: 'NUEVO:' + codigo, codigo_barras: codigo, nombre: $('pvnNombre').value.trim().replace(/\s+/g, ' ').toUpperCase(),
+                    es_sabritas: $('pvnDep').value === '1', tipo_producto: 'normal', local: true };
+        nuevosLocales.set(codigo, p);
+        agregarItem(p, true);
+      };
+      if (RED.sin && !MODO_DUENO) { local(); return; }
       $('pvnSi').disabled = true;
       const r = await rpc('producto_pendiente_compra', { p_codigo: codigo, p_nombre: $('pvnNombre').value, p_sabritas: $('pvnDep').value === '1', p_turno: S.estado.turno.id });
       if ($('pvnSi')) $('pvnSi').disabled = false;
+      if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { local(); return; }
       if (!r || r.ok === false) {
         msg('pvnMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 40 en Supabase.'
           : r && r.motivo === 'codigo_existe' ? `Ese código es de ${r.producto}${r.activo ? '' : ', pero está desactivado: pide al encargado que lo active'}.`
@@ -2266,7 +2277,7 @@ function abrirProveedor() {
     e.preventDefault();
     const t = $('pvScan').value.trim();
     if (!t) return;
-    let p = S.porCodigo.get(t.toUpperCase());
+    let p = S.porCodigo.get(t.toUpperCase()) || nuevosLocales.get(t.toUpperCase());
     if (!p && !/^\d+$/.test(t) && t.length > 2) {   // escribió el nombre: solo si hay uno
       const par = S.productos.filter(x => x.tipo_producto === 'normal' && x.nombre.toUpperCase().includes(t.toUpperCase()));
       if (par.length === 1) p = par[0];
@@ -2276,16 +2287,69 @@ function abrirProveedor() {
     $('pvScan').value = '';
     if (p) agregarItem(p, false); else nuevoPendiente(t.toUpperCase());
   };
+  // Sin internet (paso 50): se guarda en esta computadora con el NIP revisado aquí y se sube después
+  const pagoSinInternet = async () => {
+    const prov = $('pvNombre').value.trim(), iv = ieps(), tot = total();
+    const caja = r2(num($('pvCaja').value)), cf = r2(num($('pvCF').value));
+    if (caja < 0 || cf < 0 || Math.abs(caja + cf - tot) > 0.005) { msg('pvMsg', MENSAJES.montos_no_cuadran + ' Total: ' + dinero(tot)); return; }
+    const quien = $('pvaQuien') ? $('pvaQuien').value : null;
+    if (!MODO_DUENO && tot > limite && (S.empleados.find(e => e.id === quien) || {}).rol !== 'dueno') {
+      msg('pvMsg', `Más de ${dinero(limite)}: solo el propietario puede autorizar.`); return;
+    }
+    const renglones = items.map(x => x.local
+      ? { nuevo: x.local, cantidad: x.cantidad, costo_unitario: x.costo }
+      : { producto_id: x.producto_id, cantidad: x.cantidad, costo_unitario: x.costo });
+    if (!await operacionSinInternet('pago_proveedor', { proveedor: prov, renglones, monto_caja: caja, monto_caja_fuerte: cf,
+      ieps: iv, total_caja: tot }, 'pva', 'pvMsg')) return;
+    terminar({ proveedor: prov, total: tot, monto_caja: caja, monto_caja_fuerte: cf, autorizo: nombreDe(quien), sin_internet: true }, iv);
+  };
+  // Si hay productos sin registrar que se anotaron sin internet y ya regresó, se dan de alta antes de pagar
+  const altaLocales = async () => {
+    for (const x of items.filter(y => y.local)) {
+      const r = await rpc('producto_pendiente_compra', { p_codigo: x.local.codigo, p_nombre: x.local.nombre, p_sabritas: x.local.sabritas, p_turno: S.estado.turno.id });
+      if (r && r.motivo === 'error_red' && r.red) return 'red';
+      let p = r && r.ok !== false ? r.producto : null;
+      if (!p && r && r.motivo === 'codigo_existe') p = S.porId.get(r.id) || { id: r.id, nombre: r.producto };
+      if (!p) { msg('pvMsg', `${x.nombre}: ${textoError(r)}`); return 'error'; }
+      if (r.ok !== false) { S.productos.push(p); S.porCodigo.set(p.codigo_barras.toUpperCase(), p); S.porId.set(p.id, p); }
+      nuevosLocales.delete(x.local.codigo); x.producto_id = p.id; x.local = null;
+    }
+    return 'ok';
+  };
+  const terminar = (r, iv) => {
+    const nuevos = items.filter(x => x.nuevo).length;
+    imprimirSalida('PAGO A PROVEEDOR' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Proveedor', r.proveedor],
+      ...items.map(x => [x.cantidad + ' ' + x.nombre + (x.nuevo ? ' *' : ''), dinero(x.cantidad * x.costo)]),
+      ...(iv > 0 ? [['Productos', dinero(subtotal())], ['IEPS', dinero(iv)]] : []),
+      ['Total', dinero(r.total)], ['De la caja', dinero(r.monto_caja)], ['De la caja fuerte', dinero(r.monto_caja_fuerte)],
+      ...(r.sin_internet ? [['Autorizó', r.autorizo || '']] : []),
+      ...(nuevos ? [['* Pendiente de dar de alta', String(nuevos)]] : [])]);
+    cerrarModal();
+    if (nuevos) abrirModal(`<h2>Pago registrado</h2>
+      <div class="msg aviso">${nuevos} producto${nuevos === 1 ? '' : 's'} sin registrar quedó pendiente de dar de alta${r.sin_internet ? ' (se da de alta cuando regrese el internet)' : ''}. Avísale al encargado o al propietario para que le ponga precio en el panel.</div>
+      <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
+  };
   $('pvOk').onclick = async () => {
+    if ($('pvOk').disabled) return;
+    if (!$('pvNombre').value.trim()) { msg('pvMsg', MENSAJES.falta_proveedor); $('pvNombre').focus(); return; }
     if (!items.length) { msg('pvMsg', 'Escanea los productos del ticket.'); return; }
     if (items.some(x => !x.costo)) { msg('pvMsg', 'Escribe el costo por pieza de cada producto (viene en la factura o nota del proveedor).'); return; }
     const iv = ieps();
-    const r = await rpc('pago_proveedor', {
-      p_turno: S.estado.turno.id, p_proveedor: $('pvNombre').value,
-      p_renglones: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad, costo_unitario: x.costo })),
-      p_monto_caja: num($('pvCaja').value), p_monto_caja_fuerte: num($('pvCF').value), ...leerAutorizacion('pva'),
-      ...(iv > 0 ? { p_ieps: iv } : {})   // sin IEPS se manda igual que antes
-    });
+    $('pvOk').disabled = true;
+    let r;
+    try {
+      if (await guardarEnComputadora()) { await pagoSinInternet(); return; }
+      const a = await altaLocales();
+      if (a === 'red' && !MODO_DUENO) { await pagoSinInternet(); return; }
+      if (a !== 'ok') return;
+      r = await rpc('pago_proveedor', {
+        p_turno: S.estado.turno.id, p_proveedor: $('pvNombre').value,
+        p_renglones: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad, costo_unitario: x.costo })),
+        p_monto_caja: num($('pvCaja').value), p_monto_caja_fuerte: num($('pvCF').value), ...leerAutorizacion('pva'),
+        ...(iv > 0 ? { p_ieps: iv } : {})   // sin IEPS se manda igual que antes
+      });
+      if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { await pagoSinInternet(); return; }
+    } finally { if ($('pvOk')) $('pvOk').disabled = false; }
     if (!r.ok) {
       msg('pvMsg', r.motivo === 'sin_funcion' && iv > 0 ? 'Para registrar el IEPS falta instalar el paso 40 en Supabase.'
         : r.motivo === 'falta_autorizacion' && r.solo_dueno ? `Más de ${dinero(limite)}: solo el propietario puede autorizar.`
@@ -2293,16 +2357,7 @@ function abrirProveedor() {
         : textoError(r) + (r.total ? ' Total: ' + dinero(r.total) : ''));
       return;
     }
-    const nuevos = items.filter(x => x.nuevo).length;
-    imprimirSalida('PAGO A PROVEEDOR', [['Proveedor', r.proveedor],
-      ...items.map(x => [x.cantidad + ' ' + x.nombre + (x.nuevo ? ' *' : ''), dinero(x.cantidad * x.costo)]),
-      ...(iv > 0 ? [['Productos', dinero(subtotal())], ['IEPS', dinero(iv)]] : []),
-      ['Total', dinero(r.total)], ['De la caja', dinero(r.monto_caja)], ['De la caja fuerte', dinero(r.monto_caja_fuerte)],
-      ...(nuevos ? [['* Pendiente de dar de alta', String(nuevos)]] : [])]);
-    cerrarModal();
-    if (nuevos) abrirModal(`<h2>Pago registrado</h2>
-      <div class="msg aviso">${nuevos} producto${nuevos === 1 ? '' : 's'} sin registrar quedó pendiente de dar de alta. Avísale al encargado o al propietario para que le ponga precio en el panel.</div>
-      <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
+    terminar(r, iv);
   };
   setTimeout(() => $('pvNombre').focus(), 40);
 }
@@ -2312,8 +2367,7 @@ function abrirProveedor() {
 //  y falta pagar un saldo. Solo sale dinero: no toca el inventario y no cuenta como gasto.
 // =====================================================================
 async function abrirSaldoProveedor() {
-  let provs = [];
-  if (!RED.sin) try { const { data } = await sb.from('proveedores').select('nombre,activo'); provs = (data || []).filter(p => p.activo !== false).map(p => p.nombre).sort(); } catch (e) {}
+  const provs = await listaProveedores();
   abrirModal(`<h2>💳 Saldo a proveedor</h2>
     <p class="suave" style="margin-top:0">Para pagar lo que faltó de un pedido que <b>ya se recibió</b>. Solo registra la salida de dinero: no mueve el inventario y no cuenta como gasto.</p>
     <label>Proveedor</label><input id="spProv" list="spProvs" placeholder="Ej. Grupo Modelo"><datalist id="spProvs">${provs.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
@@ -2607,7 +2661,9 @@ async function sincronizarAhora() {
 }
 function htmlRechazadas(lista) {
   if (!lista.length) return '';
-  const nom = { venta: 'Venta', retiro: 'Retiro de seguridad', abrir: 'Apertura de turno', corte: 'Corte' };
+  const nom = { venta: 'Venta', retiro: 'Retiro de seguridad', abrir: 'Apertura de turno', corte: 'Corte', gasto: 'Gasto',
+    entrada: 'Entrada de efectivo', saldo_proveedor: 'Saldo a proveedor', compra_envase: 'Compra de envase',
+    pago_proveedor: 'Pago a proveedor', recepcion: 'Recepción de mercancía' };
   return `<div class="msg err">${lista.length === 1 ? 'Una operación hecha sin internet NO se pudo guardar' : lista.length + ' operaciones hechas sin internet NO se pudieron guardar'}
     y no cuentan en el Corte X ni en el corte. Avisa al propietario (las ve en Panel → Inicio).
     <ul style="margin:6px 0 0;font-weight:400">${lista.map(o => `<li>${esc(nom[o.tipo] || o.tipo)} de las ${new Date(o.hecha_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}${o.folio_local ? ' (' + esc(o.folio_local) + ')' : ''}: ${esc(String(o.motivo || 'motivo desconocido').replace(/_/g, ' '))}</li>`).join('')}</ul></div>`;
@@ -2930,9 +2986,9 @@ function abrirSinRegistrar(texto = '', cantidad = 1) {
 //  Recibir mercancía (cajeros): sin costos, con rotos y reposiciones
 // =====================================================================
 async function abrirRecepcion() {
-  if (necesitaInternet()) return;
-  let provs = [], pend = [];
-  try { const { data } = await sb.from('proveedores').select('id,nombre,activo'); provs = (data || []).filter(p => p.activo).map(p => p.nombre).sort(); } catch (e) {}
+  // Etapa 3b (paso 50): también sin internet; se sube después y ahí recibe su folio
+  let pend = [];
+  const provs = await listaProveedores();
   const lineas = [];
   abrirModal(`<h2>📦 Recibir mercancía</h2>
     <div class="fila"><div><label>Tipo</label><select id="rmTipo"><option value="compra">Llegó el pedido</option><option value="reposicion">Reposición de rotos</option></select></div>
@@ -2970,7 +3026,14 @@ async function abrirRecepcion() {
   };
   const pendientes = async () => {
     if ($('rmTipo').value !== 'reposicion') { $('rmPend').innerHTML = ''; pintar(); return; }
-    const r = await rpc('reposiciones_pendientes', { p_tienda: null, p_turno: S.estado.turno.id });
+    const r = RED.sin && !MODO_DUENO ? { ok: false, motivo: 'error_red', red: true }
+      : await rpc('reposiciones_pendientes', { p_tienda: null, p_turno: S.estado.turno.id });
+    if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) {
+      pend = [];
+      $('rmPend').innerHTML = `<div class="msg aviso" style="font-weight:400">📡 Sin internet no se ve la lista de rotos pendientes.
+        Escanea lo que repuso el proveedor: cuando regrese el internet se descuenta de sus rotos pendientes (los más viejos primero).</div>`;
+      pintar(); return;
+    }
     pend = r.ok ? r.reposiciones : [];
     $('rmPend').innerHTML = `<div class="msg aviso" style="font-weight:400"><b>Rotos que el proveedor debe reponer</b>${pend.length ? '' : ': no hay.'}
       ${pend.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><span>${esc(x.producto)}: faltan <b>${x.faltan}</b> (${esc(x.proveedor || '')})</span>
@@ -3021,17 +3084,34 @@ async function abrirRecepcion() {
       .filter(l => l.piezas > 0 || l.rotos > 0);
     if (!$('rmProv').value.trim()) { msg('rmMsg', 'Escribe el proveedor.'); return; }
     if (!ls.length) { msg('rmMsg', 'Escanea al menos un producto.'); return; }
+    if (ls.some(l => l.piezas < 0 || l.rotos < 0 || l.piezas % 1 || l.rotos % 1)) { msg('rmMsg', MENSAJES.cantidad_no_valida); return; }
+    const renglones = ls.map(l => ({ producto_id: l.producto_id, piezas: l.piezas, rotos: l.rotos }));
+    // Sin internet (paso 50): se guarda aquí; al subirla entra al inventario y recibe su folio
+    const sinRed = () => operacionSinInternet('recepcion', { proveedor: $('rmProv').value.trim(), ticket: $('rmTicket').value.trim() || null,
+      tipo_recepcion: tipo, renglones }, null, 'rmMsg');
     $('rmOk').disabled = true;
-    const r = await rpc('registrar_recepcion', { p_tienda: null, p_proveedor: $('rmProv').value.trim(), p_ticket: $('rmTicket').value, p_tipo: tipo,
-      p_renglones: ls.map(l => ({ producto_id: l.producto_id, piezas: l.piezas, rotos: l.rotos })), p_notas: null, p_turno: S.estado.turno.id, p_actualizar_costos: false });
-    $('rmOk').disabled = false;
+    let r;
+    try {
+      if (await guardarEnComputadora()) { if (await sinRed()) terminar({ sin_internet: true }); return; }
+      r = await rpc('registrar_recepcion', { p_tienda: null, p_proveedor: $('rmProv').value.trim(), p_ticket: $('rmTicket').value, p_tipo: tipo,
+        p_renglones: renglones, p_notas: null, p_turno: S.estado.turno.id, p_actualizar_costos: false });
+      if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { if (await sinRed()) terminar({ sin_internet: true }); return; }
+    } finally { if ($('rmOk')) $('rmOk').disabled = false; }
     if (!r.ok) { msg('rmMsg', textoError(r)); return; }
-    imprimirSalida(tipo === 'compra' ? 'RECEPCIÓN DE MERCANCÍA' : 'REPOSICIÓN DE ROTOS', [['Folio', String(r.folio)], ['Proveedor', $('rmProv').value.trim()], ['Ticket', $('rmTicket').value || '—'],
-      ...ls.map(l => [l.nombre, l.piezas + ' pzas' + (l.rotos ? ' + ' + l.rotos + ' rotas' : '')])]);
-    const rotos = ls.reduce((s, l) => s + l.rotos, 0);
-    abrirModal(`<h2>Recepción ${r.folio} guardada</h2><div class="msg ok">Entraron ${ls.reduce((s, l) => s + l.piezas, 0)} piezas al inventario.</div>
-      ${rotos ? `<div class="msg aviso">${rotos} pieza${rotos === 1 ? '' : 's'} rota${rotos === 1 ? '' : 's'} quedaron pendientes de reposición.</div>` : ''}
-      <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
+    terminar(r);
+    function terminar(r) {
+      const si = !!r.sin_internet;
+      imprimirSalida((tipo === 'compra' ? 'RECEPCIÓN DE MERCANCÍA' : 'REPOSICIÓN DE ROTOS') + (si ? ' (SIN INTERNET)' : ''),
+        [['Folio', si ? 'Se asigna al regresar el internet' : String(r.folio)], ['Proveedor', $('rmProv').value.trim()], ['Ticket', $('rmTicket').value || '—'],
+        ...ls.map(l => [l.nombre, l.piezas + ' pzas' + (l.rotos ? ' + ' + l.rotos + ' rotas' : '')])]);
+      const rotos = ls.reduce((s, l) => s + l.rotos, 0), pzs = ls.reduce((s, l) => s + l.piezas, 0);
+      abrirModal(`<h2>${si ? 'Recepción guardada sin internet' : `Recepción ${r.folio} guardada`}</h2>
+        <div class="msg ok">${si ? `${pzs} piezas quedan guardadas en esta computadora: entran al inventario (y la recepción recibe su folio) cuando regrese el internet.`
+          : `Entraron ${pzs} piezas al inventario.`}</div>
+        ${rotos ? `<div class="msg aviso">${rotos} pieza${rotos === 1 ? '' : 's'} rota${rotos === 1 ? '' : 's'} quedan pendientes de reposición.</div>` : ''}
+        ${!si && r.sin_reposicion_pendiente && r.sin_reposicion_pendiente.length ? `<div class="msg aviso">No había tantos rotos pendientes de: ${esc(r.sin_reposicion_pendiente.map(x => x.producto + ' (' + x.piezas + ')').join(', '))}. Igual entraron al inventario.</div>` : ''}
+        <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
+    }
   };
 }
 
@@ -3044,6 +3124,7 @@ async function abrirRecepcion() {
 //  Etapa 3a (paso 49): también mayoreo, gastos, entradas de efectivo, saldo a
 //  proveedor y compra de envase; quien autoriza pone su NIP y se revisa con la
 //  huella de esta computadora (debe haber autorizado o entrado aquí con internet).
+//  Etapa 3b (paso 50): también pago a proveedor (con productos sin registrar) y recibir mercancía.
 // =====================================================================
 const RED = { sin: false, sin22: false };
 const RPC_ESPERA = 12000;                                   // máximo 12 s esperando a la nube
@@ -3072,8 +3153,8 @@ function pintarRed() {
 function necesitaInternet() {
   if (!RED.sin || MODO_DUENO) return false;
   abrirModal(`<h2>Sin internet</h2><div class="msg aviso">Esto todavía necesita internet. Mientras regresa puedes <b>cobrar</b> (al público y de <b>mayoreo</b>),
-    hacer el <b>retiro de seguridad</b>, <b>gastos</b>, <b>entradas de efectivo</b>, <b>saldo a proveedor</b>, <b>comprar envase</b>,
-    poner ventas <b>en espera</b> y hacer el <b>corte</b>.</div>
+    hacer el <b>retiro de seguridad</b>, <b>gastos</b>, <b>entradas de efectivo</b>, <b>pago</b> y <b>saldo a proveedor</b>, <b>recibir mercancía</b>,
+    <b>comprar envase</b>, poner ventas <b>en espera</b> y hacer el <b>corte</b>.</div>
     <div class="pie"><button autofocus onclick="cerrarModal()">Entendido</button></div>`);
   return true;
 }
@@ -3107,6 +3188,14 @@ async function operacionSinInternet(tipo, datos, aut, msgId) {
   return true;
 }
 const nombreDe = id => (S.empleados.find(e => e.id === id) || {}).nombre || '';
+// Proveedores para la lista al escribir: con internet se leen y se guardan aquí; sin internet, los guardados (paso 50)
+async function listaProveedores() {
+  if (!RED.sin || MODO_DUENO) try {
+    const { data, error } = await sb.from('proveedores').select('nombre,activo');
+    if (!error && data) { const l = data.filter(p => p.activo !== false).map(p => p.nombre).sort(); guardarLS('caja-proveedores', l); return l; }
+  } catch (e) {}
+  return leerLS('caja-proveedores', []);
+}
 
 // ---------- Lo que falta subir (en orden) ----------
 const leerCola = () => MODO_DUENO ? [] : leerLS('caja-cola', []);
