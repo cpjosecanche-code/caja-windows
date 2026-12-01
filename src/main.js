@@ -7,7 +7,7 @@
 //   · arranque automático al prender la computadora
 //   · actualizaciones automáticas desde GitHub Releases
 //  Teclas del programa (no chocan con las de la caja):
-//   Ctrl+Shift+P  elegir la impresora de tickets
+//   Ctrl+Shift+P  elegir la impresora de tickets (también en el botón 🖨 Impresora de la caja, versión 1.5.0)
 //   Ctrl+Shift+U  versión y actualizaciones
 //   Ctrl+Shift+R  recargar la caja
 //   Ctrl+Shift+I  herramientas de desarrollo (para revisar fallas): SOLO con el correo y la contraseña del PROPIETARIO
@@ -204,34 +204,134 @@ function abrirFuera(url) {
 
 // ---------- Impresión directa (sin ventana) ----------
 // La caja llama a window.print(); app-puente.js lo cambia por esto.
+// Versión 1.5.0: la impresora se elige, se predefine y se prueba desde el botón 🖨 Impresora de la caja.
+// Si la impresora guardada ya no existe (p. ej. al actualizar el driver Windows la reinstala con otro nombre),
+// se imprime en la predeterminada de Windows y se avisa.
+
+// Estado de la impresora según Windows (banderas PRINTER_STATUS_*)
+function textoEstado(st) {
+  const n = Number(st) || 0;
+  if (!n) return 'Lista';
+  const t = [];
+  if (n & 0x1) t.push('En pausa');
+  if (n & 0x2) t.push('Con error');
+  if (n & 0x80) t.push('Sin conexión');
+  if (n & 0x10) t.push('Sin papel');
+  if (n & 0x8) t.push('Papel atorado');
+  if (n & 0x400000) t.push('Tapa abierta');
+  if (n & 0x1000) t.push('No disponible');
+  if (n & 0x400) t.push('Imprimiendo');
+  if (n & 0x4) t.push('Borrando trabajos');
+  if (n & 0x200) t.push('Ocupada');
+  return t.length ? t.join(', ') : 'Revisar (' + n + ')';
+}
+async function listaImpresoras(wc) {
+  let lista = [];
+  try { lista = await (wc || ventana.webContents).getPrintersAsync(); } catch (e) { console.error('impresoras', e); }
+  return lista.map(p => ({ nombre: p.name, mostrar: p.displayName || p.name, predeterminada: !!p.isDefault,
+    estado: textoEstado(p.status), problema: !['Lista', 'Imprimiendo'].includes(textoEstado(p.status)) }));
+}
+function motivoEnEspanol(m) {
+  const t = String(m || '');
+  if (/invalid device ?name/i.test(t)) return 'esa impresora ya no existe en Windows';
+  if (/cancel/i.test(t)) return 'Windows canceló la impresión';
+  if (/fail/i.test(t)) return 'Windows no pudo mandar el trabajo a la impresora';
+  return t;
+}
+// A qué impresora mandar: la guardada si todavía existe; si no, la predeterminada de Windows.
+async function impresoraParaImprimir(wc) {
+  const c = leerConfig();
+  if (!c.impresora) return { nombre: '', aviso: null };
+  const lista = await listaImpresoras(wc);
+  if (!lista.length || lista.some(p => p.nombre === c.impresora)) return { nombre: c.impresora, aviso: null };
+  const pred = lista.find(p => p.predeterminada);
+  return { nombre: '', aviso: `La impresora "${c.impresora}" ya no existe en Windows (¿se actualizó el driver?). `
+    + `Se imprimió en la predeterminada${pred ? ' (' + pred.nombre + ')' : ''}. Elige la correcta en 🖨 Impresora.` };
+}
+function mandarAImprimir(wc, nombre) {
+  return new Promise(resolve => {
+    const op = { silent: true, printBackground: true, margins: { marginType: 'none' } };
+    if (nombre) op.deviceName = nombre;
+    try {
+      wc.print(op, (ok, motivo) => resolve({ ok: !!ok, motivo: ok ? null : motivoEnEspanol(motivo) }));
+    } catch (err) {
+      resolve({ ok: false, motivo: motivoEnEspanol(err && err.message || err) });
+    }
+  });
+}
 let colaImpresion = Promise.resolve();
 ipcMain.handle('imprimir', e => {
   const wc = e.sender;
-  const trabajo = colaImpresion.then(() => new Promise(resolve => {
-    const c = leerConfig();
-    const op = { silent: true, printBackground: true, margins: { marginType: 'none' } };
-    if (c.impresora) op.deviceName = c.impresora;
-    try {
-      wc.print(op, (ok, motivo) => resolve({ ok: !!ok, motivo: ok ? null : String(motivo || '') }));
-    } catch (err) {
-      resolve({ ok: false, motivo: String(err && err.message || err) });
-    }
-  }));
+  const trabajo = colaImpresion.then(async () => {
+    const dest = await impresoraParaImprimir(wc);
+    const r = await mandarAImprimir(wc, dest.nombre);
+    if (r.ok && dest.aviso) r.aviso = dest.aviso;
+    if (!r.ok && dest.aviso) r.motivo = (r.motivo ? r.motivo + '. ' : '') + dest.aviso;
+    return r;
+  });
   colaImpresion = trabajo.catch(() => {});
   return trabajo;
 });
 
+// Lista para el botón 🖨 Impresora de la caja
+ipcMain.handle('impresoras', async e => {
+  const lista = await listaImpresoras(e.sender);
+  const elegida = leerConfig().impresora || '';
+  return { lista, elegida, existe: !elegida || lista.some(p => p.nombre === elegida) };
+});
+// Predefinir la impresora de esta caja ('' = la predeterminada de Windows). Inmediata, para que la siguiente
+// impresión ya salga por ella.
+ipcMain.on('impresora-guardar', (e, nombre) => {
+  const c = leerConfig();
+  c.impresora = String(nombre || '');
+  guardarConfig(c);
+  e.returnValue = { ok: true, impresora: c.impresora };
+});
+// Prueba directa a una impresora (sin guardarla): una hoja sencilla en una ventana escondida.
+ipcMain.handle('impresora-prueba', (e, nombre, papel) => {
+  const trabajo = colaImpresion.then(async () => {
+    const ancho = Number(papel) === 80 ? 72 : 48;
+    const ahora = new Date().toLocaleString('es-MX');
+    const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      @page { margin: 0; } body { margin: 0; font-family: Consolas, "Lucida Console", monospace; font-weight: 700; color: #000; }
+      .t { width: ${ancho}mm; padding: 2mm 1mm 2mm 4mm; font-size: 12px; line-height: 1.3; }
+      .c { text-align: center; } .g { font-size: 18px; } hr { border: 0; border-top: 2px dashed #000; }
+      </style></head><body><div class="t">
+      <div class="c g">PRUEBA DE IMPRESORA</div><hr>
+      <div>Impresora: ${esc(nombre || 'predeterminada de Windows')}</div>
+      <div>${esc(ahora)}</div>
+      <div>Programa de la caja ${esc(app.getVersion())}</div><hr>
+      <div>Acentos: á é í ó ú ñ Ñ ¿? ¡!</div>
+      <div>|orilla izquierda ....... derecha|</div><hr>
+      <div class="c">Si lees esto, la impresora</div><div class="c">funciona con la caja.</div><br><br>
+      </div></body></html>`;
+    const w = new BrowserWindow({ show: false, width: 400, height: 600, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
+    try {
+      await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      return await mandarAImprimir(w.webContents, nombre);
+    } catch (err) {
+      return { ok: false, motivo: motivoEnEspanol(err && err.message || err) };
+    } finally {
+      setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 3000);
+    }
+  });
+  colaImpresion = trabajo.catch(() => {});
+  return trabajo;
+});
+
+// Ctrl+Shift+P: lo mismo que el botón 🖨 Impresora de la caja (se deja por costumbre)
 async function elegirImpresora() {
   if (!ventana) return;
-  let lista = [];
-  try { lista = await ventana.webContents.getPrintersAsync(); } catch (e) { console.error(e); }
+  const lista = await listaImpresoras();
   const c = leerConfig();
-  const nombres = lista.map(p => p.name);
-  const botones = ['Usar la predeterminada de Windows', ...nombres.map(n => (n === c.impresora ? '✔ ' : '') + n), 'Cancelar'];
+  const nombres = lista.map(p => p.nombre);
+  const botones = ['Usar la predeterminada de Windows', ...lista.map(p => (p.nombre === c.impresora ? '✔ ' : '') + p.nombre + (p.estado !== 'Lista' ? ' — ' + p.estado : '')), 'Cancelar'];
   const { response } = await dialog.showMessageBox(ventana, {
     type: 'question', title: 'Impresora de tickets', buttons: botones, cancelId: botones.length - 1, defaultId: botones.length - 1,
     message: 'Elige la impresora de tickets de esta caja',
     detail: 'Ahora imprime en: ' + (c.impresora || 'la impresora predeterminada de Windows')
+      + (c.impresora && !nombres.includes(c.impresora) ? '\n\n⚠ Esa impresora ya no existe en Windows.' : '')
   });
   if (response === botones.length - 1) return;
   c.impresora = response === 0 ? '' : nombres[response - 1];

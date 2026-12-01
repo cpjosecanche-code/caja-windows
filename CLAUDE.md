@@ -62,3 +62,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (se revisan en Supabase con `es_dueno()`, necesita internet, la sesión se cierra enseguida). Si las herramientas se abren por otro
   camino sin esa clave, se cierran solas. Es para que un cajero no vea lo que guarda la caja (p. ej. el "debe haber" de `caja-si-datos`).
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).
+- Versión 1.5.0: en el botón 🖨 Impresora de la caja (sección que agrega `app-puente.js`, sin tocar caja/index.html) se ve la lista
+  de impresoras de Windows con su estado, se prueba una impresora directo (`impresora-prueba`: hoja sencilla en ventana escondida)
+  y se deja predefinida (`impresora-guardar` → `config.json`). "Guardar" e "Imprimir prueba" de la caja también la guardan.
+  Si la impresora guardada ya no existe (al actualizar el driver Windows la reinstala con otro nombre), imprime en la
+  predeterminada de Windows y avisa. Avisa si en Windows está elegido el modo "Directo por USB".
