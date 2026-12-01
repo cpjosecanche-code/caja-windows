@@ -48,5 +48,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (`RED.sinSesion`) y el aviso rojo trae "Volver a entrar" (solo con el correo de ESA caja, guardado en `caja-correo`). Todos los
   `signOut` son `{ scope: 'local' }`: salir o cambiar de caja en una computadora ya no saca a las demás. No deja cambiar de caja con
   operaciones sin subir.
-- Etapa 3c (pendiente): cancelaciones/devoluciones, devolución de depósito, Corte X.
+- Etapa 3c (versión 1.4.0 + paso 51 en Supabase): sin internet también cancelar/devolver productos de una venta del turno,
+  devolver el depósito de envase y el Corte X. Con internet la caja guarda en `caja-si-datos` una foto del turno
+  (`caja_datos_sin_internet()`: cifras del Corte X, ventas del turno con sus renglones y depósitos pendientes de la tienda), cada 3 min
+  y 3 s después de cada operación que mueve el turno. Todo lo que pasa por la cola se anota en `caja-hechas` (últimas 500, con
+  `subida_en`); sin internet se usa la foto + lo anotado que la foto no tiene (`hechasSinFoto`). La venta sin internet lleva además
+  `deposito_caja` y `productos_caja`. Cancelación: ventas de la foto, completa o parcial por `renglon_id`; ventas hechas sin internet
+  (folio SI-…), solo completa con `venta_id_local` (la nube la busca en `operaciones_caja`). La caja calcula lo que se devuelve igual que
+  `cancelar_venta` (`cuentaCancelacion`) y lo manda en `devolver_efectivo`/`devolver_tarjeta`. Depósito: por folio (lista de la foto) o
+  `venta_id_local`; la nube revisa el vencimiento con la hora de la caja. Corte X: se encola `corte_x` (solo registra la autorización).
+  Pruebas en Chrome con la nube simulada: 31/31.
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).

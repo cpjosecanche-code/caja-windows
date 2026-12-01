@@ -470,7 +470,9 @@ const MENSAJES = {
   sin_turno: 'Esta caja no tiene un turno abierto.',
   tiene_cancelacion: 'Ese ticket tiene una cancelación o devolución: ya no se le puede cambiar el pago.',
   forma_no_valida: 'Elige la forma de pago.',
-  sin_cambio: 'Ese ticket ya está con esa forma de pago.'
+  sin_cambio: 'Ese ticket ya está con esa forma de pago.',
+  venta_no_subio: 'La venta todavía no estaba en la nube.',
+  venta_rechazada: 'La venta hecha sin internet no se pudo guardar en la nube.'
 };
 function textoError(r) { return (r && r.texto) || (r && MENSAJES[r.motivo]) || (r && r.motivo) || 'Ocurrió un error.'; }
 
@@ -518,6 +520,8 @@ async function rpc(nombre, args = {}, cliente = sb) {
     return { ok: false, motivo: 'error_red', red, detalle: error.message };
   }
   if (cliente === sb) marcarRed(true);
+  // Etapa 3c: después de mover dinero o ventas con internet, la caja vuelve a guardar su foto del turno (para trabajar sin internet)
+  if (!MODO_DUENO && cliente === sb && data && data.ok !== false && MUEVEN_TURNO.has(nombre)) programarDatosSI();
   // Etapa 3a: si quien autoriza puso bien su NIP con internet, se guarda su huella para poder autorizar aquí sin internet
   if (!MODO_DUENO && data && data.ok !== false && args && cliente === sb) {
     const d = args.p_datos || {}, quien = args.p_autoriza || d.autoriza, nip = args.p_nip_autoriza || d.nip_autoriza;
@@ -1118,6 +1122,7 @@ async function pantallaVenta() {
   pintarAvisoRetiro(S.estado.turno && S.estado.turno.retiro);
   $('ultimaVenta').classList.add('oculto');
   pintarEspera();
+  programarDatosSI(800);   // etapa 3c: foto del turno para poder trabajar sin internet
   mostrar('pVenta');
   setTimeout(() => $('scan').focus(), 50);
 }
@@ -2479,10 +2484,29 @@ function abrirEnvases() {
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cerrar <kbd>Esc</kbd></button></div>`);
   $('enFolio').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('enDev').click(); } };
   $('enDev').onclick = async () => {
-    if (RED.sin && !MODO_DUENO) { msg('enMsg', 'Sin internet no se puede revisar el ticket, así que la devolución de depósito espera a que regrese el internet. Pide al cliente que espere o regrese más tarde (su depósito no se pierde por esto).'); return; }
-    const r = await rpc('devolver_deposito', { p_turno: S.estado.turno.id, p_folio: parseInt($('enFolio').value, 10) || 0 });
+    if ($('enDev').disabled) return;
+    $('enDev').disabled = true;
+    let r;
+    try {
+      // Etapa 3c: sin internet se revisa con lo que guardó esta caja (ventas del turno y depósitos pendientes de la tienda)
+      let local = await guardarEnComputadora();
+      if (!local) {
+        r = await rpc('devolver_deposito', { p_turno: S.estado.turno.id, p_folio: parseInt($('enFolio').value, 10) || 0 });
+        local = !!(r && r.motivo === 'error_red' && r.red && !MODO_DUENO);
+      }
+      if (local) {
+        r = buscarDepositoSI($('enFolio').value);
+        if (r.ok) {
+          const cx = corteXSinInternet();
+          if (cx && r.monto > Number(cx.r.cuenta.debe_haber) + 0.005) r = { ok: false, motivo: 'efectivo_insuficiente' };
+          else if (!await operacionSinInternet('devolucion_envase', { ...r.ref, monto: r.monto }, null, 'enMsg')) return;
+          else r.sin_internet = true;
+        }
+      }
+    } finally { if ($('enDev')) $('enDev').disabled = false; }
     if (!r.ok) { msg('enMsg', textoError(r)); return; }
-    imprimirSalida('DEVOLUCIÓN DE DEPÓSITO', [['Ticket (folio)', String(r.folio)], ['Se devuelve', dinero(r.monto)]]);
+    imprimirSalida('DEVOLUCIÓN DE DEPÓSITO' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Ticket (folio)', String(r.folio)], ['Se devuelve', dinero(r.monto)]]);
+    $('enFolio').value = '';
     msg('enMsg', `Entrega ${dinero(r.monto)} al cliente y quédate con su ticket.`, 'ok');
   };
   $('enComprar').onclick = async () => {
@@ -2513,44 +2537,54 @@ function abrirEnvases() {
 //  Ventas del turno: reimprimir y cancelar
 // =====================================================================
 async function abrirVentas() {
-  if (necesitaInternet()) return;
-  let ventas, renglones;
-  try {
+  // Etapa 3c: sin internet (o con cosas sin subir) se ven las ventas guardadas en esta computadora
+  let ventas, renglones, si = await guardarEnComputadora();
+  if (!si) try {
     ventas = await leer('ventas', 'id,folio,creado_en,cliente_id,total,total_productos,total_depositos,pago_efectivo,pago_tarjeta,recibido,cambio,estado,forma_pago',
       q => q.eq('turno_id', S.estado.turno.id).order('folio', { ascending: false }));
     renglones = ventas.length ? await leer('venta_renglones', 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase',
       q => q.in('venta_id', ventas.map(v => v.id))) : [];
-  } catch (e) { alert(MENSAJES.error_red); return; }
-  const deVenta = id => renglones.filter(r => r.venta_id === id);
+  } catch (e) { if (MODO_DUENO) { alert(MENSAJES.error_red); return; } si = true; }
+  if (si) {
+    if (!S.estado || !S.estado.turno) return;
+    ventas = ventasTurnoSI();
+    renglones = ventas.flatMap(v => v.renglones || []);
+  }
+  const deVenta = v => v.local ? [] : renglones.filter(r => r.venta_id === v.id);
+  const prods = v => v.local ? (v.lineas || []).map(l => esc(l.cantidad + ' ' + l.nombre)).join(', ')
+    : deVenta(v).filter(r => r.tipo === 'producto').map(r => esc(r.cantidad + ' ' + r.descripcion)).join(', ');
   const ESTADO = { pagada: '', cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:#b26a00">cancelada en parte</span>' };
+  const snap = si ? datosSI() : null;
   abrirModal(`<h2>Ventas de este turno</h2>
     ${ventas.length ? '' : '<p class="suave">Todavía no hay ventas.</p>'}
-    <p class="suave" style="margin-top:0">Si un cobro se registró con la forma de pago equivocada (efectivo en vez de Clip, o al revés), corrígelo con <b>Cambiar pago</b>.</p>
+    ${si ? `<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> son las ventas que guardó esta caja${snap ? ' (de la nube a las ' + new Date(snap.recibido_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) + ', más las cobradas aquí después)' : ''}.
+        Se puede reimprimir y cancelar; <b>Cambiar pago</b> espera a que regrese el internet. Las ventas con folio SI-… solo se cancelan completas.</div>`
+      : '<p class="suave" style="margin-top:0">Si un cobro se registró con la forma de pago equivocada (efectivo en vez de Clip, o al revés), corrígelo con <b>Cambiar pago</b>.</p>'}
     <table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
-    ${ventas.map(v => `<tr><td><b>${v.folio}</b></td><td>${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
-      <td style="font-size:13px">${deVenta(v.id).filter(r => r.tipo === 'producto').map(r => esc(r.cantidad + ' ' + r.descripcion)).join(', ')}${ESTADO[v.estado]}</td>
+    ${ventas.map((v, i) => `<tr><td><b>${esc(v.folio)}</b></td><td>${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
+      <td style="font-size:13px">${prods(v)}${ESTADO[v.estado] || ''}</td>
       <td style="font-size:13px;white-space:nowrap">${textoPago(v)}</td>
       <td class="num">${dinero(v.total)}</td>
-      <td style="white-space:nowrap"><button class="sec" data-re="${v.id}" style="padding:5px 10px">Reimprimir</button>
-      ${v.estado === 'pagada' ? `<button class="sec" data-cp="${v.id}" style="padding:5px 10px">Cambiar pago</button>` : ''}
-      ${v.estado !== 'cancelada' ? `<button class="rojo" data-ca="${v.id}" style="padding:5px 10px">Cancelar</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="sec" data-re="${i}" style="padding:5px 10px">Reimprimir</button>
+      ${v.estado === 'pagada' && !si ? `<button class="sec" data-cp="${i}" style="padding:5px 10px">Cambiar pago</button>` : ''}
+      ${v.estado !== 'cancelada' ? `<button class="rojo" data-ca="${i}" style="padding:5px 10px">Cancelar</button>` : ''}</td></tr>`).join('')}
     </tbody></table>
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cerrar <kbd>Esc</kbd></button></div>`);
   $('modal').querySelectorAll('[data-re]').forEach(b => b.onclick = () => {
-    const v = ventas.find(x => x.id === b.dataset.re), rs = deVenta(v.id);
+    const v = ventas[+b.dataset.re], rs = deVenta(v);
     const dep = rs.find(r => r.tipo === 'deposito_envase');
-    imprimirVenta({ folio: v.folio, fecha: v.creado_en, total_productos: v.total_productos, deposito: v.total_depositos,
-      deposito_detalle: dep ? dep.descripcion.replace('Depósito de envase: ', '') : '',
-      deposito_vence: new Date(new Date(v.creado_en).getTime() + S.estado.configuracion.dias_devolucion_envase * 864e5),
+    imprimirVenta({ folio: v.folio, fecha: v.creado_en, total_productos: v.total_productos, deposito: v.total_depositos, sin_internet: v.local && !v.id,
+      deposito_detalle: v.local ? (v.deposito_detalle || '') : dep ? dep.descripcion.replace('Depósito de envase: ', '') : '',
+      deposito_vence: v.deposito && v.deposito.vence_en ? v.deposito.vence_en : new Date(new Date(v.creado_en).getTime() + S.estado.configuracion.dias_devolucion_envase * 864e5),
       total: v.total, tarjeta: v.pago_tarjeta, efectivo: v.pago_efectivo, recibido: v.recibido, cambio: v.cambio },
-      rs.filter(r => r.tipo === 'producto').map(r => ({ nombre: r.descripcion, cantidad: r.cantidad, precio: r.precio_unitario })),
+      v.local ? (v.lineas || []) : rs.filter(r => r.tipo === 'producto').map(r => ({ nombre: r.descripcion, cantidad: r.cantidad, precio: r.precio_unitario })),
       S.clientes.find(c => c.id === v.cliente_id && c.id !== S.publicoId), true);
   });
   $('modal').style.width = 'min(860px, 96vw)';
-  $('modal').querySelectorAll('[data-cp]').forEach(b => b.onclick = () => cambiarPago(ventas.find(x => x.id === b.dataset.cp)));
+  $('modal').querySelectorAll('[data-cp]').forEach(b => b.onclick = () => cambiarPago(ventas[+b.dataset.cp]));
   $('modal').querySelectorAll('[data-ca]').forEach(b => b.onclick = () => {
-    const v = ventas.find(x => x.id === b.dataset.ca);
-    cancelarVenta(v, deVenta(v.id).filter(r => r.tipo === 'producto' && r.cantidad > r.cantidad_cancelada));
+    const v = ventas[+b.dataset.ca];
+    cancelarVenta(v, deVenta(v).filter(r => r.tipo === 'producto' && r.cantidad > r.cantidad_cancelada), si);
   });
 }
 
@@ -2615,41 +2649,93 @@ function cambiarPago(v) {
   };
 }
 
-function cancelarVenta(v, renglones) {
-  abrirModal(`<h2>Cancelar venta ${v.folio}</h2>
-    <p class="suave">Escribe cuántas piezas se quitan de cada producto. Los productos regresan al inventario.</p>
+function cancelarVenta(v, renglones, si) {
+  // Etapa 3c: si = sin internet (se guarda aquí con el NIP revisado en esta computadora y se sube después)
+  const local = !!v.local;   // venta que la nube todavía no tiene completa aquí: solo cancelación completa
+  abrirModal(`<h2>Cancelar venta ${esc(v.folio)}</h2>
+    ${si ? '<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> la cancelación se guarda en esta computadora y se sube sola cuando regrese el internet.</div>' : ''}
+    ${local ? `<p>Esta venta se cobró sin internet: solo se puede <b>cancelar completa</b>. Los productos regresan al inventario.</p>
+        <ul style="margin:0 0 8px">${(v.lineas || []).map(l => `<li>${esc(l.cantidad + ' ' + l.nombre)} — ${dinero(l.importe)}</li>`).join('')}</ul>`
+    : `<p class="suave">Escribe cuántas piezas se quitan de cada producto. Los productos regresan al inventario.</p>
     <table><thead><tr><th>Producto</th><th>Vendidas</th><th>Quitar</th></tr></thead><tbody>
     ${renglones.map(r => `<tr><td>${esc(r.descripcion)}</td><td>${r.cantidad - r.cantidad_cancelada}</td>
       <td><input class="caq" data-id="${r.id}" data-max="${r.cantidad - r.cantidad_cancelada}" style="width:70px" inputmode="numeric" placeholder="0"></td></tr>`).join('')}
     </tbody></table>
-    <div class="pie" style="justify-content:flex-start"><button class="sec" id="caTodo">Quitar todo (cancelación completa)</button></div>
+    <div class="pie" style="justify-content:flex-start"><button class="sec" id="caTodo">Quitar todo (cancelación completa)</button></div>`}
+    <div id="caCuenta"></div>
     <label>Motivo rápido</label><select id="caMotivo"><option value="">—</option>${MOTIVOS_CANCELACION.map(m => `<option>${m}</option>`).join('')}</select>
     <label>Causa (obligatoria): explica qué pasó</label><textarea id="caCausa" rows="2"></textarea>
     ${htmlAutorizacion('caa', 'el encargado o el propietario', true)}
     <div id="caMsg"></div>
     <div class="pie"><button class="sec" onclick="abrirVentas()">Regresar</button><button id="caOk" class="rojo">Cancelar productos</button></div>`);
-  $('caTodo').onclick = () => document.querySelectorAll('.caq').forEach(i => i.value = i.dataset.max);
+  const leerQuitar = () => local ? null : new Map([...document.querySelectorAll('.caq')]
+    .map(i => [i.dataset.id, Math.min(parseInt(i.value, 10) || 0, +i.dataset.max)]).filter(x => x[1] > 0));
+  // Sin internet se muestra cuánto se devuelve (la misma cuenta que hace la nube)
+  const pintarCuenta = () => {
+    if (!si) return;
+    const q = leerQuitar();
+    if (q && !q.size) { $('caCuenta').innerHTML = ''; return; }
+    const c = cuentaCancelacion(v, q);
+    $('caCuenta').innerHTML = `<div class="msg ok" style="font-weight:400">Se devuelve <b>${dinero(c.total)}</b>`
+      + ` (productos ${dinero(c.productos)}${c.deposito ? ` + depósito ${dinero(c.deposito)}` : ''}):`
+      + ` en efectivo <b>${dinero(c.efectivo)}</b>${c.tarjeta ? `, a la tarjeta (Clip) <b>${dinero(c.tarjeta)}</b>` : ''}.</div>`;
+  };
+  if (!local) {
+    $('caTodo').onclick = () => { document.querySelectorAll('.caq').forEach(i => i.value = i.dataset.max); pintarCuenta(); };
+    document.querySelectorAll('.caq').forEach(i => i.oninput = pintarCuenta);
+  }
+  pintarCuenta();
   activarRemoto('caa', () => {
-    const quitar = [...document.querySelectorAll('.caq')].map(i => ({ r: renglones.find(x => x.id === i.dataset.id), q: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.q > 0);
+    const quitar = local ? [] : [...document.querySelectorAll('.caq')].map(i => ({ r: renglones.find(x => x.id === i.dataset.id), q: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.q > 0);
     const causa = $('caCausa').value.trim();
-    if (!quitar.length) { msg('caMsg', 'Primero escribe cuántas piezas se quitan.'); return null; }
+    if (!local && !quitar.length) { msg('caMsg', 'Primero escribe cuántas piezas se quitan.'); return null; }
     if (!causa) { msg('caMsg', 'Primero escribe la causa.'); return null; }
-    return { tipo: 'cancelacion', monto: Math.round(quitar.reduce((s, x) => s + x.q * Number(x.r.precio_unitario), 0) * 100) / 100,
+    return { tipo: 'cancelacion', monto: local ? Number(v.total) : Math.round(quitar.reduce((s, x) => s + x.q * Number(x.r.precio_unitario), 0) * 100) / 100,
       descripcion: `Cancelar venta folio ${v.folio}${$('caMotivo').value ? ' (' + $('caMotivo').value + ')' : ''}: ${causa}`,
-      detalle: { renglones: quitar.map(x => `${x.q} × ${x.r.descripcion} = ${dinero(x.q * Number(x.r.precio_unitario))}`) }, enviar: () => $('caOk').click() };
+      detalle: { renglones: local ? (v.lineas || []).map(l => `${l.cantidad} × ${l.nombre} = ${dinero(l.importe)}`)
+        : quitar.map(x => `${x.q} × ${x.r.descripcion} = ${dinero(x.q * Number(x.r.precio_unitario))}`) }, enviar: () => $('caOk').click() };
   });
+  const sinInternet = async () => {
+    const q = leerQuitar(), causa = $('caCausa').value.trim();
+    if (q && !q.size) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return null; }
+    if (!causa) { msg('caMsg', MENSAJES.falta_causa); return null; }
+    const c = cuentaCancelacion(v, q);
+    const cx = corteXSinInternet();
+    if (cx && c.efectivo > Number(cx.r.cuenta.debe_haber) + 0.005) { msg('caMsg', MENSAJES.efectivo_insuficiente); return null; }
+    const a = await autorizarSinInternet('caa', 'caMsg');
+    if (!a) return null;
+    encolar('cancelacion', { turno_id: S.estado.turno.id, ...(v.id_local ? { venta_id_local: v.id_local } : { venta_id: v.id }),
+      ...(q ? { renglones: [...q].map(([renglon_id, cantidad]) => ({ renglon_id, cantidad })) } : {}),
+      causa, motivo_rapido: $('caMotivo').value || null, ...a,
+      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, productos: c.productos, deposito: c.deposito,
+      deposito_nuevo: c.deposito_nuevo, completa: c.completa, folio_caja: String(v.folio) });
+    return { ok: true, sin_internet: true, folio: v.folio, tipo: c.completa ? 'completa' : 'parcial', productos: c.productos, deposito: c.deposito,
+      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta };
+  };
   $('caOk').onclick = async () => {
-    const lista = [...document.querySelectorAll('.caq')].map(i => ({ renglon_id: i.dataset.id, cantidad: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.cantidad > 0);
-    if (!lista.length) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return; }
-    const r = await rpc('cancelar_venta', { p_turno: S.estado.turno.id, p_venta: v.id, p_renglones: lista,
-      p_causa: $('caCausa').value, p_motivo_rapido: $('caMotivo').value || null, ...leerAutorizacion('caa') });
+    if ($('caOk').disabled) return;
+    $('caOk').disabled = true;
+    let r;
+    try {
+      if (si) r = await sinInternet();
+      else {
+        const lista = [...document.querySelectorAll('.caq')].map(i => ({ renglon_id: i.dataset.id, cantidad: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.cantidad > 0);
+        if (!lista.length) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return; }
+        r = await rpc('cancelar_venta', { p_turno: S.estado.turno.id, p_venta: v.id, p_renglones: lista,
+          p_causa: $('caCausa').value, p_motivo_rapido: $('caMotivo').value || null, ...leerAutorizacion('caa') });
+        if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { msg('caMsg', 'Se fue el internet. Regresa a Ventas y vuelve a cancelar: se guardará sin internet.'); return; }
+      }
+    } finally { if ($('caOk')) $('caOk').disabled = false; }
+    if (!r) return;
     if (!r.ok) { msg('caMsg', textoError(r)); return; }
-    imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL'),
+    imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL') + (r.sin_internet ? ' (SIN INTERNET)' : ''),
       [['Venta (folio)', String(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
-       ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)], ['Causa', $('caCausa').value]]);
-    abrirModal(`<h2>Cancelación registrada</h2>
+       ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)], ['Causa', $('caCausa').value],
+       ...(r.sin_internet ? [['Autorizó', nombreDe($('caaQuien') && $('caaQuien').value)]] : [])]);
+    abrirModal(`<h2>Cancelación registrada${r.sin_internet ? ' sin internet' : ''}</h2>
       ${r.devolver_efectivo > 0 ? `<div class="cambio">Devuelve ${dinero(r.devolver_efectivo)}</div>` : ''}
       ${r.devolver_tarjeta > 0 ? `<div class="msg aviso">Haz la devolución de ${dinero(r.devolver_tarjeta)} a la tarjeta desde la Clip.</div>` : ''}
+      ${r.sin_internet ? '<div class="msg aviso" style="font-weight:400">Quedó guardada en esta computadora: se sube sola cuando regrese el internet.</div>' : ''}
       <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
   };
 }
@@ -2671,7 +2757,8 @@ function htmlRechazadas(lista) {
   if (!lista.length) return '';
   const nom = { venta: 'Venta', retiro: 'Retiro de seguridad', abrir: 'Apertura de turno', corte: 'Corte', gasto: 'Gasto',
     entrada: 'Entrada de efectivo', saldo_proveedor: 'Saldo a proveedor', compra_envase: 'Compra de envase',
-    pago_proveedor: 'Pago a proveedor', recepcion: 'Recepción de mercancía' };
+    pago_proveedor: 'Pago a proveedor', recepcion: 'Recepción de mercancía', cancelacion: 'Cancelación',
+    devolucion_envase: 'Devolución de depósito de envase', corte_x: 'Corte X' };
   return `<div class="msg err">${lista.length === 1 ? 'Una operación hecha sin internet NO se pudo guardar' : lista.length + ' operaciones hechas sin internet NO se pudieron guardar'}
     y no cuentan en el Corte X ni en el corte. Avisa al propietario (las ve en Panel → Inicio).
     <ul style="margin:6px 0 0;font-weight:400">${lista.map(o => `<li>${esc(nom[o.tipo] || o.tipo)} de las ${new Date(o.hecha_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}${o.folio_local ? ' (' + esc(o.folio_local) + ')' : ''}: ${esc(String(o.motivo || 'motivo desconocido').replace(/_/g, ' '))}</li>`).join('')}</ul></div>`;
@@ -2746,7 +2833,6 @@ function cuentaCorteX(r) {
            cobrosTj: k ? k.cobros_tarjeta : null, cambios: k ? v(k.cambios_pago) : 0, aprox: !k };
 }
 function abrirCorteX() {
-  if (necesitaInternet()) return;
   abrirModal(`<h2>Corte X</h2>
     <p class="suave">Muestra cómo va la caja <b>sin cerrar el turno</b>. Solo el propietario o el encargado; el cajero no lo ve.
       Antes de mostrarlo se sincroniza con la nube.</p>
@@ -2759,8 +2845,23 @@ function abrirCorteX() {
     const aut = leerAutorizacion('cx');
     $('cxOk').disabled = true; msg('cxMsg', 'Sincronizando con la nube…', 'aviso');
     const sy = await sincronizarAhora();
-    if (sy.sinRed) { $('cxOk').disabled = false; msg('cxMsg', 'Se fue el internet. El Corte X necesita internet.'); return; }
-    const r = await rpc('corte_x', aut);
+    let r = sy.sinRed || (sy.pendientes && !MODO_DUENO) ? { ok: false, motivo: 'error_red', red: true } : await rpc('corte_x', aut);
+    let siAviso = '';
+    // Etapa 3c: sin internet, con la foto del turno que guardó esta caja + lo hecho aquí desde entonces
+    if (!MODO_DUENO && r && r.motivo === 'error_red' && r.red) {
+      const a = await autorizarSinInternet('cx', 'cxMsg');
+      if (!a) { if ($('cxOk')) $('cxOk').disabled = false; return; }
+      const cx = corteXSinInternet();
+      if (!cx) { if ($('cxOk')) $('cxOk').disabled = false;
+        msg('cxMsg', 'Esta computadora no tiene guardadas las cifras de este turno (se guardan solas cada pocos minutos mientras hay internet). El Corte X tendrá que esperar a que regrese el internet.'); return; }
+      encolar('corte_x', { turno_id: S.estado.turno.id, ...a });   // queda registrado quién lo vio
+      r = { ...cx.r, consulto: nombreDe(a.autoriza) };
+      sy.pendientes = 0;   // lo guardado aquí YA está sumado
+      siAviso = `<div class="msg aviso" style="font-weight:400">📡 <b>Corte X sin internet:</b> ${cx.desde
+        ? `cifras de la nube de las ${new Date(cx.desde).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`
+        : 'turno abierto sin internet'}${cx.n ? ` más ${cx.n} operación${cx.n === 1 ? '' : 'es'} hecha${cx.n === 1 ? '' : 's'} en esta caja después` : ''}.
+        Si alguien movió este turno desde el panel u otra computadora después de esa hora, aquí no aparece. Lo que se haya rechazado al subir tampoco.</div>`;
+    }
     if ($('cxOk')) $('cxOk').disabled = false;
     if (!r.ok) { msg('cxMsg', textoError(r)); if (!MODO_DUENO) $('cxNip').value = ''; return; }
     const x = cuentaCorteX(r), det = r.quitados_detalle || [];
@@ -2768,6 +2869,7 @@ function abrirCorteX() {
                   ['Productos quitados antes de cobrar', `${r.quitados} (${dinero(r.quitados_importe)})`, 'nunca se cobraron']];
     abrirModal(`<h2>Corte X — ${esc(r.cajero)}</h2>
       <div class="suave">Abrió ${new Date(r.abierto_en).toLocaleString('es-MX')} · ${r.ventas} venta${r.ventas == 1 ? '' : 's'} · vendido ${dinero(r.vendido)}</div>
+      ${siAviso}
       ${sy.pendientes ? `<div class="msg err">⚠️ Hay ${sy.pendientes} operación${sy.pendientes === 1 ? '' : 'es'} hecha${sy.pendientes === 1 ? '' : 's'} sin internet que todavía no se suben: este Corte X NO las incluye. Presiona <b>🔄 Sincronizar</b> y vuelve a verlo.</div>` : ''}
       ${htmlRechazadas(sy.rechazadas)}
       ${r.retiro && r.retiro.aviso ? `<div class="msg err">Retiro de seguridad pendiente${r.retiro.bloqueado ? ' (caja bloqueada)' : ''}.</div>` : ''}
@@ -3133,6 +3235,7 @@ async function abrirRecepcion() {
 //  proveedor y compra de envase; quien autoriza pone su NIP y se revisa con la
 //  huella de esta computadora (debe haber autorizado o entrado aquí con internet).
 //  Etapa 3b (paso 50): también pago a proveedor (con productos sin registrar) y recibir mercancía.
+//  Etapa 3c (paso 51): también cancelar ventas, devolver depósito de envase y Corte X (con la foto del turno que guarda la caja).
 // =====================================================================
 const RED = { sin: false, sin22: false, sinSesion: false };
 // ---------- Sesión de la caja cerrada (30 nov) ----------
@@ -3225,7 +3328,7 @@ function necesitaInternet() {
   if (!RED.sin || MODO_DUENO) return false;
   abrirModal(`<h2>Sin internet</h2><div class="msg aviso">Esto todavía necesita internet. Mientras regresa puedes <b>cobrar</b> (al público y de <b>mayoreo</b>),
     hacer el <b>retiro de seguridad</b>, <b>gastos</b>, <b>entradas de efectivo</b>, <b>pago</b> y <b>saldo a proveedor</b>, <b>recibir mercancía</b>,
-    <b>comprar envase</b>, poner ventas <b>en espera</b> y hacer el <b>corte</b>.</div>
+    <b>comprar envase</b>, <b>devolver depósito de envase</b>, <b>cancelar ventas</b>, ver el <b>Corte X</b>, poner ventas <b>en espera</b> y hacer el <b>corte</b>.</div>
     <div class="pie"><button autofocus onclick="cerrarModal()">Entendido</button></div>`);
   return true;
 }
@@ -3268,13 +3371,204 @@ async function listaProveedores() {
   return leerLS('caja-proveedores', []);
 }
 
+// =====================================================================
+//  Etapa 3c (paso 51): cancelaciones, devolución de depósito y Corte X SIN INTERNET
+//  · Con internet, la caja guarda cada pocos minutos (y después de cada venta o movimiento de dinero)
+//    una FOTO del turno: cifras del Corte X, ventas del turno con sus productos y los depósitos de
+//    envase pendientes de la tienda (caja_datos_sin_internet).
+//  · Sin internet se trabaja con esa foto MÁS lo hecho en esta computadora desde que se tomó
+//    (registro "caja-hechas": todo lo que pasó por la cola, con la hora en que se subió).
+// =====================================================================
+const MUEVEN_TURNO = new Set(['caja_subir', 'cobrar', 'retiro_seguridad', 'retiro_voluntario', 'registrar_gasto', 'registrar_entrada_efectivo',
+  'pago_proveedor', 'saldo_proveedor', 'comprar_envase', 'devolver_deposito', 'cancelar_venta', 'cambiar_forma_pago', 'abrir_turno', 'hacer_corte']);
+const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+const datosSI = () => MODO_DUENO ? null : leerLS('caja-si-datos', null);
+let refrescandoSI = null, tProgSI = null;
+function programarDatosSI(ms = 3000) {
+  if (MODO_DUENO) return;
+  clearTimeout(tProgSI); tProgSI = setTimeout(() => refrescarDatosSI(), ms);
+}
+function refrescarDatosSI() {
+  if (MODO_DUENO || RED.sin || RED.sin22 || !S.estado || refrescandoSI) return refrescandoSI || Promise.resolve();
+  if (subiendo) { programarDatosSI(); return Promise.resolve(); }   // primero que termine de subir
+  refrescandoSI = (async () => {
+    const pedido = Date.now();
+    try {
+      const { data, error } = await sb.rpc('caja_datos_sin_internet');
+      if (!error && data && data.ok) guardarLS('caja-si-datos', { ...data, recibido_en: pedido });
+    } catch (e) {}
+  })().finally(() => { refrescandoSI = null; });
+  return refrescandoSI;
+}
+setInterval(() => refrescarDatosSI(), 3 * 60 * 1000);
+
+// Registro de lo hecho en esta computadora (las últimas 500 operaciones)
+function anotarHecha(op) {
+  if (MODO_DUENO) return;
+  const h = leerLS('caja-hechas', []);
+  h.push({ id: op.id, tipo: op.tipo, datos: op.datos, hecha_en: op.hecha_en, folio_local: op.folio_local || null,
+           lineas: op.lineas || null, deposito_vence: op.deposito_vence || null, deposito_detalle: op.deposito_detalle || null });
+  guardarLS('caja-hechas', h.slice(-500));
+}
+function marcarHechaSubida(id, r) {
+  const h = leerLS('caja-hechas', []), o = h.find(x => x.id === id);
+  if (!o) return;
+  o.subida_en = Date.now(); o.estado = r.estado;
+  if (r.venta_id) o.venta_id = r.venta_id;
+  if (r.folio) o.folio = r.folio;
+  guardarLS('caja-hechas', h);
+}
+// Lo hecho aquí que la foto de la nube todavía NO incluye (sin subir, o subido después de la foto). Lo rechazado no cuenta.
+function hechasSinFoto(turnoId) {
+  const snap = datosSI();
+  return leerLS('caja-hechas', []).filter(o => o.estado !== 'rechazada'
+    && (!turnoId || (o.datos && o.datos.turno_id === turnoId))
+    && (!o.subida_en || !snap || o.subida_en > snap.recibido_en));
+}
+const idVentaDeLocal = idLocal => (leerLS('caja-hechas', []).find(o => o.id === idLocal) || {}).venta_id || null;
+
+// Ventas del turno sin internet: las de la foto + las cobradas aquí sin internet, con lo cancelado o devuelto aquí
+function ventasTurnoSI() {
+  const t = S.estado.turno, snap = datosSI();
+  const vs = snap && snap.turno_id === t.id ? JSON.parse(JSON.stringify(snap.ventas || [])) : [];
+  const hechas = hechasSinFoto(t.id);
+  for (const o of hechas.filter(x => x.tipo === 'venta')) {
+    if (o.venta_id && vs.some(v => v.id === o.venta_id)) continue;
+    const d = o.datos, tot = r2(d.total_caja), tj = r2(Math.min(Number(d.tarjeta || 0), tot)), dep = r2(d.deposito_caja);
+    vs.unshift({ local: true, id_local: o.id, id: o.venta_id || null, folio: o.folio || o.folio_local, folio_local: o.folio_local,
+      creado_en: o.hecha_en, cliente_id: d.cliente, total: tot, total_productos: d.productos_caja != null ? r2(d.productos_caja) : r2(tot - dep),
+      total_depositos: dep, pago_tarjeta: tj, pago_efectivo: r2(tot - tj), recibido: d.recibido, estado: 'pagada', ef_devuelto: 0,
+      cambio: d.recibido != null ? r2(Math.max(0, d.recibido - (tot - tj))) : 0,
+      deposito: dep > 0 ? { monto: dep, estado: 'pendiente', vence_en: o.deposito_vence } : null,
+      deposito_detalle: o.deposito_detalle || '', lineas: o.lineas || [], renglones: [] });
+  }
+  const buscar = d => vs.find(v => (d.venta_id && v.id === d.venta_id)
+    || (d.venta_id_local && (v.id_local === d.venta_id_local || (v.id && v.id === idVentaDeLocal(d.venta_id_local)))));
+  for (const o of hechas) {
+    const v = (o.tipo === 'cancelacion' || o.tipo === 'devolucion_envase') && buscar(o.datos);
+    if (!v && o.tipo === 'devolucion_envase' && o.datos.folio != null) {
+      const w = vs.find(x => String(x.folio) === String(o.datos.folio));
+      if (w && w.deposito) w.deposito.estado = 'devuelto';
+    }
+    if (!v) continue;
+    if (o.tipo === 'devolucion_envase') { if (v.deposito) v.deposito.estado = 'devuelto'; continue; }
+    const d = o.datos, quitar = new Map((d.renglones || []).map(x => [x.renglon_id, x.cantidad]));
+    for (const r of v.renglones) if (r.tipo === 'producto') {
+      const q = d.renglones ? (quitar.get(r.id) || 0) : r.cantidad - r.cantidad_cancelada;
+      r.cantidad_cancelada += q;
+      r.piezas_sin_envase = Math.min(r.piezas_sin_envase, (r.cantidad - r.cantidad_cancelada) * (r.piezas_por_unidad || 1));
+    }
+    v.ef_devuelto = r2(Number(v.ef_devuelto || 0) + Number(d.devolver_efectivo || 0));
+    if (v.deposito && v.deposito.estado === 'pendiente') {
+      if (!(Number(d.deposito_nuevo) > 0)) v.deposito.estado = 'cancelado'; else v.deposito.monto = r2(d.deposito_nuevo);
+    }
+    v.estado = d.completa ? 'cancelada' : 'cancelada_parcial';
+  }
+  return vs;
+}
+
+// Lo que se devuelve al cancelar (la misma cuenta que hace la nube en cancelar_venta)
+function cuentaCancelacion(v, quitar /* Map renglon_id → piezas; null = todo */) {
+  let prod = 0, n12 = 0, n24 = 0, queda = 0;
+  if (v.local) prod = Number(v.total_productos);
+  for (const r of v.renglones.filter(x => x.tipo === 'producto')) {
+    const q = quitar ? (quitar.get(r.id) || 0) : r.cantidad - r.cantidad_cancelada, ppu = r.piezas_por_unidad || 1;
+    prod += q * Number(r.precio_unitario);
+    const resto = r.cantidad - r.cantidad_cancelada - q; queda += resto;
+    const sin = Math.min(r.piezas_sin_envase, resto * ppu);
+    const p = S.porId.get(r.producto_id), comps = S.kits.get(r.producto_id);
+    const partes = comps && comps.length ? comps.map(k => ({ c: S.porId.get(k.producto_id), n: Math.floor(sin * k.cantidad / ppu) })) : [{ c: p, n: sin }];
+    for (const { c, n } of partes) {
+      if (!c || c.envase === 'Sin envase' || !(n > 0)) continue;
+      if (Number(c.piezas_por_caja) === 12) n12 += n; else if (Number(c.piezas_por_caja) === 24) n24 += n;
+    }
+  }
+  const dep = v.deposito && v.deposito.estado === 'pendiente' ? Number(v.deposito.monto) : 0;
+  const depNuevo = dep > 0 && !v.local && n12 + n24 > 0 ? calcularDeposito(n12, n24).monto : 0;
+  const depCancel = r2(Math.max(dep - depNuevo, 0));
+  const total = r2(prod + depCancel);
+  const ef = r2(Math.min(total, Math.max(Number(v.pago_efectivo) - Number(v.ef_devuelto || 0), 0)));
+  return { productos: r2(prod), deposito: depCancel, deposito_nuevo: depNuevo, total, efectivo: ef, tarjeta: r2(total - ef), completa: v.local || queda === 0 };
+}
+
+// Corte X sin internet: la foto del turno + lo hecho aquí desde entonces
+function corteXSinInternet() {
+  const t = S.estado.turno, snap = datosSI(), hechas = hechasSinFoto(t.id);
+  let r;
+  if (snap && snap.turno_id === t.id && snap.corte) r = JSON.parse(JSON.stringify(snap.corte));
+  else if (hechas.some(o => o.tipo === 'abrir')) {   // turno abierto sin internet: empieza en cero
+    const f = r2((hechas.find(o => o.tipo === 'abrir').datos || {}).fondo);
+    r = { ok: true, cajero: t.empleado, abierto_en: t.abierto_en, fondo_inicial: f, ventas: 0, vendido: 0, tarjeta: 0, depositos_cobrados: 0,
+      cancelaciones: 0, cancelaciones_importe: 0, quitados: 0, quitados_importe: 0, quitados_detalle: [],
+      cuenta: { fondo: f, ventas_efectivo: 0, depositos_en_ventas: 0, entradas: 0, retiros: 0, gastos: 0, proveedores: 0, depositos_devueltos: 0,
+        envases_comprados: 0, otros: 0, debe_haber: f, tarjeta: 0, cobros_tarjeta: 0, cambios_pago: 0, ventas_n: 0, ventas_total: 0,
+        efectivo_productos: 0, depositos_efectivo: 0, devoluciones_clientes: 0, retiros_seguridad: 0, retiros_voluntarios: 0, retiros_otros: 0 } };
+  } else return null;
+  const k = r.cuenta, suma = (o, c, n) => { o[c] = r2(Number(o[c] || 0) + Number(n || 0)); };
+  let n = 0;
+  for (const o of hechas) {
+    const d = o.datos || {};
+    if (o.tipo === 'venta') {
+      const tot = r2(d.total_caja), tj = r2(Math.min(Number(d.tarjeta || 0), tot)), ef = r2(tot - tj), dep = r2(d.deposito_caja), depEf = Math.min(dep, ef);
+      suma(k, 'ventas_efectivo', ef); suma(k, 'efectivo_productos', ef - depEf); suma(k, 'depositos_efectivo', depEf); suma(k, 'depositos_en_ventas', dep);
+      suma(k, 'tarjeta', tj); if (tj > 0) suma(k, 'cobros_tarjeta', 1); suma(k, 'ventas_n', 1); suma(k, 'ventas_total', tot); suma(k, 'debe_haber', ef);
+      suma(r, 'ventas', 1); suma(r, 'vendido', tot - dep); suma(r, 'depositos_cobrados', dep);
+    } else if (o.tipo === 'retiro') {
+      const m = Object.entries(d.desglose || {}).reduce((s, [den, c]) => s + Number(den) * Number(c), 0);
+      suma(k, 'retiros', m); suma(k, 'retiros_seguridad', m); suma(k, 'debe_haber', -m); suma(r, 'retiros', m);
+    } else if (o.tipo === 'gasto') { suma(k, 'gastos', d.monto_caja); suma(k, 'debe_haber', -Number(d.monto_caja || 0));
+    } else if (o.tipo === 'entrada') { suma(k, 'entradas', d.monto); suma(k, 'debe_haber', d.monto);
+    } else if (o.tipo === 'saldo_proveedor' || o.tipo === 'pago_proveedor') { suma(k, 'proveedores', d.monto_caja); suma(k, 'debe_haber', -Number(d.monto_caja || 0));
+    } else if (o.tipo === 'compra_envase') { const m = 6 * Number(d.envases || 0) + 72 * Number(d.cajas || 0);
+      suma(k, 'envases_comprados', m); suma(k, 'debe_haber', -m);
+    } else if (o.tipo === 'cancelacion') {
+      suma(k, 'ventas_efectivo', -Number(d.devolver_efectivo || 0)); suma(k, 'devoluciones_clientes', d.devolver_efectivo);
+      suma(k, 'tarjeta', -Number(d.devolver_tarjeta || 0)); suma(k, 'debe_haber', -Number(d.devolver_efectivo || 0));
+      suma(r, 'cancelaciones', 1); suma(r, 'cancelaciones_importe', Number(d.devolver_efectivo || 0) + Number(d.devolver_tarjeta || 0));
+      suma(r, 'vendido', -Number(d.productos || 0)); if (d.completa) suma(r, 'ventas', -1);
+    } else if (o.tipo === 'devolucion_envase') { suma(k, 'depositos_devueltos', d.monto); suma(k, 'debe_haber', -Number(d.monto || 0));
+    } else continue;
+    n++;
+  }
+  r.efectivo_esperado = k.debe_haber; r.tarjeta = k.tarjeta;
+  return { r, desde: snap && snap.turno_id === t.id ? snap.recibido_en : null, n };
+}
+
+// Depósito de envase sin internet: se busca en las ventas del turno (también las hechas sin internet, folio SI-…)
+// y en la lista de depósitos pendientes de la tienda que guardó la caja
+function buscarDepositoSI(texto) {
+  const t = String(texto || '').trim().toUpperCase();
+  if (!t) return { ok: false, texto: 'Escribe el folio del ticket.' };
+  const snap = datosSI(), ahora = Date.now();
+  let dep = null, ref = null, folio = t;
+  const v = ventasTurnoSI().find(x => String(x.folio).toUpperCase() === t || (x.folio_local && x.folio_local.toUpperCase() === t));
+  if (v) {
+    if (!v.deposito) return { ok: false, motivo: 'ticket_sin_deposito' };
+    dep = v.deposito; folio = String(v.folio); ref = v.id_local ? { venta_id_local: v.id_local } : { folio: Number(v.folio) };
+  } else {
+    if (!/^\d+$/.test(t)) return { ok: false, texto: `No se encontró el ticket ${t} en esta caja.` };
+    const d = ((snap && snap.depositos) || []).find(x => String(x.folio) === t);
+    if (!d) return { ok: false, texto: `El folio ${t} no está en la lista de depósitos pendientes que guardó esta caja${snap ? ' a las ' + new Date(snap.recibido_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : ''}: puede ser de otra tienda, ya devuelto, vencido o de una venta muy reciente de otra caja. Pide al cliente que espere a que regrese el internet (su depósito no se pierde por esto).` };
+    dep = { monto: d.monto, estado: 'pendiente', vence_en: d.vence_en }; ref = { folio: Number(d.folio) };
+    // ¿ya se devolvió aquí sin internet?
+    if (leerLS('caja-hechas', []).some(o => o.tipo === 'devolucion_envase' && o.estado !== 'rechazada' && String(o.datos.folio) === t
+        && (!o.subida_en || !snap || o.subida_en > snap.recibido_en))) dep.estado = 'devuelto';
+  }
+  if (dep.estado === 'devuelto') return { ok: false, motivo: 'ya_se_devolvio' };
+  if (dep.estado === 'cancelado') return { ok: false, motivo: 'venta_cancelada' };
+  if (dep.vence_en && new Date(dep.vence_en).getTime() < ahora) return { ok: false, motivo: 'deposito_vencido' };
+  return { ok: true, monto: r2(dep.monto), folio, ref };
+}
+
 // ---------- Lo que falta subir (en orden) ----------
 const leerCola = () => MODO_DUENO ? [] : leerLS('caja-cola', []);
 const turnoEnCola = id => leerCola().some(o => o.tipo === 'abrir' && o.datos.turno_id === id);
 function encolar(tipo, datos, id = nuevoId(), extra = {}) {
   const c = leerCola();
-  c.push({ id, tipo, datos, hecha_en: new Date().toISOString(), ...extra });
+  const op = { id, tipo, datos, hecha_en: new Date().toISOString(), ...extra };
+  c.push(op);
   if (!guardarLS('caja-cola', c)) alert('¡No se pudo guardar en esta computadora! Anota esta operación en papel.');
+  anotarHecha(op);
   pintarRed();
   return id;
 }
@@ -3283,6 +3577,7 @@ function subirPendientes() {
   if (MODO_DUENO) return Promise.resolve();
   if (!subiendo) subiendo = (async () => {
     try {
+      if (refrescandoSI) { try { await refrescandoSI; } catch (e) {} }   // etapa 3c: no subir mientras se toma la foto del turno
       for (let c = leerCola(); c.length; c = leerCola()) {
         const op = c[0];
         const r = await rpc('caja_subir', { p_id_local: op.id, p_tipo: op.tipo, p_datos: op.datos, p_hecha_en: op.hecha_en });
@@ -3295,10 +3590,11 @@ function subirPendientes() {
           const f = leerLS('caja-folios', {}); f[op.folio_local] = r.folio;
           guardarLS('caja-folios', Object.fromEntries(Object.entries(f).slice(-300)));
         }
+        marcarHechaSubida(op.id, r);
         guardarLS('caja-cola', leerCola().filter(x => x.id !== op.id));
         pintarRed();
       }
-    } finally { subiendo = null; pintarRed(); }
+    } finally { subiendo = null; pintarRed(); programarDatosSI(); }
   })();
   return subiendo;
 }
@@ -3394,17 +3690,21 @@ function cobrarSinInternet(id, d) {
     const pr = promosDe(l.producto_id)[0];
     return { ...r, precio_caja: l.precio, ...(pr && l.cantidad >= pr.n ? { promo_caja: { id: pr.id, cantidad: pr.n, precio: pr.precio } } : {}) };
   });
+  const lineasTicket = S.lineas.map(l => { const pl = precioLinea(l);
+      return { nombre: l.nombre + (pl.promo ? ` (${pl.promo})` : ''), cantidad: l.cantidad,
+               precio: Math.round(pl.importe / l.cantidad * 100) / 100, importe: pl.importe }; });
+  const vence = new Date(ahora.getTime() + dias * 864e5).toISOString();
+  // Etapa 3c: también el depósito y lo de productos (para el Corte X, cancelar o devolver el depósito sin internet)
   encolar('venta', { turno_id: S.estado.turno.id, renglones, cliente: d.cliente || null, tarjeta,
-    recibido: efectivo > 0 ? d.recibido : null, total_caja: total,
-    ...(d.autoriza ? { autoriza: d.autoriza, nip_autoriza: 'LOCAL' } : {}) }, id, { folio_local: folio });
+    recibido: efectivo > 0 ? d.recibido : null, total_caja: total, deposito_caja: S.deposito.monto, productos_caja: d.prod,
+    ...(d.autoriza ? { autoriza: d.autoriza, nip_autoriza: 'LOCAL' } : {}) }, id,
+    { folio_local: folio, lineas: lineasTicket, deposito_vence: S.deposito.monto > 0 ? vence : null, deposito_detalle: S.deposito.detalle });
   return { ok: true, sin_internet: true, folio, fecha: ahora.toISOString(),
     total_productos: d.prod, deposito: S.deposito.monto, deposito_detalle: S.deposito.detalle,
-    deposito_vence: new Date(ahora.getTime() + dias * 864e5).toISOString(),
+    deposito_vence: vence,
     total, tarjeta, efectivo, recibido: efectivo > 0 ? d.recibido : null,
     cambio: efectivo > 0 ? Math.round((d.recibido - efectivo) * 100) / 100 : 0,
-    renglones: S.lineas.map(l => { const pl = precioLinea(l);
-      return { nombre: l.nombre + (pl.promo ? ` (${pl.promo})` : ''), cantidad: l.cantidad,
-               precio: Math.round(pl.importe / l.cantidad * 100) / 100, importe: pl.importe }; }) };
+    renglones: lineasTicket };
 }
 
 async function abrirSinInternet(fondo, nip) {
