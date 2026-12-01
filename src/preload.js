@@ -9,11 +9,11 @@ const llamar = (canal, ...a) => { try { return ipcRenderer.sendSync(canal, ...a)
 contextBridge.exposeInMainWorld('cajaApp', {
   programa: true,
   // Imprime lo que la página deja listo para imprimir (#ticket) directo en la impresora, sin ventana.
-  imprimir: () => ipcRenderer.invoke('imprimir'),
+  imprimir: escpos => ipcRenderer.invoke('imprimir', escpos || null),
   // Impresoras de Windows (versión 1.5.0): lista, predefinir y prueba directa
   impresoras: () => ipcRenderer.invoke('impresoras'),
-  impresoraGuardar: nombre => llamar('impresora-guardar', String(nombre || '')),
-  impresoraPrueba: (nombre, papel) => ipcRenderer.invoke('impresora-prueba', String(nombre || ''), Number(papel) || 58),
+  impresoraGuardar: (nombre, forma) => llamar('impresora-guardar', String(nombre || ''), String(forma || '')),
+  impresoraPrueba: (nombre, papel, forma) => ipcRenderer.invoke('impresora-prueba', String(nombre || ''), Number(papel) || 58, String(forma || '')),
   db: {
     estado: () => llamar('db-estado'),          // { ok, motor, error }
     todo: () => llamar('db-todo'),              // { ok, datos: {clave: valor} }

@@ -9,8 +9,18 @@
   // ---------- 1. Impresión directa ----------
   // window.print() imprime directo, sin la ventana de impresión.
   if (app.imprimir) {
+    // Además se manda el ticket ya armado para impresora térmica (ESC/POS, con las funciones de la caja):
+    // el programa lo usa si en 🖨 Impresora se eligió "Directo a la impresora de tickets" (versión 1.5.1).
+    var ticketTermico = function () {
+      try {
+        var el = document.getElementById('ticket');
+        if (!el || typeof window.ticketEscPos !== 'function') return null;
+        var c = typeof window.confImp === 'function' ? window.confImp() : { papel: 58 };
+        return window.ticketEscPos(el, c.papel === 80 ? 48 : 32);
+      } catch (e) { console.error('ticket ESC/POS', e); return null; }
+    };
     window.print = function () {
-      app.imprimir().then(function (r) {
+      app.imprimir(ticketTermico()).then(function (r) {
         if (!r || typeof window.avisoImpresora !== 'function') return;
         if (r.ok === false) {
           window.avisoImpresora('No se pudo imprimir' + (r.motivo ? ' (' + r.motivo + ')' : '')
@@ -40,6 +50,11 @@
       caja.innerHTML = '<label style="margin-top:0">Impresora de Windows para los tickets</label>'
         + '<select id="imWinSel" style="width:100%;font-size:16px;padding:6px"><option>Buscando impresoras…</option></select>'
         + '<div id="imWinEdo" class="suave" style="margin:6px 0"></div>'
+        + '<div style="margin:4px 0 8px"><b style="font-weight:600">Cómo mandarle el ticket</b>'
+        + '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="radio" name="imWinForma" value="directo" style="width:auto"> '
+        + 'Directo a la impresora de tickets (recomendado: corta el papel y abre el cajón)</label>'
+        + '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="radio" name="imWinForma" value="driver" style="width:auto"> '
+        + 'Con el driver de Windows (como antes)</label></div>'
         + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
         + '<button type="button" class="sec" id="imWinProbar">🧾 Probar esta impresora</button>'
         + '<button type="button" class="verde" id="imWinFijar">⭐ Dejarla predefinida</button>'
@@ -50,7 +65,8 @@
       pie.parentNode.insertBefore(caja, pie);
 
       var sel = caja.querySelector('#imWinSel'), edo = caja.querySelector('#imWinEdo'), msg = caja.querySelector('#imWinMsg');
-      var datos = { lista: [], elegida: '' };
+      var datos = { lista: [], elegida: '', forma: 'driver' };
+      var forma = function () { var r = caja.querySelector('[name=imWinForma]:checked'); return r ? r.value : 'driver'; };
       var mensaje = function (t, tipo) {
         msg.className = t ? 'msg ' + (tipo || '') : '';
         msg.textContent = t;
@@ -59,7 +75,7 @@
         var n = sel.value, p = null;
         for (var i = 0; i < datos.lista.length; i++) if (datos.lista[i].nombre === n) p = datos.lista[i];
         if (!n) { var d = datos.lista.filter(function (x) { return x.predeterminada; })[0]; p = d || null; }
-        var t = (n === datos.elegida ? '⭐ Es la predefinida de esta caja. ' : 'Todavía no es la predefinida. ');
+        var t = (n === datos.elegida && forma() === datos.forma ? '⭐ Así está predefinida en esta caja. ' : 'Todavía no está guardada así. ');
         if (p) t += 'Estado en Windows: ' + p.estado + (p.problema ? ' ⚠' : '') + '.';
         edo.textContent = t;
       };
@@ -77,36 +93,42 @@
           }
           sel.innerHTML = ops;
           sel.value = datos.elegida || '';
+          var rf = caja.querySelector('[name=imWinForma][value=' + (datos.forma === 'directo' ? 'directo' : 'driver') + ']');
+          if (rf) rf.checked = true;
           if (!datos.lista.length) mensaje('Windows no tiene ninguna impresora instalada. Revisa el driver en Configuración → Impresoras.', 'err');
           else if (datos.elegida && !datos.existe) mensaje('La impresora guardada "' + datos.elegida + '" ya no existe en Windows (pasa al actualizar el driver). Elige la nueva de la lista, pruébala y déjala predefinida.', 'err');
           pintarEstado();
         });
       };
       sel.onchange = function () { mensaje(''); pintarEstado(); };
+      caja.querySelectorAll('[name=imWinForma]').forEach(function (r) { r.onchange = function () { mensaje(''); pintarEstado(); }; });
       caja.querySelector('#imWinRecargar').onclick = cargar;
       caja.querySelector('#imWinFijar').onclick = function () {
-        var r = app.impresoraGuardar(sel.value);
+        var r = app.impresoraGuardar(sel.value, forma());
         if (r && r.ok) {
-          datos.elegida = sel.value; datos.existe = true;
-          mensaje('Listo: los tickets de esta caja saldrán en ' + (sel.value || 'la predeterminada de Windows') + '.', 'ok');
+          datos.elegida = sel.value; datos.forma = forma(); datos.existe = true;
+          mensaje('Listo: los tickets de esta caja saldrán en ' + (sel.value || 'la predeterminada de Windows')
+            + (forma() === 'directo' ? ', directo a la impresora de tickets.' : ', con el driver de Windows.'), 'ok');
         } else mensaje('No se pudo guardar.', 'err');
         pintarEstado();
       };
       caja.querySelector('#imWinProbar').onclick = function () {
         var b = this; b.disabled = true;
         mensaje('Mandando la prueba a ' + (sel.value || 'la predeterminada de Windows') + '…');
-        app.impresoraPrueba(sel.value, papelElegido(modal)).then(function (r) {
+        app.impresoraPrueba(sel.value, papelElegido(modal), forma()).then(function (r) {
           b.disabled = false;
           if (r && r.ok) mensaje('Windows recibió la prueba. Si salió el papel, toca "⭐ Dejarla predefinida". Si NO salió nada: revisa que esté prendida y con papel, y en Windows → Impresoras → esa impresora → "Abrir cola" que no esté en pausa ni "Sin conexión".', 'ok');
-          else mensaje('No se pudo imprimir' + (r && r.motivo ? ': ' + r.motivo : '') + '. Prueba con otra de la lista.', 'err');
+          else mensaje('No se pudo imprimir' + (r && r.motivo ? ': ' + r.motivo : '') + '.'
+            + (forma() === 'driver' ? ' Prueba con "Directo a la impresora de tickets".' : ' Prueba con otra de la lista.'), 'err');
         });
       };
       // "Guardar" e "Imprimir prueba" de la caja también dejan predefinida la impresora elegida
       pie.addEventListener('click', function (ev) {
-        if (ev.target && (ev.target.id === 'imOk' || ev.target.id === 'imPrueba') && sel.options.length && sel.value !== datos.elegida
+        if (ev.target && (ev.target.id === 'imOk' || ev.target.id === 'imPrueba') && sel.options.length
+            && (sel.value !== datos.elegida || forma() !== datos.forma)
             && !/YA NO EXISTE/.test(sel.options[sel.selectedIndex].text)) {
-          var r = app.impresoraGuardar(sel.value);
-          if (r && r.ok) { datos.elegida = sel.value; datos.existe = true; }
+          var r = app.impresoraGuardar(sel.value, forma());
+          if (r && r.ok) { datos.elegida = sel.value; datos.forma = forma(); datos.existe = true; }
         }
       }, true);
       var revisarUsb = function () {

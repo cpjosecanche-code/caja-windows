@@ -67,3 +67,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   y se deja predefinida (`impresora-guardar` → `config.json`). "Guardar" e "Imprimir prueba" de la caja también la guardan.
   Si la impresora guardada ya no existe (al actualizar el driver Windows la reinstala con otro nombre), imprime en la
   predeterminada de Windows y avisa. Avisa si en Windows está elegido el modo "Directo por USB".
+- Versión 1.5.1: con la Xprinter XP-80 (Tenabo/Pioneros) `webContents.print` silencioso se quedaba esperando para siempre
+  (Windows sí imprimía desde Configuración). Ahora: (1) la impresión con driver se corta a los 25 s para no trabar la fila;
+  (2) opción "Directo a la impresora de tickets" (`config.json` → `forma: 'directo'`): `app-puente.js` manda junto con
+  `window.print()` el ticket en ESC/POS (`ticketEscPos` de la caja, 48/32 columnas) y `main.js` lo pasa como RAW a la fila de
+  Windows con winspool desde PowerShell (`imprimir-crudo.ps1` en %TEMP%\caja-modelorama). Corta papel y abre el cajón.
+  Por omisión sigue "Con el driver de Windows".

@@ -248,23 +248,120 @@ async function impresoraParaImprimir(wc) {
   return { nombre: '', aviso: `La impresora "${c.impresora}" ya no existe en Windows (¿se actualizó el driver?). `
     + `Se imprimió en la predeterminada${pred ? ' (' + pred.nombre + ')' : ''}. Elige la correcta en 🖨 Impresora.` };
 }
+// Con el driver de Windows (como hasta la 1.5.0). Con algunos drivers (p. ej. Xprinter) Chromium se queda esperando
+// para siempre: se corta a los 25 s para que no se trabe la fila de impresión.
 function mandarAImprimir(wc, nombre) {
   return new Promise(resolve => {
+    let listo = false;
+    const fin = r => { if (!listo) { listo = true; clearTimeout(t); resolve(r); } };
+    const t = setTimeout(() => fin({ ok: false, motivo: 'la impresora no contestó (el driver de Windows se trabó). '
+      + 'En 🖨 Impresora elige "Directo a la impresora de tickets"' }), 25000);
     const op = { silent: true, printBackground: true, margins: { marginType: 'none' } };
     if (nombre) op.deviceName = nombre;
     try {
-      wc.print(op, (ok, motivo) => resolve({ ok: !!ok, motivo: ok ? null : motivoEnEspanol(motivo) }));
+      wc.print(op, (ok, motivo) => fin({ ok: !!ok, motivo: ok ? null : motivoEnEspanol(motivo) }));
     } catch (err) {
-      resolve({ ok: false, motivo: motivoEnEspanol(err && err.message || err) });
+      fin({ ok: false, motivo: motivoEnEspanol(err && err.message || err) });
     }
   });
 }
+
+// ---------- Directo a la impresora de tickets (versión 1.5.1) ----------
+// Manda el ticket ya armado en el lenguaje de las impresoras térmicas (ESC/POS, el mismo de la tablet) a la fila de
+// Windows como RAW: el driver no lo dibuja, solo lo pasa. Corta el papel y abre el cajón. Usa winspool desde PowerShell.
+const PS_CRUDO = `$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class CajaRaw {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public class DOCINFO { [MarshalAs(UnmanagedType.LPWStr)] public string pDocName; [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile; [MarshalAs(UnmanagedType.LPWStr)] public string pDataType; }
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool OpenPrinter(string n, out IntPtr h, IntPtr d);
+  [DllImport("winspool.drv", SetLastError = true)] public static extern bool ClosePrinter(IntPtr h);
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int StartDocPrinter(IntPtr h, int nivel, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFO di);
+  [DllImport("winspool.drv", SetLastError = true)] public static extern bool EndDocPrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] public static extern bool StartPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] public static extern bool EndPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] public static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int escritos);
+  public static string Mandar(string impresora, byte[] datos) {
+    IntPtr h;
+    if (!OpenPrinter(impresora, out h, IntPtr.Zero)) return "no se pudo abrir la impresora (" + Marshal.GetLastWin32Error() + ")";
+    try {
+      DOCINFO di = new DOCINFO(); di.pDocName = "Ticket caja"; di.pDataType = "RAW";
+      if (StartDocPrinter(h, 1, di) == 0) return "Windows no aceptó el trabajo (" + Marshal.GetLastWin32Error() + ")";
+      try {
+        StartPagePrinter(h);
+        int escritos;
+        bool ok = WritePrinter(h, datos, datos.Length, out escritos);
+        EndPagePrinter(h);
+        if (!ok || escritos != datos.Length) return "no se pudo mandar todo a la impresora (" + Marshal.GetLastWin32Error() + ")";
+      } finally { EndDocPrinter(h); }
+      return "OK";
+    } finally { ClosePrinter(h); }
+  }
+}
+"@
+$nombre = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:CAJA_IMPRESORA))
+$datos = [IO.File]::ReadAllBytes($env:CAJA_ARCHIVO)
+[Console]::Out.Write([CajaRaw]::Mandar($nombre, $datos))
+`;
+async function nombreReal(nombre) {
+  if (nombre) return nombre;
+  const pred = (await listaImpresoras()).find(p => p.predeterminada);
+  return pred ? pred.nombre : '';
+}
+async function mandarCrudo(nombre, bytes) {
+  if (process.platform !== 'win32') return { ok: false, motivo: 'solo funciona en Windows' };
+  const dest = await nombreReal(nombre);
+  if (!dest) return { ok: false, motivo: 'no hay impresora elegida ni predeterminada en Windows' };
+  if (!bytes || !bytes.length) return { ok: false, motivo: 'no había nada que imprimir' };
+  const os = require('os'), { execFile } = require('child_process');
+  const dir = path.join(os.tmpdir(), 'caja-modelorama');
+  const id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  const script = path.join(dir, 'imprimir-crudo.ps1'), archivo = path.join(dir, 'ticket-' + id + '.bin');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(script, '\ufeff' + PS_CRUDO, 'utf8');
+    fs.writeFileSync(archivo, Buffer.from(bytes));
+  } catch (e) { return { ok: false, motivo: 'no se pudo preparar el ticket: ' + (e && e.message || e) }; }
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], {
+      windowsHide: true, timeout: 30000,
+      env: Object.assign({}, process.env, { CAJA_IMPRESORA: Buffer.from(dest, 'utf8').toString('base64'), CAJA_ARCHIVO: archivo })
+    }, (err, salida, errores) => {
+      try { fs.unlinkSync(archivo); } catch (e) {}
+      const out = String(salida || '').trim();
+      if (out === 'OK') return resolve({ ok: true, motivo: null });
+      resolve({ ok: false, motivo: out || String(errores || (err && err.message) || 'no contestó').trim().slice(0, 200) });
+    });
+  });
+}
+// Hoja de prueba en ESC/POS (acentos en la página de códigos 850)
+function pruebaEscPos(nombre, papel) {
+  const cols = Number(papel) === 80 ? 48 : 32;
+  const CP = { 'á': 0xA0, 'é': 0x82, 'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'ñ': 0xA4, 'Ñ': 0xA5, '¿': 0xA8, '¡': 0xAD };
+  const b = [0x1B, 0x40, 0x1B, 0x74, 0x02];
+  const txt = t => { for (const ch of String(t)) { const c = ch.charCodeAt(0); b.push(c >= 32 && c < 127 ? c : (CP[ch] || 63)); } b.push(0x0A); };
+  b.push(0x1B, 0x61, 1, 0x1D, 0x21, 0x11); txt('PRUEBA'); b.push(0x1D, 0x21, 0, 0x1B, 0x45, 1);
+  txt('Impresora de la caja'); b.push(0x1B, 0x45, 0, 0x1B, 0x61, 0);
+  txt('-'.repeat(cols));
+  txt((nombre || 'Predeterminada de Windows').slice(0, cols));
+  txt(new Date().toLocaleString('es-MX').slice(0, cols));
+  txt('Programa ' + app.getVersion());
+  txt('Acentos: á é í ó ú ñ Ñ ¿? ¡!');
+  txt('|' + '.'.repeat(cols - 2) + '|');
+  txt('-'.repeat(cols));
+  b.push(0x1B, 0x61, 1); txt('Si lees esto, la impresora'); txt('funciona con la caja.');
+  b.push(0x1B, 0x61, 0, 0x1B, 0x64, 0x04, 0x1D, 0x56, 0x42, 0x00, 0x1B, 0x70, 0x00, 0x19, 0xFA);
+  return Uint8Array.from(b);
+}
 let colaImpresion = Promise.resolve();
-ipcMain.handle('imprimir', e => {
+ipcMain.handle('imprimir', (e, escpos) => {
   const wc = e.sender;
   const trabajo = colaImpresion.then(async () => {
     const dest = await impresoraParaImprimir(wc);
-    const r = await mandarAImprimir(wc, dest.nombre);
+    const directo = leerConfig().forma === 'directo' && escpos && escpos.length;
+    const r = directo ? await mandarCrudo(dest.nombre, escpos) : await mandarAImprimir(wc, dest.nombre);
     if (r.ok && dest.aviso) r.aviso = dest.aviso;
     if (!r.ok && dest.aviso) r.motivo = (r.motivo ? r.motivo + '. ' : '') + dest.aviso;
     return r;
@@ -276,20 +373,22 @@ ipcMain.handle('imprimir', e => {
 // Lista para el botón 🖨 Impresora de la caja
 ipcMain.handle('impresoras', async e => {
   const lista = await listaImpresoras(e.sender);
-  const elegida = leerConfig().impresora || '';
-  return { lista, elegida, existe: !elegida || lista.some(p => p.nombre === elegida) };
+  const c = leerConfig(), elegida = c.impresora || '';
+  return { lista, elegida, forma: c.forma === 'directo' ? 'directo' : 'driver', existe: !elegida || lista.some(p => p.nombre === elegida) };
 });
 // Predefinir la impresora de esta caja ('' = la predeterminada de Windows). Inmediata, para que la siguiente
 // impresión ya salga por ella.
-ipcMain.on('impresora-guardar', (e, nombre) => {
+ipcMain.on('impresora-guardar', (e, nombre, forma) => {
   const c = leerConfig();
   c.impresora = String(nombre || '');
+  if (forma === 'directo' || forma === 'driver') c.forma = forma;
   guardarConfig(c);
-  e.returnValue = { ok: true, impresora: c.impresora };
+  e.returnValue = { ok: true, impresora: c.impresora, forma: c.forma };
 });
 // Prueba directa a una impresora (sin guardarla): una hoja sencilla en una ventana escondida.
-ipcMain.handle('impresora-prueba', (e, nombre, papel) => {
+ipcMain.handle('impresora-prueba', (e, nombre, papel, forma) => {
   const trabajo = colaImpresion.then(async () => {
+    if (forma === 'directo') return mandarCrudo(nombre, pruebaEscPos(nombre, papel));
     const ancho = Number(papel) === 80 ? 72 : 48;
     const ahora = new Date().toLocaleString('es-MX');
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
