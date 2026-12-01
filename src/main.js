@@ -10,7 +10,8 @@
 //   Ctrl+Shift+P  elegir la impresora de tickets
 //   Ctrl+Shift+U  versión y actualizaciones
 //   Ctrl+Shift+R  recargar la caja
-//   Ctrl+Shift+I  herramientas de desarrollo (para revisar fallas)
+//   Ctrl+Shift+I  herramientas de desarrollo (para revisar fallas): SOLO con el correo y la contraseña del PROPIETARIO
+//                 (versión 1.4.1: así un cajero no puede ver lo que la caja guarda, como el efectivo que debe haber)
 // =====================================================================
 const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor } = require('electron');
 const path = require('path');
@@ -153,8 +154,11 @@ function crearVentana() {
     if (k === 'p') { e.preventDefault(); elegirImpresora(); }
     else if (k === 'u') { e.preventDefault(); verVersion(); }
     else if (k === 'r') { e.preventDefault(); ventana.webContents.reload(); }
-    else if (k === 'i') { e.preventDefault(); ventana.webContents.toggleDevTools(); }
+    else if (k === 'i') { e.preventDefault(); herramientasConClave(); }
   });
+  // Herramientas de desarrollo: si se abren por cualquier otro camino sin la clave del propietario, se cierran
+  ventana.webContents.on('devtools-opened', () => { if (!herramientasPermitidas) ventana.webContents.closeDevTools(); });
+  ventana.webContents.on('devtools-closed', () => { herramientasPermitidas = false; });
 
   // Al apagar Windows no se pregunta nada
   ventana.on('query-session-end', () => { saliendo = true; });
@@ -282,6 +286,67 @@ async function instalarEnReposo() {
     saliendo = true;
     actualizacion.updater.quitAndInstall(true, true);
   }
+}
+
+// ---------- Herramientas de desarrollo solo con el propietario (versión 1.4.1) ----------
+// Se pide el correo y la contraseña del propietario (los del panel) y se revisan en Supabase: la cuenta debe ser de un
+// empleado activo con puesto de propietario. Necesita internet. No se guarda nada.
+const SUPABASE_URL = 'https://jzcmrayjrasehkqjuqbw.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_1r7ml7Uw9-tWAV2pSwNUUw_9Xihgqvq';
+let herramientasPermitidas = false, pidiendoClave = false;
+async function esPropietario(correo, clave) {
+  const ctl = AbortSignal.timeout(15000);
+  const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', { method: 'POST', signal: ctl,
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: correo, password: clave }) });
+  if (!r.ok) return 'Correo o contraseña incorrectos.';
+  const s = await r.json();
+  try {
+    const q = await fetch(SUPABASE_URL + '/rest/v1/rpc/es_dueno', { method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: '{}' });
+    return q.ok && (await q.json()) === true ? true : 'Esa cuenta no es la del propietario.';
+  } finally {   // se cierra esa sesión (solo esta: no saca al propietario de su celular ni del panel)
+    fetch(SUPABASE_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + s.access_token } }).catch(() => {});
+  }
+}
+function herramientasConClave() {
+  if (ventana.webContents.isDevToolsOpened()) { ventana.webContents.closeDevTools(); return; }
+  if (pidiendoClave) return;
+  pidiendoClave = true;
+  const w = new BrowserWindow({ parent: ventana, modal: true, width: 440, height: 340, resizable: false, minimizable: false, maximizable: false,
+    title: 'Herramientas de desarrollo', icon: ICONO, autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+  w.setMenu(null);
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>-</title><style>
+    body{font:15px 'Segoe UI',sans-serif;margin:18px;color:#1B1F1D} h3{margin:0 0 6px} p{color:#5A625E;margin:0 0 10px;font-size:13px}
+    input{width:100%;box-sizing:border-box;padding:8px;margin:4px 0 10px;border:1px solid #BDB9AE;border-radius:8px;font:inherit}
+    button{padding:8px 16px;border:0;border-radius:8px;background:#1B5FC1;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+    .sec{background:#fff;color:#1B1F1D;border:1px solid #BDB9AE} .pie{display:flex;gap:8px;justify-content:flex-end}</style></head><body>
+    <h3>Solo el propietario</h3><p>Para abrir las herramientas de desarrollo escribe el correo y la contraseña del propietario (los del panel). Necesita internet.</p>
+    <form id="f"><label>Correo</label><input id="c" type="email" autofocus><label>Contraseña</label><input id="p" type="password">
+    <div class="pie"><button type="button" class="sec" id="no">Cancelar</button><button>Abrir</button></div></form>
+    <script>
+      document.getElementById('f').onsubmit = e => { e.preventDefault();
+        document.title = 'CLAVE:' + JSON.stringify({ c: document.getElementById('c').value.trim(), p: document.getElementById('p').value }); };
+      document.getElementById('no').onclick = () => { document.title = 'CANCELAR'; };
+      document.onkeydown = e => { if (e.key === 'Escape') document.title = 'CANCELAR'; };
+    </script></body></html>`;
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.on('page-title-updated', async (e, t) => {
+    e.preventDefault();
+    if (t === 'CANCELAR') { w.close(); return; }
+    if (!t.startsWith('CLAVE:')) return;
+    let d = {}; try { d = JSON.parse(t.slice(6)); } catch (x) {}
+    w.close();
+    let r;
+    try { r = d.c && d.p ? await esPropietario(d.c, d.p) : 'Escribe el correo y la contraseña.'; }
+    catch (x) { r = 'No se pudo revisar: se necesita internet.'; }
+    if (r === true) { herramientasPermitidas = true; ventana.webContents.openDevTools(); }
+    else dialog.showMessageBox(ventana, { type: 'warning', buttons: ['Entendido'], message: 'No se abrieron las herramientas de desarrollo', detail: r });
+  });
+  w.on('closed', () => { pidiendoClave = false; });
+  w.once('ready-to-show', () => w.show());
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
 async function verVersion() {

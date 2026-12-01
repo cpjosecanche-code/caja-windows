@@ -58,4 +58,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `cancelar_venta` (`cuentaCancelacion`) y lo manda en `devolver_efectivo`/`devolver_tarjeta`. Depósito: por folio (lista de la foto) o
   `venta_id_local`; la nube revisa el vencimiento con la hora de la caja. Corte X: se encola `corte_x` (solo registra la autorización).
   Pruebas en Chrome con la nube simulada: 31/31.
+- Versión 1.4.1: Ctrl+Shift+I (herramientas de desarrollo) ya no abre directo: pide el correo y la contraseña del PROPIETARIO
+  (se revisan en Supabase con `es_dueno()`, necesita internet, la sesión se cierra enseguida). Si las herramientas se abren por otro
+  camino sin esa clave, se cierran solas. Es para que un cajero no vea lo que guarda la caja (p. ej. el "debe haber" de `caja-si-datos`).
 - Al subir ventas hechas sin internet, el servidor pone el folio (folios por sucursal, paso 47).
