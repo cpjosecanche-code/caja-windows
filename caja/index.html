@@ -295,11 +295,18 @@
     <p class="suave" id="subTienda"></p>
     <div id="empMsg"></div>
     <h2 style="margin-top:14px">¿Quién eres?</h2>
-    <div id="rejillaEmpleados" class="rejilla"></div>
+    <!-- (1 dic, cambio 16) Lista desplegable + NIP en la misma pantalla -->
+    <div id="quienForm">
+      <label for="quienSel">Usuario</label>
+      <select id="quienSel" style="font-size:20px;padding:12px"></select>
+      <label for="quienNip">NIP</label>
+      <div class="fila"><input id="quienNip" type="password" inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="••••"
+          style="font-size:26px;letter-spacing:10px;text-align:center;max-width:220px">
+        <button id="quienOk" class="verde grande" style="flex:0 0 auto">Entrar <kbd>Enter</kbd></button></div>
+    </div>
+    <div id="rejillaEmpleados"></div>
     <p class="suave" style="margin-top:22px; text-align:right">
       <a href="panel.html" target="_blank">Panel</a> ·
-      <a href="panel.html#promociones" target="_blank">Promociones</a> ·
-      <a href="#" id="lnkAdminNip">Administrar NIP (propietario o encargado)</a> ·
       <a href="#" id="lnkCambiarCaja">Cambiar de tienda o caja</a>
     </p>
   </div>
@@ -818,6 +825,7 @@ async function iniciarDueno() {
     mostrar('pEmpleado');
     $('tituloTienda').textContent = 'Punto de venta';
     msg('empMsg', r.motivo === 'sin_sesion' ? 'Primero entra al panel con tu correo y desde ahí elige la caja.' : textoError(r));
+    $('quienForm').classList.add('oculto');
     $('rejillaEmpleados').innerHTML = '<button onclick="location.href=\'panel.html\'">Ir al panel</button>';
     return;
   }
@@ -916,15 +924,33 @@ function pintarEmpleados() {
   $('tituloTienda').textContent = 'Modelorama ' + S.estado.tienda;
   $('subTienda').textContent = S.estado.caja + (S.estado.turno ? ' · Turno abierto de ' + S.estado.turno.empleado : ' · Caja cerrada');
   const orden = { cajero: 1, encargado: 2, dueno: 3 };
-  $('rejillaEmpleados').innerHTML = [...S.empleados].sort((a, b) => orden[a.rol] - orden[b.rol] || a.nombre.localeCompare(b.nombre))
-    .map(e => `<button data-id="${e.id}">${esc(e.nombre)}<small>${NOMBRE_ROL[e.rol]}</small></button>`).join('');
-  $('rejillaEmpleados').querySelectorAll('button').forEach(b => b.onclick = () => entrar(b.dataset.id));
+  const lista = [...S.empleados].sort((a, b) => orden[a.rol] - orden[b.rol] || a.nombre.localeCompare(b.nombre));
+  const antes = $('quienSel').value;
+  $('quienSel').innerHTML = '<option value="">— Elige tu nombre —</option>'
+    + lista.map(e => `<option value="${e.id}">${esc(e.nombre)} — ${NOMBRE_ROL[e.rol] || e.rol}</option>`).join('');
+  if (lista.some(e => e.id === antes)) $('quienSel').value = antes;
+  $('rejillaEmpleados').innerHTML = '';
+  $('quienForm').classList.remove('oculto');
+  $('quienNip').value = '';
+  setTimeout(() => ($('quienSel').value ? $('quienNip') : $('quienSel')).focus(), 60);
 }
+// Entrar con lo que se eligió en la lista y el NIP escrito
+async function entrarQuien() {
+  const id = $('quienSel').value, nip = $('quienNip').value;
+  if (!id) { msg('empMsg', 'Elige tu nombre en la lista.'); $('quienSel').focus(); return; }
+  if (!/^[0-9]{4}$/.test(nip)) { msg('empMsg', 'Escribe tu NIP de 4 números.'); $('quienNip').focus(); return; }
+  $('quienOk').disabled = true;
+  try { await entrar(id, nip); } finally { $('quienOk').disabled = false; if ($('quienNip')) $('quienNip').value = ''; }
+}
+$('quienOk').onclick = entrarQuien;
+$('quienNip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); entrarQuien(); } };
+$('quienSel').onchange = () => { msg('empMsg', ''); if ($('quienSel').value) $('quienNip').focus(); };
+$('quienSel').onkeydown = e => { if (e.key === 'Enter' && $('quienSel').value) { e.preventDefault(); $('quienNip').focus(); } };
 
-async function entrar(empleadoId) {
+async function entrar(empleadoId, nipDado) {
   msg('empMsg', '');
   const emp = S.empleados.find(e => e.id === empleadoId);
-  const nip = await pedirNip('Hola, ' + emp.nombre);
+  const nip = nipDado || await pedirNip('Hola, ' + emp.nombre);
   if (!nip) return;
   const r = await rpc('entrar_cajero', { p_empleado: empleadoId, p_nip: nip });
   if (!r.ok && r.motivo === 'error_red' && r.red) {   // sin internet: el NIP se revisa en esta computadora
@@ -1000,7 +1026,8 @@ async function conCuentaAdmin(correo, pass, accion) {
 }
 MENSAJES.credenciales = 'Correo o contraseña incorrectos.';
 
-$('lnkAdminNip').onclick = e => {
+// (1 dic) "Administrar NIP" ya no está en esta pantalla: se hace en Panel → Usuarios. Se deja por si se vuelve a poner la liga.
+if ($('lnkAdminNip')) $('lnkAdminNip').onclick = e => {
   e.preventDefault();
   abrirModal(`<h2>Administrar NIP</h2>
     <p class="suave">Para poner o cambiar el NIP de cualquier empleado (por ejemplo, si quedó bloqueado). Solo el propietario o el encargado.</p>
@@ -1035,7 +1062,7 @@ $('lnkCambiarCaja').onclick = async e => {
 
 function salirAEmpleados() {
   if (MODO_DUENO) { salirDueno(); return; }
-  S.yo = null; S.imprimirSesion = null; S.ultimoTicket = null;
+  S.yo = null; S.imprimirSesion = null; S.ultimoTicket = null; S.ultimoCobro = null;
   cargarCaja();
 }
 // El propietario suelta la caja y regresa al panel (el turno sigue abierto)
@@ -1704,8 +1731,33 @@ async function elegirCliente() {
 }
 
 // ---------- Cobro ----------
-function abrirCobro() {
+// (1 dic) Aviso de venta repetida: si se va a cobrar lo MISMO que la venta anterior (mismos productos y total)
+// en menos de 1 minuto, se pregunta antes. Casi siempre es que no salió el ticket y el cajero volvió a cobrar.
+const firmaVenta = () => S.lineas.map(l => l.producto_id + ':' + l.cantidad + ':' + (l.sin_envase || 0)).sort().join('|')
+  + '#' + (S.cliente ? S.cliente.id : '') + '#' + Math.round((totalProductos() + S.deposito.monto) * 100);
+function abrirCobro(yaConfirmado) {
   if (!S.lineas.length) return;
+  const u = S.ultimoCobro, seg = u ? Math.round((Date.now() - u.cuando) / 1000) : null;
+  if (!yaConfirmado && u && seg < 60 && u.firma === firmaVenta()) {
+    sonido();
+    abrirModal(`<h2>⚠️ ¿Es otra venta?</h2>
+      <div class="msg aviso" style="font-weight:400;font-size:17px">Esta venta es <b>igual a la anterior</b> (folio <b>${esc(u.folio)}</b>, ${dinero(u.total)}),
+        que se cobró hace <b>${seg} segundo${seg === 1 ? '' : 's'}</b>.</div>
+      <p style="font-size:16px">Si el ticket no salió, <b>la venta anterior YA quedó cobrada</b>: no la vuelvas a cobrar.
+        Para sacar el ticket otra vez usa <b>🧾 Último ticket (Alt+T)</b>.</p>
+      <div class="pie" style="flex-wrap:wrap">
+        <button class="sec" onclick="cerrarModal()">Regresar <kbd>Esc</kbd></button>
+        <button class="sec" id="dpMisma">Es la misma: borrar esta y reimprimir el ticket</button>
+        <button class="verde" id="dpOtra">Es otro cliente: cobrar</button></div>`, () => {});
+    $('dpMisma').onclick = () => {
+      alCerrarModal = null; cerrarModal();
+      registrarQuitados(S.lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad })), 'venta_borrada');
+      limpiarVenta(); imprimirUltimo();
+    };
+    $('dpOtra').onclick = () => { alCerrarModal = null; cerrarModal(); S.ultimoCobro = null; abrirCobro(true); };
+    setTimeout(() => $('dpMisma').focus(), 40);
+    return;
+  }
   const prod = totalProductos();
   const total = Math.round((prod + S.deposito.monto) * 100) / 100;
   const esMayoreo = !!S.cliente || S.lineas.some(l => l.mayoreo);
@@ -1808,6 +1860,7 @@ function abrirCobro() {
       return;
     }
     const cliente = S.cliente, conTicket = $('cbImprimir').checked;
+    S.ultimoCobro = { firma: firmaVenta(), cuando: Date.now(), folio: r.folio, total: r.total };   // para el aviso de venta repetida
     alCerrarModal = null; cerrarModal();
     S.ultimoTicket = { r, renglones: r.renglones || [], cliente, impreso: conTicket };
     if (conTicket) imprimirVenta(r, r.renglones || [], cliente);   // el ticket sale con lo que guardó la nube (promos incluidas)
@@ -2542,7 +2595,7 @@ async function abrirVentas() {
   if (!si) try {
     ventas = await leer('ventas', 'id,folio,creado_en,cliente_id,total,total_productos,total_depositos,pago_efectivo,pago_tarjeta,recibido,cambio,estado,forma_pago',
       q => q.eq('turno_id', S.estado.turno.id).order('folio', { ascending: false }));
-    renglones = ventas.length ? await leer('venta_renglones', 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase',
+    renglones = ventas.length ? await leer('venta_renglones', 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase,piezas_por_unidad',
       q => q.in('venta_id', ventas.map(v => v.id))) : [];
   } catch (e) { if (MODO_DUENO) { alert(MENSAJES.error_red); return; } si = true; }
   if (si) {
@@ -2552,7 +2605,7 @@ async function abrirVentas() {
   }
   const deVenta = v => v.local ? [] : renglones.filter(r => r.venta_id === v.id);
   const prods = v => v.local ? (v.lineas || []).map(l => esc(l.cantidad + ' ' + l.nombre)).join(', ')
-    : deVenta(v).filter(r => r.tipo === 'producto').map(r => esc(r.cantidad + ' ' + r.descripcion)).join(', ');
+    : deVenta(v).filter(r => r.tipo === 'producto').map(r => esc(cantRenglon(r) + ' ' + r.descripcion)).join(', ');
   const ESTADO = { pagada: '', cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:#b26a00">cancelada en parte</span>' };
   const snap = si ? datosSI() : null;
   abrirModal(`<h2>Ventas de este turno</h2>
@@ -2588,6 +2641,11 @@ async function abrirVentas() {
   });
 }
 
+// (1 dic, cambio 5) Un renglón de promoción o kit es UN paquete (ej. 1 = six de 6 piezas): se dice claro
+function cantRenglon(r, n = r.cantidad) {
+  const ppu = Number(r.piezas_por_unidad || 1);
+  return ppu > 1 ? `${n} paq. de ${ppu} ·` : String(n);
+}
 // Cómo se pagó un ticket
 function textoPago(v) {
   const ef = Number(v.pago_efectivo), tj = Number(v.pago_tarjeta);
@@ -2656,9 +2714,11 @@ function cancelarVenta(v, renglones, si) {
     ${si ? '<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> la cancelación se guarda en esta computadora y se sube sola cuando regrese el internet.</div>' : ''}
     ${local ? `<p>Esta venta se cobró sin internet: solo se puede <b>cancelar completa</b>. Los productos regresan al inventario.</p>
         <ul style="margin:0 0 8px">${(v.lineas || []).map(l => `<li>${esc(l.cantidad + ' ' + l.nombre)} — ${dinero(l.importe)}</li>`).join('')}</ul>`
-    : `<p class="suave">Escribe cuántas piezas se quitan de cada producto. Los productos regresan al inventario.</p>
+    : `<p class="suave">Escribe cuántas piezas se quitan de cada producto. En promociones y kits se quitan <b>paquetes completos</b> (1 = el paquete entero). Los productos regresan al inventario.</p>
     <table><thead><tr><th>Producto</th><th>Vendidas</th><th>Quitar</th></tr></thead><tbody>
-    ${renglones.map(r => `<tr><td>${esc(r.descripcion)}</td><td>${r.cantidad - r.cantidad_cancelada}</td>
+    ${renglones.map(r => `<tr><td>${esc(r.descripcion)}</td><td>${Number(r.piezas_por_unidad || 1) > 1
+        ? `${r.cantidad - r.cantidad_cancelada} paquete${r.cantidad - r.cantidad_cancelada === 1 ? '' : 's'}<br><small class="suave">de ${r.piezas_por_unidad} piezas c/u = ${(r.cantidad - r.cantidad_cancelada) * r.piezas_por_unidad} pzas</small>`
+        : r.cantidad - r.cantidad_cancelada}</td>
       <td><input class="caq" data-id="${r.id}" data-max="${r.cantidad - r.cantidad_cancelada}" style="width:70px" inputmode="numeric" placeholder="0"></td></tr>`).join('')}
     </tbody></table>
     <div class="pie" style="justify-content:flex-start"><button class="sec" id="caTodo">Quitar todo (cancelación completa)</button></div>`}
@@ -2881,6 +2941,8 @@ function abrirCorteX() {
         <tr><td style="border-top:2px solid var(--texto)"><b>= EFECTIVO QUE DEBE HABER</b></td><td class="num" style="border-top:2px solid var(--texto);font-size:22px;font-weight:800">${dinero(x.debe)}</td></tr></table>
       <h3 style="margin:14px 0 4px;font-size:17px">Tarjeta (Clip)</h3>
       <table><tr><td>Cobrado con tarjeta (ya sin cancelaciones)${x.cobrosTj != null ? `<br><small class="suave">${x.cobrosTj} cobro${x.cobrosTj == 1 ? '' : 's'}</small>` : ''}</td><td class="num"><b>${dinero(x.tarjeta)}</b></td></tr></table>
+      <div class="fila" style="align-items:flex-end;margin-top:6px"><div><label>Lo que marca la terminal Clip ahora (opcional)</label>
+        <input id="cxClip" inputmode="decimal" placeholder="$" style="max-width:200px"></div><div id="cxClipMsg" style="flex:2"></div></div>
       <div class="msg aviso" style="font-weight:400">Compáralo con la terminal Clip. Si sobra en uno y falta en el otro, casi siempre es un cobro registrado con la forma de pago equivocada:
         corrígelo en <b>Ventas (Alt+V) → Cambiar pago</b>.${x.cambios ? ` En este turno ya se cambió el pago de ${x.cambios} ticket${x.cambios === 1 ? '' : 's'}.` : ''}</div>
       <details style="margin-top:10px"><summary><b>Solo para información</b> <span class="suave">(no se suma ni se resta)</span></summary>
@@ -2891,11 +2953,22 @@ function abrirCorteX() {
             <td class="num">${d.cantidad}</td><td class="num">${dinero(d.importe)}</td></tr>`).join('')}</tbody></table>` : ''}</details>
       <div class="pie"><button class="sec" id="cxImp">Imprimir</button><button onclick="cerrarModal()">Cerrar</button></div>`);
     $('modal').style.width = 'min(680px, 96vw)';
+    // (1 dic, cambio 10) Cuadre de la tarjeta contra la Clip en el Corte X: se compara en el momento
+    $('cxClip').oninput = () => {
+      const v = $('cxClip').value.trim();
+      if (!v) { $('cxClipMsg').innerHTML = ''; return; }
+      const d = Math.round((num(v) - Number(x.tarjeta || 0)) * 100) / 100;
+      $('cxClipMsg').innerHTML = d === 0 ? '<div class="msg ok" style="margin:0">✅ La tarjeta cuadra con la Clip.</div>'
+        : `<div class="msg err" style="margin:0">La Clip tiene ${dinero(Math.abs(d))} ${d < 0 ? 'MENOS' : 'MÁS'} que el sistema.
+            Busca en Ventas (Alt+V) un ticket de ${dinero(Math.abs(d))} y corrígelo con <b>Cambiar pago</b>.</div>`;
+    };
     $('cxImp').onclick = () => imprimirSalida('CORTE X (sin cerrar)', [['Consultó', r.consulto], ['Cajero', r.cajero],
       ['Abrió', new Date(r.abierto_en).toLocaleString('es-MX')], ['Ventas', String(r.ventas)], ['Vendido', dinero(r.vendido)],
       ['VENTAS', ''], ...x.resumen,
       ['EFECTIVO', ''], ...x.cuenta.map(([t, m]) => [t, dinero(m)]), ['= DEBE HABER', dinero(x.debe)],
       ['TARJETA (Clip)', dinero(x.tarjeta)],
+      ...($('cxClip') && $('cxClip').value.trim() ? [['Terminal Clip (capturado)', dinero(num($('cxClip').value))],
+        ['Diferencia Clip', dinero(Math.round((num($('cxClip').value) - Number(x.tarjeta || 0)) * 100) / 100)]] : []),
       ...(sy.pendientes ? [['OJO: sin subir', sy.pendientes + ' operaciones']] : []),
       ['SOLO INFORMATIVO', ''], ...info.map(([t, m]) => [t, m])]);
   };

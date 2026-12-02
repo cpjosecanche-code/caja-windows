@@ -73,3 +73,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `window.print()` el ticket en ESC/POS (`ticketEscPos` de la caja, 48/32 columnas) y `main.js` lo pasa como RAW a la fila de
   Windows con winspool desde PowerShell (`imprimir-crudo.ps1` en %TEMP%\caja-modelorama). Corta papel y abre el cajón.
   Por omisión sigue "Con el driver de Windows".
+- Versión 1.6.0 (1 dic, solo caja/index.html; la impresión NO se tocó): aviso de venta repetida (mismos productos y total
+  que la venta anterior en menos de 60 s → pregunta "¿Es otra venta?"; "Es la misma" borra la de pantalla y reimprime el último
+  ticket), "¿Quién eres?" con lista desplegable + NIP (sin las ligas Promociones y Administrar NIP: están en el Panel),
+  renglones de promoción/kit se ven como paquetes en Ventas y al cancelar, y en el Corte X se puede escribir lo que marca la Clip
+  para compararlo. En Supabase va con el paso 52 (avisos en la revisión nocturna y aviso de fondo de más).
