@@ -92,3 +92,17 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   impide cerrar la ventana (Esc/Regresar) y abrir otro cobro mientras se cobra (botón "Cobrando… espera", seguro de 20 s), y
   `S.cobroPend` {id, firma} reutiliza el mismo id si se vuelve a cobrar la MISMA venta sin haber sabido la respuesta
   (`caja_subir` no repite un id_local). Probado en Chrome con la nube simulada: 1.7.0 = 2 ventas, 1.7.1 = 1 venta.
+- Versión 1.8.0 (3 dic, caja/index.html + caja/panel.html + paso 53 en Supabase): la venta se guarda PRIMERO en la computadora
+  (como Akasia) cuando la caja tiene prendido `cajas.venta_local` (interruptor por caja en Panel → Empresa → Cajas; apagado =
+  como la 1.7.1). Cada caja lleva su propio folio (decisión del propietario, opción B): `cajas.numero` (1, 2… dentro de la tienda),
+  `ventas.caja_num`, `contadores_folio_caja`; la caja 1 de cada tienda sigue con sus folios de siempre (número solo) y una caja 2
+  se ve "2-0001" (`fmtFolio`). La caja guarda `caja-folio` {caja_id, numero, venta_local, ultimo} con `caja_folio()` (al leer el
+  catálogo: al entrar, cada 3 min, Alt+S; el contador nunca baja). Venta local (no mayoreo: el mayoreo sigue revisando el NIP en la
+  nube) = `cobrarSinInternet(..., local)` con folio de la caja + `folio_caja` y `modo: 'local'` en la cola, ticket al instante y
+  `subirPendientes()` enseguida. La nube usa ese folio si está libre (si no, el siguiente y `folio_cambiado`; la caja lo anota en
+  `caja-folios`) y no marca `sin_conexion` si sube en < 5 min. El retiro de seguridad: la nube lo contesta al subir (`r.retiro`) →
+  `S.retiroLocal`; si está bloqueada, el siguiente cobro abre el retiro. El aviso amarillo no sale por ventas locales de < 1 min.
+  Sin saber su número de caja (nunca tuvo internet) usa el folio provisional SI- como antes. Pruebas en Chrome con la nube
+  simulada: 22/22 (+ cobro doble 1.7.1 y el interruptor del panel).
+  PENDIENTE antes de usar una segunda caja física: mostrar "2-…" en las vistas que leen folios de la nube (Ventas de la caja,
+  reimpresión, reportes) y buscar/devolver depósito por "2-15" (`devolver_deposito`, `caja_subir_3c`, `rep_ventas`).

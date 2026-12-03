@@ -704,16 +704,18 @@ function vistaCajas() {
   const opciones = sucursales.filter(t => t.activa).map(t => `<option value="${t.id}">${esc(t.nombre)}</option>`).join('');
   $('contenido').innerHTML = `<h2>Cajas</h2>
     <div class="tarjeta">
-      <table><thead><tr><th>Sucursal</th><th>Caja</th><th>Cuenta de la laptop</th><th>Turno abierto</th><th>Estado</th><th></th></tr></thead>
+      <table><thead><tr><th>Sucursal</th><th>Caja</th><th>Cuenta de la laptop</th><th>Turno abierto</th><th title="La venta se guarda primero en la computadora y sube sola (como Akasia)">Venta en la computadora</th><th>Estado</th><th></th></tr></thead>
       <tbody>${cajas.map(c => `<tr>
-        <td>${esc(c.tienda)}</td><td><b>${esc(c.nombre)}</b></td>
+        <td>${esc(c.tienda)}</td><td><b>${esc(c.nombre)}</b>${c.numero ? `<div class="suave">Caja ${c.numero} de la tienda${c.numero > 1 ? ' · folios ' + c.numero + '-0001' : ''}</div>` : ''}</td>
         <td>${c.correo ? esc(c.correo) : '<span class="etq no">SIN CUENTA</span>'}</td>
         <td>${c.turno ? esc(c.turno) : '<span class="suave">—</span>'}</td>
+        <td>${c.venta_local === undefined ? '<span class="suave">—</span>' : `<span class="etq ${c.venta_local ? 'si' : 'no'}">${c.venta_local ? 'PRENDIDO' : 'APAGADO'}</span>
+          <button class="sec chico" data-vl="${c.id}">${c.venta_local ? 'Apagar' : 'Prender'}</button>`}</td>
         <td><span class="etq ${c.activa ? 'si' : 'no'}">${c.activa ? 'ACTIVA' : 'INACTIVA'}</span></td>
         <td style="white-space:nowrap"><button class="sec chico" data-cta="${c.id}">Cuenta</button>
           <button class="sec chico" data-ren="${c.id}">Nombre</button>
           <button class="${c.activa ? 'rojo' : 'verde'} chico" data-act="${c.id}">${c.activa ? 'Desactivar' : 'Activar'}</button></td></tr>
-        <tr class="oculto" id="cta-${c.id}"><td colspan="6" style="background:#F7F6F2">
+        <tr class="oculto" id="cta-${c.id}"><td colspan="7" style="background:#F7F6F2">
           <div style="display:flex;gap:10px;align-items:center">
             <span style="white-space:nowrap">Correo de la cuenta de esta caja:</span>
             <input value="${esc(c.correo || '')}" placeholder="tucorreo+caja1centro@gmail.com">
@@ -741,6 +743,16 @@ function vistaCajas() {
   };
   $('caCrear').onclick = () => guardar(null, { tienda: parseInt($('caTienda').value, 10), nombre: $('caNombre').value, activa: true });
   const buscar = id => cajas.find(x => x.id == id);
+  // 1.8.0 (paso 53): la venta se guarda primero en la computadora de la caja y sube sola. La caja lo toma en máximo 3 minutos (o con Alt+S).
+  $('contenido').querySelectorAll('[data-vl]').forEach(b => b.onclick = async () => {
+    const c = buscar(b.dataset.vl), prender = !c.venta_local;
+    if (!confirm(prender
+      ? `¿Prender "venta en la computadora" en ${c.tienda} · ${c.nombre}?\n\nEl ticket sale al instante y la venta sube sola a la nube en segundos. La caja lo toma en máximo 3 minutos (o con Alt+S).`
+      : `¿Apagar "venta en la computadora" en ${c.tienda} · ${c.nombre}?\n\nLa caja vuelve a esperar a la nube en cada venta (como la versión 1.7.1).`)) return;
+    const r = await rpc('cambiar_venta_local', { p_caja: c.id, p_activo: prender });
+    if (!r.ok) { msg('caMsg', textoError(r)); return; }
+    await cargarDatos(); vistaCajas(); msg('caMsg', prender ? 'Prendido. La caja lo toma en máximo 3 minutos (o con Alt+S).' : 'Apagado.', 'ok');
+  });
   $('contenido').querySelectorAll('[data-cta]').forEach(b => b.onclick = () => $('cta-' + b.dataset.cta).classList.toggle('oculto'));
   $('contenido').querySelectorAll('[data-ren]').forEach(b => b.onclick = () => {
     const c = buscar(b.dataset.ren); const n = prompt('Nuevo nombre de la caja:', c.nombre);

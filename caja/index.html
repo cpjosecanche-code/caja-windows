@@ -864,7 +864,30 @@ async function cargarCaja() {
 }
 
 // Lee productos, precios, promociones, etc. de la nube y los deja listos (y en la caché sin internet)
+// ---------- 1.8.0 (paso 53): la venta se guarda primero en esta computadora, con el folio de ESTA caja ----------
+// caja-folio = { caja_id, numero (1, 2… dentro de su tienda), venta_local (interruptor del panel), ultimo (último folio usado) }
+function folioCaja() { return leerLS('caja-folio', null) || {}; }
+// La caja 1 de cada tienda usa el número solo (como siempre); una caja 2 se ve "2-0001"
+const fmtFolio = (n, num) => (Number(num) > 1 ? num + '-' + String(n).padStart(4, '0') : String(n));
+async function actualizarFolioCaja() {
+  if (MODO_DUENO || RED.sin || RED.sin22) return;
+  try {
+    const { data, error } = await sb.rpc('caja_folio');
+    if (error || !data || !data.ok) return;
+    const a = folioCaja();
+    // Nunca hacia atrás: si aquí ya se usaron folios que todavía no suben, se queda el mayor
+    const ultimo = a.caja_id === data.caja_id ? Math.max(Number(a.ultimo) || 0, Number(data.ultimo) || 0) : (Number(data.ultimo) || 0);
+    guardarLS('caja-folio', { caja_id: data.caja_id, numero: data.numero, venta_local: !!data.venta_local, ultimo });
+  } catch (e) {}
+}
+function ventaLocalActiva() { const f = folioCaja(); return !MODO_DUENO && !RED.sin22 && !!f.venta_local && !!f.caja_id; }
+function siguienteFolioLocal() {
+  const f = folioCaja(), n = (Number(f.ultimo) || 0) + 1;
+  return guardarLS('caja-folio', { ...f, ultimo: n }) === false ? null : n;
+}
+
 async function leerCatalogo() {
+    actualizarFolioCaja();   // 1.8.0: número de caja, interruptor y último folio (sin esperar)
     const [emps, prods, kits, clis, promos, emp, tiendas] = await Promise.all([
       leer('empleados', 'id,nombre,rol,tienda_id,activo,aviso_camaras_aceptado_en', q => q.eq('activo', true)),
       leer('productos', 'id,codigo_barras,nombre,presentacion,marca,tipo_producto,precio_venta,piezas_por_caja,envase,promo_inicio,promo_fin,foto', q => q.eq('activo', true))
@@ -1740,6 +1763,7 @@ const firmaVenta = () => S.lineas.map(l => l.producto_id + ':' + l.cantidad + ':
   + '#' + (S.cliente ? S.cliente.id : '') + '#' + Math.round((totalProductos() + S.deposito.monto) * 100);
 function abrirCobro(yaConfirmado) {
   if (!S.lineas.length || S.cobrando) return;
+  if (ventaLocalActiva() && S.retiroLocal && S.retiroLocal.bloqueado) { pintarAvisoRetiro(S.retiroLocal); abrirRetiro(); return; }
   const u = S.ultimoCobro, seg = u ? Math.round((Date.now() - u.cuando) / 1000) : null;
   if (!yaConfirmado && u && seg < 60 && u.firma === firmaVenta()) {
     sonido();
@@ -1841,7 +1865,9 @@ function abrirCobro(yaConfirmado) {
     const renglones = S.lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad, sin_envase: l.sin_envase }));
     const aut = esMayoreo ? leerAutorizacion('cba') : {};
     let r = null;
-    const enLinea = MODO_DUENO || (!RED.sin && !turnoEnCola(S.estado.turno.id));
+    // 1.8.0: con el interruptor prendido la venta se guarda primero aquí y sube sola enseguida (el mayoreo sigue igual: su NIP se revisa en la nube)
+    const local = ventaLocalActiva() && !esMayoreo;
+    const enLinea = !local && (MODO_DUENO || (!RED.sin && !turnoEnCola(S.estado.turno.id)));
     if (enLinea && !RED.sin22) {
       r = await rpc('caja_subir', { p_id_local: idCobro, p_tipo: 'venta', p_hecha_en: null, p_datos: {
         turno_id: S.estado.turno.id, renglones, cliente: S.cliente ? S.cliente.id : null, tarjeta, recibido,
@@ -1863,7 +1889,8 @@ function abrirCobro(yaConfirmado) {
         autSI = await autorizarSinInternet('cba', 'cbMsg');
         if (!autSI) { $('cbOk').disabled = false; return; }
       }
-      r = cobrarSinInternet(idCobro, { renglones, tarjeta, recibido, total, prod, cliente: S.cliente ? S.cliente.id : null, ...(autSI || {}) });
+      r = cobrarSinInternet(idCobro, { renglones, tarjeta, recibido, total, prod, cliente: S.cliente ? S.cliente.id : null, local, ...(autSI || {}) });
+      if (local && r.ok && !RED.sin) setTimeout(() => subirPendientes(), 50);   // sube por detrás; el ticket ya salió
     }
     $('cbOk').disabled = false;
     if (r.ok) S.cobroPend = null;
@@ -2129,6 +2156,7 @@ function abrirRetiro() {
     if (!r.ok) { msg('rsMsg', textoError(r)); return; }
     imprimirSalida('RETIRO DE SEGURIDAD' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro de seguridad'], ['Destino', 'Caja fuerte'], ['Motivo', r.motivo || '—']], r.desglose);
     cerrarModal();
+    S.retiroLocal = null;
     await refrescarEstado();
     pintarAvisoRetiro(S.estado.turno && S.estado.turno.retiro);
     abrirModal(`<h2>Retiro registrado</h2><div class="msg ok">Guarda ${dinero(r.monto)} con su ticket en la caja fuerte.</div>
@@ -2167,6 +2195,7 @@ function abrirRetiroVoluntario() {
     imprimirSalida('RETIRO VOLUNTARIO', [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro voluntario'], ['Destino', 'Caja fuerte'],
       ['Autorizó', r.autorizo || ''], ['Motivo', r.motivo || '—']], r.desglose);
     cerrarModal();
+    S.retiroLocal = null;
     await refrescarEstado();
     pintarAvisoRetiro(S.estado.turno && S.estado.turno.retiro);
     abrirModal(`<h2>Retiro registrado</h2><div class="msg ok">Guarda ${dinero(r.monto)} con su ticket en la caja fuerte.</div>
@@ -3403,7 +3432,9 @@ function pintarRed() {
   const el = $('avisoRed'); if (!el) return;
   const n = leerCola().length, ops = n === 1 ? '1 operación' : n + ' operaciones';
   if ($('nSync')) { $('nSync').textContent = n; $('nSync').classList.toggle('oculto', !n); }
-  el.className = RED.sin ? 'sin' : n ? 'subiendo' : 'oculto';
+  // 1.8.0: si lo único pendiente son ventas locales de hace menos de 1 minuto, es lo normal: no se muestra el aviso
+  const normal = n && leerCola().every(o => o.tipo === 'venta' && o.datos && o.datos.modo === 'local' && Date.now() - new Date(o.hecha_en) < 60000);
+  el.className = RED.sin ? 'sin' : n && !normal ? 'subiendo' : 'oculto';
   el.innerHTML = RED.sinSesion
     ? `🔑 <b>Se cerró la sesión de esta caja.</b> La caja sigue cobrando y guarda todo aquí.${n ? ` ${ops} guardada${n === 1 ? '' : 's'};` : ''}
        <button onclick="volverAEntrar()" style="margin-left:8px;padding:4px 12px;background:#fff;color:#8B1E1E">Volver a entrar</button>`
@@ -3673,6 +3704,9 @@ function subirPendientes() {
           const pr = leerLS('caja-problemas', []); pr.push({ ...op, motivo: r.motivo_rechazo, subida_en: new Date().toISOString() });
           guardarLS('caja-problemas', pr.slice(-50));
         }
+        // 1.8.0: la nube contesta cómo va el retiro de seguridad (aviso / caja bloqueada)
+        if (op.tipo === 'venta' && op.datos && op.datos.modo === 'local' && r.retiro && S.estado && S.estado.turno
+            && op.datos.turno_id === S.estado.turno.id) { S.retiroLocal = r.retiro; pintarAvisoRetiro(r.retiro); }
         if (op.tipo === 'venta' && op.folio_local && r.folio) {
           const f = leerLS('caja-folios', {}); f[op.folio_local] = r.folio;
           guardarLS('caja-folios', Object.fromEntries(Object.entries(f).slice(-300)));
@@ -3767,8 +3801,12 @@ function cobrarSinInternet(id, d) {
   if (tarjeta < 0 || tarjeta > total) return { ok: false, motivo: 'tarjeta_no_valida' };
   const efectivo = Math.round((total - tarjeta) * 100) / 100;
   if (efectivo > 0 && (d.recibido == null || d.recibido < efectivo)) return { ok: false, motivo: 'efectivo_insuficiente', falta_efectivo: efectivo };
-  const n = (Number(leerLS('caja-folio-local', 0)) || 0) + 1; guardarLS('caja-folio-local', n);
-  const folio = 'SI-' + n, ahora = new Date();
+  // 1.8.0: venta local = folio definitivo de ESTA caja; si no se puede (aún no se sabe su número), folio provisional SI-n como siempre
+  const folioN = d.local ? siguienteFolioLocal() : null;
+  let folio;
+  if (folioN) folio = fmtFolio(folioN, folioCaja().numero);
+  else { const n = (Number(leerLS('caja-folio-local', 0)) || 0) + 1; guardarLS('caja-folio-local', n); folio = 'SI-' + n; }
+  const ahora = new Date();
   const dias = Number((S.estado.configuracion || {}).dias_devolucion_envase || 3);
   // Paso 48: cada producto lleva el precio y la promoción que vio el cajero; la nube guarda la venta con ESOS precios
   const renglones = d.renglones.map(r => {
@@ -3784,9 +3822,10 @@ function cobrarSinInternet(id, d) {
   // Etapa 3c: también el depósito y lo de productos (para el Corte X, cancelar o devolver el depósito sin internet)
   encolar('venta', { turno_id: S.estado.turno.id, renglones, cliente: d.cliente || null, tarjeta,
     recibido: efectivo > 0 ? d.recibido : null, total_caja: total, deposito_caja: S.deposito.monto, productos_caja: d.prod,
-    ...(d.autoriza ? { autoriza: d.autoriza, nip_autoriza: 'LOCAL' } : {}) }, id,
+    ...(d.autoriza ? { autoriza: d.autoriza, nip_autoriza: 'LOCAL' } : {}),
+    ...(folioN ? { folio_caja: folioN, modo: 'local' } : {}) }, id,
     { folio_local: folio, lineas: lineasTicket, deposito_vence: S.deposito.monto > 0 ? vence : null, deposito_detalle: S.deposito.detalle });
-  return { ok: true, sin_internet: true, folio, fecha: ahora.toISOString(),
+  return { ok: true, sin_internet: !folioN, local: !!folioN, folio, fecha: ahora.toISOString(),
     total_productos: d.prod, deposito: S.deposito.monto, deposito_detalle: S.deposito.detalle,
     deposito_vence: vence,
     total, tarjeta, efectivo, recibido: efectivo > 0 ? d.recibido : null,
