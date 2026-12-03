@@ -87,3 +87,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   ticket), "¿Quién eres?" con lista desplegable + NIP (sin las ligas Promociones y Administrar NIP: están en el Panel),
   renglones de promoción/kit se ven como paquetes en Ventas y al cancelar, y en el Corte X se puede escribir lo que marca la Clip
   para compararlo. En Supabase va con el paso 52 (avisos en la revisión nocturna y aviso de fondo de más).
+- Versión 1.7.1 (3 dic, solo caja/index.html): arreglo del cobro doble (San José folios 826 y 827, 2 dic). Mientras la nube
+  contestaba, Esc cerraba la ventana de cobro y, como Esc también cobra, se abría un cobro NUEVO con otro id. Ahora `S.cobrando`
+  impide cerrar la ventana (Esc/Regresar) y abrir otro cobro mientras se cobra (botón "Cobrando… espera", seguro de 20 s), y
+  `S.cobroPend` {id, firma} reutiliza el mismo id si se vuelve a cobrar la MISMA venta sin haber sabido la respuesta
+  (`caja_subir` no repite un id_local). Probado en Chrome con la nube simulada: 1.7.0 = 2 ventas, 1.7.1 = 1 venta.

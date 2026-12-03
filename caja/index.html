@@ -596,6 +596,9 @@ function abrirModal(html, alCerrar) {
   if (primero) setTimeout(() => { if (!$('modal').contains(document.activeElement)) primero.focus(); }, 30);
 }
 function cerrarModal() {
+  // (3 dic) Mientras se está cobrando no se cierra la ventana (Esc / Regresar): si se cerraba, el cajero volvía a
+  // abrir el cobro y la venta se cobraba dos veces (folios 826 y 827 de San José, 2 dic).
+  if (S.cobrando) { sonido(); if ($('cbMsg')) msg('cbMsg', 'Se está cobrando, espera un momento…', 'aviso'); return; }
   $('fondoModal').classList.remove('activo');
   $('modal').style.width = '';
   $('modal').innerHTML = '';
@@ -1736,7 +1739,7 @@ async function elegirCliente() {
 const firmaVenta = () => S.lineas.map(l => l.producto_id + ':' + l.cantidad + ':' + (l.sin_envase || 0)).sort().join('|')
   + '#' + (S.cliente ? S.cliente.id : '') + '#' + Math.round((totalProductos() + S.deposito.monto) * 100);
 function abrirCobro(yaConfirmado) {
-  if (!S.lineas.length) return;
+  if (!S.lineas.length || S.cobrando) return;
   const u = S.ultimoCobro, seg = u ? Math.round((Date.now() - u.cuando) / 1000) : null;
   if (!yaConfirmado && u && seg < 60 && u.firma === firmaVenta()) {
     sonido();
@@ -1762,7 +1765,10 @@ function abrirCobro(yaConfirmado) {
   const total = Math.round((prod + S.deposito.monto) * 100) / 100;
   const esMayoreo = !!S.cliente || S.lineas.some(l => l.mayoreo);
   const conEnvase = S.lineas.filter(l => l.envase);
-  const idCobro = nuevoId();   // el mismo si se reintenta: así nunca se cobra doble
+  // El mismo id si se reintenta: así nunca se cobra doble (la nube no repite una venta con el mismo id).
+  // (3 dic) Si la venta ya se mandó y no se supo la respuesta, al volver a abrir el cobro de ESA MISMA venta se usa el mismo id.
+  const firma = firmaVenta();
+  const idCobro = S.cobroPend && S.cobroPend.firma === firma ? S.cobroPend.id : nuevoId();
   let forma = 'efectivo';
   abrirModal(`<h2>Cobrar</h2>
     ${conEnvase.length && !S.deposito.monto ? '<div class="msg aviso">¿El cliente trae sus envases? Si no los trae, marca cuántas piezas se lleva sin envase antes de cobrar.</div>' : ''}
@@ -1824,8 +1830,12 @@ function abrirCobro(yaConfirmado) {
   actualizar();
 
   $('cbOk').onclick = async () => {
-    if ($('cbOk').disabled) return;
+    if ($('cbOk').disabled || S.cobrando) return;
     $('cbOk').disabled = true;
+    S.cobrando = true; S.cobroPend = { id: idCobro, firma };
+    const txtBoton = $('cbOkTxt').textContent; $('cbOkTxt').textContent = 'Cobrando… espera';
+    const soltar = () => { S.cobrando = false; if ($('cbOkTxt')) $('cbOkTxt').textContent = txtBoton; };
+    setTimeout(soltar, 20000);   // por si algo falla: la ventana nunca se queda trabada (la nube espera máximo 12 s)
     const tarjeta = forma === 'tarjeta' ? total : forma === 'combinado' ? num($('cbTarjeta').value) : 0;
     const recibido = forma === 'tarjeta' ? null : num($('cbRecibido').value);
     const renglones = S.lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad, sin_envase: l.sin_envase }));
@@ -1840,6 +1850,9 @@ function abrirCobro(yaConfirmado) {
     }
     if (enLinea && RED.sin22) r = await rpc('cobrar', { p_turno: S.estado.turno.id, p_renglones: renglones,
       p_cliente: S.cliente ? S.cliente.id : null, p_tarjeta: tarjeta, p_recibido: recibido, ...aut });
+    soltar();
+    // Respuesta segura de la nube (cobrada o rechazada): ese id ya no se reutiliza
+    if (r && !(r.motivo === 'error_red')) S.cobroPend = null;
     if (!MODO_DUENO && (!r || (r.motivo === 'error_red' && r.red))) {
       // Sin internet: se cobra y se guarda en esta computadora
       if (RED.sin22) { $('cbOk').disabled = false; msg('cbMsg', MENSAJES.error_red + ' Para cobrar sin internet falta instalar el paso 22.'); return; }
@@ -1853,6 +1866,7 @@ function abrirCobro(yaConfirmado) {
       r = cobrarSinInternet(idCobro, { renglones, tarjeta, recibido, total, prod, cliente: S.cliente ? S.cliente.id : null, ...(autSI || {}) });
     }
     $('cbOk').disabled = false;
+    if (r.ok) S.cobroPend = null;
     if (!r.ok) {
       if (r.motivo === 'retiro_pendiente') { cerrarModal(); pintarAvisoRetiro({ aviso: true, bloqueado: true, monto: r.monto_retiro }); abrirRetiro(); return; }
       if (r.motivo === 'turno_no_abierto') { cerrarModal(); salirAEmpleados(); return; }
