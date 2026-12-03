@@ -36,7 +36,9 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }]);
 
-let ventana = null;
+let ventana = null;        // la caja
+let ventanaPanel = null;   // el panel (versión 1.7.0)
+let ventanaInicio = null;  // pantalla para elegir Caja o Panel (versión 1.7.0)
 let base = null;   // base de datos local (src/base-local.js)
 let saliendo = false;
 const actualizacion = { estado: 'Todavía no se revisa', version: null, lista: false, updater: null };
@@ -55,9 +57,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!ventana) return;
-    if (ventana.isMinimized()) ventana.restore();
-    ventana.show(); ventana.focus();
+    const w = ventana || ventanaPanel || ventanaInicio;
+    if (!w) { crearInicio(); return; }
+    if (w.isMinimized()) w.restore();
+    w.show(); w.focus();
   });
   app.whenReady().then(arrancar);
 }
@@ -113,8 +116,112 @@ function arrancar() {
     try { app.setLoginItemSettings({ openAtLogin: c.arranqueAutomatico !== false }); } catch (e) { console.error(e); }
   }
 
-  crearVentana();
+  crearInicio();
   iniciarActualizaciones();
+}
+
+// ---------- Pantalla de inicio: elegir Caja o Panel (versión 1.7.0) ----------
+function crearInicio() {
+  if (ventanaInicio) { ventanaInicio.show(); ventanaInicio.focus(); return; }
+  ventanaInicio = new BrowserWindow({
+    width: 620, height: 420, resizable: false, maximizable: false, show: false, title: 'Modelorama', icon: ICONO,
+    backgroundColor: '#EEF2F8', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
+  });
+  ventanaInicio.setMenu(null);
+  ventanaInicio.once('ready-to-show', () => { ventanaInicio.show(); ventanaInicio.focus(); });
+  ventanaInicio.loadURL(ORIGEN + '/inicio.html?v=' + encodeURIComponent(app.getVersion()));
+  ventanaInicio.on('page-title-updated', e => e.preventDefault());
+  // Si el programa se cerró con el panel abierto (al apagar Windows o al instalar una versión nueva), la sesión del panel
+  // pudo quedar guardada: se borra aquí (mismo sitio app://caja), para que en una caja nadie entre con esa cuenta.
+  ventanaInicio.webContents.on('did-finish-load', () => {
+    if (!ventanaPanel && ventanaInicio) ventanaInicio.webContents.executeJavaScript("try { localStorage.removeItem('modelorama-panel') } catch (e) {}").catch(() => {});
+  });
+  ventanaInicio.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  ventanaInicio.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (url.startsWith(ORIGEN + '/abrir-caja')) abrirCaja();
+    else if (url.startsWith(ORIGEN + '/abrir-panel')) abrirPanel();
+  });
+  ventanaInicio.webContents.on('devtools-opened', () => ventanaInicio.webContents.closeDevTools());
+  ventanaInicio.on('closed', () => { ventanaInicio = null; });
+}
+function cerrarInicio() {
+  if (ventanaInicio && !ventanaInicio.isDestroyed()) ventanaInicio.destroy();
+  ventanaInicio = null;
+}
+function abrirCaja() {
+  if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); }
+  else crearVentana();
+  cerrarInicio();
+}
+
+// ---------- Panel dentro del programa (versión 1.7.0) ----------
+// Es el mismo panel.html de Netlify. Vive en app://caja/panel.html (mismo sitio que la caja) y usa su propia sesión
+// (modelorama-panel). Necesita internet. Al cerrar la ventana se cierra la sesión: en una computadora de caja
+// nadie puede entrar después al panel con la cuenta del propietario o del encargado.
+const PAGINAS_PANEL = ['/panel.html', '/revision.html'];
+const esPaginaPanel = url => url.startsWith(ORIGEN + '/') && PAGINAS_PANEL.some(p => url.slice(ORIGEN.length).startsWith(p));
+function abrirPanel(resto) {
+  const url = ORIGEN + (resto && esPaginaPanel(ORIGEN + resto) ? resto : '/panel.html');
+  if (ventanaPanel) {
+    if (resto) ventanaPanel.loadURL(url);
+    if (ventanaPanel.isMinimized()) ventanaPanel.restore();
+    ventanaPanel.show(); ventanaPanel.focus();
+  } else {
+    crearPanel(url);
+  }
+  cerrarInicio();
+}
+function crearPanel(url) {
+  const w = ventanaPanel = new BrowserWindow({
+    width: 1366, height: 768, minWidth: 900, minHeight: 600, show: false, title: 'Panel — Modelorama', icon: ICONO,
+    backgroundColor: '#EEF2F8', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true }
+  });
+  w.setMenu(null);
+  w.once('ready-to-show', () => { w.maximize(); w.show(); });
+  w.loadURL(url);
+  w.on('page-title-updated', e => { e.preventDefault(); w.setTitle((w.webContents.getTitle() || 'Panel — Modelorama') + '   ·   versión ' + app.getVersion()); });
+
+  // Ventanas que abre el panel: las de imprimir (reportes, etiquetas) se quedan dentro del programa;
+  // la Revisión de cobros se abre en esta misma ventana; "Punto de venta" del propietario y páginas de fuera, en el navegador.
+  w.webContents.setWindowOpenHandler(({ url: u }) => {
+    if (!u || u === 'about:blank') {
+      return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: ICONO,
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    }
+    if (esPaginaPanel(u)) { w.loadURL(u); return { action: 'deny' }; }
+    abrirFuera(u);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, u) => {
+    if (esPaginaPanel(u)) return;
+    e.preventDefault();
+    abrirFuera(u);
+  });
+  w.webContents.on('before-input-event', (e, i) => {
+    if (i.type === 'keyDown' && i.control && i.shift && !i.alt && (i.key || '').toLowerCase() === 'r') { e.preventDefault(); w.webContents.reload(); }
+  });
+  w.webContents.on('devtools-opened', () => w.webContents.closeDevTools());
+  w.webContents.on('render-process-gone', () => { if (!w.isDestroyed()) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 1500); });
+
+  // Al cerrar: cerrar la sesión del panel en esta computadora (solo aquí: el celular sigue dentro)
+  let sesionCerrada = false;
+  w.on('close', e => {
+    if (sesionCerrada || saliendo) return;
+    e.preventDefault();
+    const salir = `(async () => {
+      try { if (typeof sb !== 'undefined') await Promise.race([sb.auth.signOut({ scope: 'local' }), new Promise(r => setTimeout(r, 3000))]); } catch (x) {}
+      try { localStorage.removeItem('modelorama-panel'); } catch (x) {}
+    })()`;
+    Promise.race([w.webContents.executeJavaScript(salir).catch(() => {}), new Promise(r => setTimeout(r, 4000))])
+      .finally(() => { sesionCerrada = true; if (!w.isDestroyed()) w.close(); });
+  });
+  w.on('closed', () => {
+    ventanaPanel = null;
+    if (!ventana && !saliendo) crearInicio();   // sin caja abierta: se regresa a elegir Caja o Panel
+  });
 }
 
 function crearVentana() {
@@ -190,8 +297,9 @@ function ponerTitulo() {
 
 function abrirFuera(url) {
   if (/^https?:\/\//i.test(url)) { shell.openExternal(url); return; }
+  if (esPaginaPanel(url)) { abrirPanel(url.slice(ORIGEN.length)); return; }   // versión 1.7.0: el panel se abre dentro del programa
   if (url.startsWith(ORIGEN + '/')) {
-    const resto = url.slice(ORIGEN.length);   // ej. /panel.html#promociones
+    const resto = url.slice(ORIGEN.length);   // ej. /index.html?dueno&caja=1 (Punto de venta del propietario: en el navegador)
     const base = (leerConfig().urlPanel || URL_PANEL || '').replace(/\/+$/, '');
     if (base) { shell.openExternal(base + resto); return; }
     dialog.showMessageBox(ventana, {
@@ -471,8 +579,13 @@ function iniciarActualizaciones() {
 // Instala sola la versión nueva solo si nadie está usando la caja:
 // pantalla "¿Quién eres?" o de entrada, sin ventanas abiertas y 10 minutos sin tocar teclado ni ratón.
 async function instalarEnReposo() {
-  if (!actualizacion.lista || !ventana || saliendo) return;
+  if (!actualizacion.lista || saliendo || ventanaPanel) return;
   if (powerMonitor.getSystemIdleTime() < 600) return;
+  if (!ventana) {   // solo está la pantalla de elegir Caja o Panel: nadie la está usando
+    saliendo = true;
+    actualizacion.updater.quitAndInstall(true, true);
+    return;
+  }
   let libre = false;
   try {
     libre = await ventana.webContents.executeJavaScript(`(() => {

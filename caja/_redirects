@@ -1,0 +1,2 @@
+# Checadores ZKTeco (ADMS) → Edge Function "checador" de Supabase
+/iclock/*  https://jzcmrayjrasehkqjuqbw.supabase.co/functions/v1/checador/iclock/:splat  200

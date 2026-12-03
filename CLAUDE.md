@@ -4,8 +4,10 @@ Programa de Windows (Electron) de la caja de los Modeloramas San José (Tenabo) 
 El dueño, José Manuel, no sabe programar: explícale todo en español sencillo y paso a paso.
 
 ## Cómo está hecho
-- `caja/index.html` es **el mismo archivo** de la caja de Netlify (en el Proyecto de claude.ai está en `caja/index.html`).
-  Siempre que cambie la caja en el Proyecto, se copia aquí tal cual. No se edita a mano para el programa.
+- Desde la 1.7.0 la carpeta `caja/` ES el sitio de Netlify (caja-modelorama-sanjose): index.html, panel.html, revision.html,
+  promociones.html, sw.js, manifiestos, íconos, _redirects y netlify.toml. Netlify está ligado a este repositorio
+  (Base directory `caja`) y publica solo cuando cambia algo en `caja/`. Ya no se arrastran archivos a Netlify ni se usa
+  Escritorio\caja como original: los cambios a la caja o al panel se hacen AQUÍ.
 - `scripts/preparar-caja.js` arma `app/caja/` (no se sube a git): pone supabase-js y la letra Inter dentro
   del programa y agrega `src/app-puente.js` (cambia `window.print()` por impresión directa).
 - `src/main.js`: ventana, servidor interno `app://caja` (ahí vive el localStorage de la caja: NO cambiar
@@ -18,6 +20,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Tabla `operaciones`: registro permanente de lo hecho sin internet (pendiente / subida / rechazada, folio real).
   Copia diaria en `respaldos\caja-AAAA-MM-DD.db` (14 días). Ctrl+Shift+U muestra el resumen.
   Pruebas: `node scripts/probar-base.js` (en `npm run revisar` y, en Windows, dentro de Electron antes de publicar).
+- Versión 1.7.0: un solo programa con Caja y Panel. Al abrir sale `inicio.html` (src/inicio.html → app/caja) para elegir
+  (teclas C / P). El panel abre en su ventana (`ventanaPanel`, sin preload, sin app-puente) en `app://caja/panel.html`;
+  revision.html en la misma ventana; ventanas de imprimir del panel permitidas; "Punto de venta" del propietario
+  (index.html?dueno) se abre en el navegador (Netlify), para no tener dos cajas sobre la misma base local.
+  Al cerrar el panel se cierra su sesión (`modelorama-panel`) en esa computadora; al abrir el programa también se borra
+  por si quedó. Sin caja abierta, al cerrar el panel regresa a la pantalla de inicio. Se instala la actualización en reposo
+  si solo está la pantalla de inicio. Ramas `prueba-*`: Actions arma el .exe de prueba en Artifacts sin publicarlo.
 - Configuración por computadora: `%APPDATA%\Caja Modelorama\config.json` (`impresora`, `urlPanel`, `arranqueAutomatico`).
 
 ## Sacar una versión nueva

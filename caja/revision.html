@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es-MX" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0E3A78">
+<link rel="icon" href="icono-192.png">
+<title>Revisión de cobros — Modelorama</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --azul: #0E3A78; --azul2: #1B5FC1; --claro: #E2ECFA; --fondo: #EEF2F8; --borde: #D3DBE7; --texto: #1B2B44; --suave: #5A6B84;
+          --rojo: #B3261E; --rojoc: #FCE8E6; --ambar: #8A5A00; --ambarc: #FDF3DC; --verde: #1F7A3D; --verdec: #E3F4E8; --gris: #F4F6FA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; font-family: 'Inter', system-ui, "Segoe UI", sans-serif; color: var(--texto); background: var(--fondo); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--azul2); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.sec { background: #fff; color: var(--texto); border: 1px solid var(--borde); }
+  button.chico { padding: 6px 12px; font-size: 14px; }
+  input, select { font: inherit; padding: 9px 10px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; color: var(--texto); width: 100%; }
+  label { display: block; font-size: 13px; color: var(--suave); margin: 0 0 4px; }
+  .oculto { display: none !important; }
+  .barra { background: linear-gradient(90deg, #0E3A78, #1B5FC1); color: #fff; padding: 12px 18px; display: flex; align-items: center; gap: 12px; }
+  .barra h1 { margin: 0; font-size: 19px; font-weight: 700; }
+  .barra .esp { flex: 1; }
+  .barra a, .barra button { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.6); padding: 6px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .filtros { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
+  .rapidos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .rapidos button { background: #fff; color: var(--texto); border: 1px solid var(--borde); padding: 6px 12px; font-size: 14px; }
+  .suave { color: var(--suave); font-size: 14px; }
+  .msg { padding: 10px 12px; border-radius: 10px; margin: 10px 0; }
+  .msg.err { background: var(--rojoc); color: var(--rojo); font-weight: 600; }
+  .msg.aviso { background: var(--ambarc); color: var(--ambar); }
+  .msg.ok { background: var(--verdec); color: var(--verde); }
+  .banner { border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; display: flex; gap: 14px; align-items: center; }
+  .banner .ico { font-size: 34px; line-height: 1; }
+  .banner b { font-size: 19px; display: block; }
+  .banner.ok { background: var(--verdec); color: var(--verde); }
+  .banner.err { background: var(--rojoc); color: var(--rojo); }
+  .banner.aviso { background: var(--ambarc); color: var(--ambar); }
+  .dia > summary { list-style: none; cursor: pointer; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .dia > summary::-webkit-details-marker { display: none; }
+  .dia > summary h2 { margin: 0; font-size: 18px; flex: 1; min-width: 200px; }
+  .dia > summary::after { content: '▾'; color: var(--suave); }
+  .dia:not([open]) > summary::after { content: '▸'; }
+  .chip { display: inline-block; border-radius: 99px; padding: 3px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .chip.err { background: var(--rojoc); color: var(--rojo); } .chip.aviso { background: var(--ambarc); color: var(--ambar); }
+  .chip.ok { background: var(--verdec); color: var(--verde); } .chip.gris { background: var(--gris); color: var(--suave); }
+  .chip.azul { background: var(--claro); color: var(--azul); }
+  .cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .cifras div { background: var(--gris); border-radius: 10px; padding: 8px 10px; }
+  .cifras small { display: block; color: var(--suave); font-size: 12px; } .cifras b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .pest { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .pest button { background: #fff; color: var(--texto); border: 1px solid var(--borde); padding: 5px 12px; font-size: 14px; }
+  .pest button.sel { background: var(--claro); color: var(--azul); border: 2px solid var(--azul2); }
+  h3 { font-size: 15px; margin: 16px 0 8px; color: var(--suave); text-transform: uppercase; letter-spacing: .03em; }
+  .prob { border: 1px solid var(--borde); border-left: 5px solid var(--suave); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+  .prob.error { border-left-color: var(--rojo); } .prob.aviso { border-left-color: #D69E2E; } .prob.info { border-left-color: #9AA8BC; }
+  .prob .tit { font-weight: 700; } .prob .meta { color: var(--suave); font-size: 13px; margin: 2px 0 6px; }
+  .prob .det { font-size: 15px; line-height: 1.45; }
+  .prob .nums { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .tabla { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; color: var(--suave); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid #EDF0F5; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hist { display: grid; gap: 6px; }
+  .hist button { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #fff; color: var(--texto); border: 1px solid var(--borde); text-align: left; font-weight: 500; }
+  .progreso { height: 6px; background: var(--gris); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .progreso div { height: 100%; background: var(--azul2); width: 0; transition: width .2s; }
+  details.ayuda summary { cursor: pointer; font-weight: 600; }
+  details.ayuda li { margin: 4px 0; }
+  .login { max-width: 420px; margin: 40px auto; }
+  @media (max-width: 720px) {
+    .filtros { grid-template-columns: 1fr 1fr; } .filtros > :nth-child(3) { grid-column: 1 / -1; } .filtros > :last-child { grid-column: 1 / -1; }
+    .cifras { grid-template-columns: 1fr 1fr; } main { padding: 10px; } .barra h1 { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="barra">
+  <h1>🔎 Revisión de cobros</h1>
+  <div class="esp"></div>
+  <a href="panel.html">Panel</a>
+  <button id="btnSalir" class="oculto">Salir</button>
+</div>
+
+<div id="vLogin" class="tarjeta login oculto">
+  <h2 style="margin-top:0">Entrar</h2>
+  <p class="suave">Con el correo y contraseña del panel.</p>
+  <label>Correo</label><input id="lgCorreo" type="email" autocomplete="username">
+  <label style="margin-top:10px">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password">
+  <div id="lgMsg"></div>
+  <button id="btnEntrar" style="width:100%;margin-top:14px">Entrar</button>
+</div>
+
+<main id="vApp" class="oculto">
+  <div class="tarjeta">
+    <div class="filtros">
+      <div><label>Desde</label><input type="date" id="fDesde"></div>
+      <div><label>Hasta</label><input type="date" id="fHasta"></div>
+      <div><label>Sucursal</label><select id="fTienda"><option value="">Las dos sucursales</option></select></div>
+      <div><button id="btnRevisar" style="width:100%">Revisar</button></div>
+    </div>
+    <div class="rapidos">
+      <button data-r="hoy">Hoy</button><button data-r="ayer">Ayer</button><button data-r="7">Últimos 7 días</button><button data-r="mes">Este mes</button>
+    </div>
+    <div id="progreso" class="oculto"><div class="suave" id="progTxt" style="margin-top:10px"></div><div class="progreso"><div id="progBar"></div></div></div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="resultado"></div>
+
+  <div class="tarjeta" id="secConf"></div>
+  <div class="tarjeta" id="secAuto"></div>
+
+  <div class="tarjeta">
+    <details class="ayuda"><summary>¿Qué revisa?</summary>
+      <ul class="suave" style="font-size:15px;line-height:1.5">
+        <li><b>Cada ticket:</b> cantidad × precio de cada renglón, que los renglones sumen el total, que efectivo + tarjeta den el total y que el cambio esté bien.</li>
+        <li><b>Pantalla contra sistema:</b> que el total que vio el cajero en la pantalla sea el mismo que guardó el sistema (aquí salen las ventas sin internet que se subieron con otro precio).</li>
+        <li><b>Promociones, kits y piezas sueltas:</b> cada producto se compara con el precio y la promoción que estaban vigentes <b>a esa hora y en esa sucursal</b>. Si después cambiaste un precio o editaste una promoción, se usa el de antes. Avisa si no se aplicó una promoción que tocaba, si se aplicó una que no tocaba, o si un kit se cobró a otro precio.</li>
+        <li><b>Cancelaciones:</b> que lo devuelto sea lo que se quitó.</li>
+        <li><b>Cortes:</b> vuelve a calcular cuánto debía haber en cada turno. Si ya no da lo mismo que dijo el corte, algo entró después (por ejemplo, una venta sin internet subida tarde). También muestra faltantes, sobrantes y turnos sin corte.</li>
+        <li><b>Promociones y kits de hoy:</b> promociones que ya no son descuento, dos promociones encimadas, kits que salen más caros que comprar suelto, precios debajo del costo.</li>
+      </ul>
+      <p class="suave"><b>Error</b> = el sistema cobró o calculó algo mal. <b>Aviso</b> = algo para revisar (faltantes del cajero, turnos sin corte). Esta revisión solo lee: no cambia nada.</p>
+    </details>
+  </div>
+</main>
+
+<script>
+const SUPABASE_URL = 'https://jzcmrayjrasehkqjuqbw.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_1r7ml7Uw9-tWAV2pSwNUUw_9Xihgqvq';
+// La misma sesión del panel (si ya entraste al panel, aquí no pide nada)
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'modelorama-panel' } });
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dinero = n => (Number(n) < 0 ? '−' : '') + '$' + Math.abs(Number(n || 0)).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hoyISO = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+const sumarDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const nombreDia = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
+function msg(texto, tipo = 'err') { $('msg').innerHTML = texto ? `<div class="msg ${tipo}">${texto}</div>` : ''; }
+
+const MOTIVOS = {
+  sin_permiso: 'Tu usuario no tiene permiso para ver esto (solo el propietario).',
+  solo_dueno: 'Solo el propietario puede hacer esto.',
+  fechas_no_validas: 'Revisa las fechas: "hasta" no puede ser antes de "desde" y máximo 31 días.',
+  sin_funcion: 'Falta instalar el paso 43 en Supabase (SQL Editor → pega el archivo 43_revision_cobros.sql → Run).',
+  error_red: 'No se pudo conectar. Revisa el internet y vuelve a intentar.'
+};
+async function rpc(nombre, args = {}) {
+  try {
+    const { data, error } = await sb.rpc(nombre, args);
+    if (error) return { ok: false, motivo: error.code === 'PGRST202' ? 'sin_funcion' : 'error_red', detalle: error.message };
+    return data;
+  } catch (e) { return { ok: false, motivo: 'error_red', detalle: String(e && e.message || e) }; }
+}
+const textoError = r => (r && MOTIVOS[r.motivo]) || (r && (r.detalle || r.motivo)) || 'Ocurrió un error.';
+
+// ---------- Entrada ----------
+async function iniciar() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { $('vLogin').classList.remove('oculto'); $('lgCorreo').focus(); return; }
+  $('vLogin').classList.add('oculto'); $('vApp').classList.remove('oculto'); $('btnSalir').classList.remove('oculto');
+  const p = new URLSearchParams(location.search);
+  const ayer = sumarDias(hoyISO(), -1);
+  $('fDesde').value = p.get('fecha') || ayer; $('fHasta').value = p.get('fecha') || ayer;
+  if (p.get('r')) { await abrirGuardada(p.get('r')); return; }
+  await revisar();
+}
+$('btnEntrar').onclick = async () => {
+  $('lgMsg').innerHTML = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('lgCorreo').value.trim(), password: $('lgPass').value });
+  if (error) { $('lgMsg').innerHTML = '<div class="msg err">Correo o contraseña incorrectos.</div>'; return; }
+  iniciar();
+};
+$('lgPass').onkeydown = e => { if (e.key === 'Enter') $('btnEntrar').click(); };
+$('btnSalir').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.href = 'panel.html'; };
+
+// ---------- Filtros ----------
+document.querySelectorAll('.rapidos [data-r]').forEach(b => b.onclick = () => {
+  const hoy = hoyISO(), r = b.dataset.r;
+  if (r === 'hoy') { $('fDesde').value = hoy; $('fHasta').value = hoy; }
+  if (r === 'ayer') { $('fDesde').value = $('fHasta').value = sumarDias(hoy, -1); }
+  if (r === '7') { $('fDesde').value = sumarDias(hoy, -6); $('fHasta').value = hoy; }
+  if (r === 'mes') { $('fDesde').value = hoy.slice(0, 8) + '01'; $('fHasta').value = hoy; }
+  revisar();
+});
+$('btnRevisar').onclick = () => revisar();
+$('fDesde').onchange = () => { if ($('fHasta').value < $('fDesde').value) $('fHasta').value = $('fDesde').value; };
+
+const R = { dias: [], filtro: 'todo', tiendas: [] };
+
+// Se revisa un día a la vez (así nunca se pasa del tiempo límite y se ve el avance)
+async function revisar() {
+  const desde = $('fDesde').value, hasta = $('fHasta').value, tienda = $('fTienda').value ? Number($('fTienda').value) : null;
+  if (!desde || !hasta || hasta < desde) { msg(MOTIVOS.fechas_no_validas); return; }
+  const lista = []; for (let d = desde; d <= hasta; d = sumarDias(d, 1)) lista.push(d);
+  if (lista.length > 31) { msg(MOTIVOS.fechas_no_validas); return; }
+  msg(''); $('btnRevisar').disabled = true; $('progreso').classList.remove('oculto');
+  history.replaceState(null, '', location.pathname + (desde === hasta ? '?fecha=' + desde : ''));
+  const dias = []; let ultima = null;
+  for (let i = 0; i < lista.length; i++) {
+    $('progTxt').textContent = lista.length > 1 ? `Revisando ${nombreDia(lista[i])} (${i + 1} de ${lista.length})…` : 'Revisando…';
+    $('progBar').style.width = Math.round(i / lista.length * 100) + '%';
+    const r = await rpc('revisar_cobros', { p_desde: lista[i], p_hasta: lista[i], p_tienda: tienda });
+    if (!r || r.ok === false) { $('btnRevisar').disabled = false; $('progreso').classList.add('oculto'); msg(textoError(r)); return; }
+    dias.push(...r.dias); ultima = r;
+  }
+  $('progBar').style.width = '100%';
+  setTimeout(() => $('progreso').classList.add('oculto'), 300);
+  $('btnRevisar').disabled = false;
+  pintarTiendas(ultima.tiendas);
+  R.dias = dias.reverse(); R.titulo = null;   // lo más reciente primero
+  pintarResultado();
+  pintarConfiguracion(ultima.configuracion || []);
+  pintarAuto(ultima.automatica);
+}
+function pintarTiendas(ts) {
+  if (!ts || R.tiendas.length) return;
+  R.tiendas = ts;
+  const sel = $('fTienda').value;
+  $('fTienda').innerHTML = '<option value="">Las dos sucursales</option>' + ts.map(t => `<option value="${t.id}">${esc(t.nombre)}</option>`).join('');
+  $('fTienda').value = sel;
+}
+
+// ---------- Resultado ----------
+function pintarResultado() {
+  const dias = R.dias;
+  const err = dias.reduce((s, d) => s + Number(d.errores), 0), av = dias.reduce((s, d) => s + Number(d.avisos), 0);
+  const ventas = dias.reduce((s, d) => s + Number(d.ventas), 0), vErr = dias.reduce((s, d) => s + Number(d.ventas_con_error), 0);
+  const periodo = dias.length === 1 ? nombreDia(dias[0].fecha) : `${plural(dias.length, 'día')}`;
+  const banner = err > 0
+    ? `<div class="banner err"><div class="ico">❌</div><div><b>${plural(err, 'error', 'errores')}${vErr ? ` en ${plural(vErr, 'venta')}` : ''}</b>
+        ${periodo}: ${plural(ventas, 'venta revisada', 'ventas revisadas')}${av ? ` · además ${plural(av, 'aviso')}` : ''}.</div></div>`
+    : av > 0
+      ? `<div class="banner aviso"><div class="ico">⚠️</div><div><b>Los cobros cuadran, con ${plural(av, 'aviso')} para revisar</b>
+          ${periodo}: ${plural(ventas, 'venta revisada', 'ventas revisadas')} sin errores de cálculo.</div></div>`
+      : `<div class="banner ok"><div class="ico">✅</div><div><b>Todo cuadra</b>
+          ${periodo}: ${ventas ? plural(ventas, 'venta revisada', 'ventas revisadas') + ', promociones, kits y cortes sin errores.' : 'no hubo ventas.'}</div></div>`;
+  $('resultado').innerHTML = (R.titulo ? `<div class="msg aviso">${R.titulo}</div>` : '') + banner + dias.map((d, i) => htmlDia(d, i, dias.length)).join('');
+  $('resultado').querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => {
+    R.filtro = b.dataset.filtro; const y = window.scrollY; pintarResultado(); window.scrollTo(0, y);
+  });
+}
+function htmlDia(d, i, total) {
+  const probs = d.problemas || [];
+  const abierto = total === 1 || Number(d.errores) > 0 || Number(d.avisos) > 0;
+  const vis = probs.filter(p => R.filtro === 'todo' || p.nivel === R.filtro);
+  const ventasP = vis.filter(p => !['corte', 'diferencia_corte', 'diferencia_tarjeta', 'sin_corte'].includes(p.tipo));
+  const cortesP = vis.filter(p => ['corte', 'diferencia_corte', 'diferencia_tarjeta', 'sin_corte'].includes(p.tipo));
+  const n = k => probs.filter(p => p.nivel === k).length;
+  const pest = probs.length ? `<div class="pest">
+      ${[['todo', 'Todo', probs.length], ['error', 'Errores', n('error')], ['aviso', 'Avisos', n('aviso')], ['info', 'Sin comprobar', n('info')]]
+        .filter(([k, , c]) => k === 'todo' || c > 0)
+        .map(([k, t, c]) => `<button data-filtro="${k}" class="${R.filtro === k ? 'sel' : ''}">${t} (${c})</button>`).join('')}</div>` : '';
+  return `<details class="tarjeta dia" ${abierto ? 'open' : ''}>
+    <summary><h2>${esc(nombreDia(d.fecha))}</h2>
+      ${Number(d.errores) ? `<span class="chip err">${plural(Number(d.errores), 'error', 'errores')}</span>` : ''}
+      ${Number(d.avisos) ? `<span class="chip aviso">${plural(Number(d.avisos), 'aviso')}</span>` : ''}
+      ${!Number(d.errores) && !Number(d.avisos) ? '<span class="chip ok">Todo cuadra</span>' : ''}</summary>
+    <div class="cifras">
+      <div><small>Ventas revisadas</small><b>${d.ventas}</b></div>
+      <div><small>Ventas con error</small><b style="color:${Number(d.ventas_con_error) ? 'var(--rojo)' : 'inherit'}">${d.ventas_con_error}</b></div>
+      <div><small>Vendido</small><b>${dinero(d.vendido)}</b></div>
+      <div><small>Turnos</small><b>${(d.cortes || []).length}</b></div>
+    </div>
+    ${pest}
+    ${ventasP.length ? `<h3>Ventas</h3>${ventasP.map(htmlProblema).join('')}` : ''}
+    ${cortesP.length ? `<h3>Cortes</h3>${cortesP.map(htmlProblema).join('')}` : ''}
+    ${!probs.length && d.ventas ? '<div class="msg ok">Cada ticket, promoción, kit y corte de este día cuadra.</div>' : ''}
+    ${(d.cortes || []).length ? htmlCortes(d.cortes) : ''}
+  </details>`;
+}
+function htmlProblema(p) {
+  const meta = [p.tienda, p.caja, p.cajero, p.folio != null ? 'Folio ' + p.folio : null, p.hora].filter(Boolean).map(esc).join(' · ');
+  const nums = p.esperado != null && p.cobrado != null
+    ? `<div class="nums"><span class="chip gris">Debía: ${dinero(p.esperado)}</span><span class="chip gris">Quedó: ${dinero(p.cobrado)}</span>
+        ${Number(p.diferencia) ? `<span class="chip ${p.nivel === 'error' ? 'err' : 'aviso'}">Diferencia: ${Number(p.diferencia) > 0 ? '+' : ''}${dinero(p.diferencia)}</span>` : ''}</div>` : '';
+  const icono = p.nivel === 'error' ? '❌' : p.nivel === 'aviso' ? '⚠️' : 'ℹ️';
+  return `<div class="prob ${esc(p.nivel)}"><div class="tit">${icono} ${esc(p.titulo)}${p.sin_internet ? ' <span class="chip azul">sin internet</span>' : ''}</div>
+    ${meta ? `<div class="meta">${meta}</div>` : ''}<div class="det">${esc(p.detalle)}</div>${nums}</div>`;
+}
+const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Merida' }) : '';
+function htmlCortes(cs) {
+  return `<h3>Turnos y cortes</h3><div class="tabla"><table><thead><tr><th>Turno</th><th class="num">Ventas</th><th class="num">Debía haber</th>
+      <th class="num">Contó</th><th class="num">Diferencia</th><th class="num">Tarjeta</th><th></th></tr></thead><tbody>
+    ${cs.map(c => `<tr><td><b>${esc(c.tienda)}</b> · ${esc(c.caja)}<br><span class="suave">${esc(c.cajero || '')} · ${hora(c.abierto_en)}${c.cerrado_en ? ' a ' + hora(c.cerrado_en) : ''}</span></td>
+      <td class="num">${c.ventas}<br><span class="suave">${dinero(c.vendido)}</span></td>
+      <td class="num">${c.con_corte ? dinero(c.esperado_corte) : '—'}${c.con_corte && Math.abs(c.esperado_ahora - c.esperado_corte) >= 0.01
+        ? `<br><span style="color:var(--rojo)">hoy: ${dinero(c.esperado_ahora)}</span>` : ''}</td>
+      <td class="num">${c.con_corte ? dinero(c.contado) : '—'}</td>
+      <td class="num" style="color:${c.con_corte && Number(c.diferencia) ? (Number(c.diferencia) < 0 ? 'var(--rojo)' : 'var(--ambar)') : 'inherit'}">${c.con_corte ? (Number(c.diferencia) > 0 ? '+' : '') + dinero(c.diferencia) : '—'}</td>
+      <td class="num">${c.con_corte ? dinero(c.tarjeta_corte) : '—'}${c.con_corte && c.tarjeta_terminal != null && Number(c.tarjeta_terminal) !== Number(c.tarjeta_corte)
+        ? `<br><span style="color:var(--ambar)">terminal ${dinero(c.tarjeta_terminal)}</span>` : ''}</td>
+      <td>${!c.con_corte ? '<span class="chip gris">Sin corte</span>' : c.error ? '<span class="chip err">No cuadra</span>' : '<span class="chip ok">Cuadra</span>'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+// ---------- Promociones y kits (cómo están hoy) ----------
+function pintarConfiguracion(lista) {
+  $('secConf').innerHTML = `<h2 style="margin:0 0 4px;font-size:18px">Promociones y kits hoy</h2>
+    <p class="suave" style="margin-top:0">Cómo están configurados en este momento (lo que podría cobrarse mal de aquí en adelante).</p>
+    ${lista.length ? lista.map(htmlProblema).join('') : '<div class="msg ok">Sin conflictos: las promociones son descuento, no hay promociones encimadas y ningún kit sale más caro que comprar suelto.</div>'}`;
+}
+
+// ---------- Revisión automática ----------
+function pintarAuto(a) {
+  if (!a) return;
+  const hist = a.historial || [];
+  $('secAuto').innerHTML = `<h2 style="margin:0 0 4px;font-size:18px">Revisión automática</h2>
+    ${a.programada
+      ? `<div class="msg ok">Programada: todos los días a las ${esc(a.hora)} revisa el día anterior. Si encuentra algo te llega un aviso al celular (y un correo si lo tienes configurado). Si todo cuadra, no te llega nada.</div>`
+      : `<div class="msg aviso"><b>Todavía no está programada.</b> En Supabase entra a Database → Extensions, busca <b>pg_cron</b> y préndelo. Después vuelve a correr el archivo 43_revision_cobros.sql.</div>`}
+    ${hist.length ? `<h3>Últimos días revisados solos</h3><div class="hist">${hist.map(h => `<button data-h="${h.id}">
+        <span><b>${esc(nombreDia(h.fecha))}</b><br><span class="suave">${plural(h.ventas, 'venta')}${h.avisado ? ' · se te avisó' : ''}</span></span>
+        <span>${h.errores ? `<span class="chip err">${plural(h.errores, 'error', 'errores')}</span>` : ''} ${h.avisos ? `<span class="chip aviso">${plural(h.avisos, 'aviso')}</span>` : ''}
+          ${!h.errores && !h.avisos ? '<span class="chip ok">Todo cuadra</span>' : ''}</span></button>`).join('')}</div>`
+      : '<p class="suave">Aquí van a salir los días que se revisaron solos.</p>'}
+    <div style="margin-top:12px"><button class="sec chico" id="btnAhora">Revisar ayer ahora y avisarme (prueba)</button> <span id="ahoraMsg" class="suave"></span></div>`;
+  $('secAuto').querySelectorAll('[data-h]').forEach(b => b.onclick = () => abrirGuardada(b.dataset.h));
+  $('btnAhora').onclick = async () => {
+    $('btnAhora').disabled = true; $('ahoraMsg').textContent = 'Revisando…';
+    const r = await rpc('revision_cobros_ahora');
+    $('btnAhora').disabled = false;
+    if (!r || r.ok === false) { $('ahoraMsg').textContent = textoError(r); return; }
+    const texto = Number(r.errores) + Number(r.avisos) > 0
+      ? `Listo: ${plural(Number(r.errores), 'error', 'errores')} y ${plural(Number(r.avisos), 'aviso')}. Te debe llegar el aviso al celular.`
+      : 'Listo: todo cuadra, por eso no se manda aviso.';
+    const r2 = await rpc('revisar_cobros', { p_desde: hoyISO(), p_hasta: hoyISO(), p_tienda: null });
+    if (r2 && r2.ok) pintarAuto(r2.automatica);
+    $('ahoraMsg').textContent = texto;
+  };
+}
+async function abrirGuardada(id) {
+  const r = await rpc('revision_guardada', { p_id: Number(id) });
+  if (!r || r.ok === false) { msg(textoError(r)); return; }
+  R.dias = [r.revision]; R.filtro = 'todo';
+  R.titulo = `Revisión automática guardada el ${new Date(r.revisado_en).toLocaleString('es-MX', { timeZone: 'America/Merida' })}. `
+    + `Para verla con los datos de hoy, presiona <b>Revisar</b>.`;
+  $('fDesde').value = $('fHasta').value = r.revision.fecha;
+  pintarResultado();
+  window.scrollTo(0, $('resultado').offsetTop - 10);
+  // La parte de abajo (promociones de hoy, historial) se llena con una revisión ligera de hoy
+  const r2 = await rpc('revisar_cobros', { p_desde: hoyISO(), p_hasta: hoyISO(), p_tienda: null });
+  if (r2 && r2.ok) { pintarTiendas(r2.tiendas); pintarConfiguracion(r2.configuracion || []); pintarAuto(r2.automatica); }
+}
+
+iniciar();
+</script>
+</body>
+</html>

@@ -4,10 +4,11 @@ name: Instalador de Windows
 #  1. Revisión rápida (que la caja se arme bien).
 #  2. Si la "version" de package.json todavía no tiene Release, arma el instalador .exe
 #     y lo publica en Releases (etiqueta vX.Y.Z). Las cajas lo descargan e instalan solas.
-# "Run workflow" a mano: arma un instalador de prueba (en Artifacts) sin publicarlo.
+# "Run workflow" a mano, o un cambio en una rama prueba-*: arma un instalador de prueba (en Artifacts) sin publicarlo.
+# Las cajas NO lo reciben: es para probarlo primero en una computadora.
 on:
   push:
-    branches: [main]
+    branches: [main, 'prueba-*']
   workflow_dispatch:
 
 permissions:
@@ -45,7 +46,7 @@ jobs:
 
   windows:
     needs: revisar
-    if: needs.revisar.outputs.nueva == 'si' || github.event_name == 'workflow_dispatch'
+    if: (github.ref == 'refs/heads/main' && needs.revisar.outputs.nueva == 'si') || github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,12 +61,12 @@ jobs:
         env:
           ELECTRON_RUN_AS_NODE: '1'
       - name: Armar y publicar el instalador
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: npm run publicar
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Armar el instalador de prueba
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: npm run instalador
       - uses: actions/upload-artifact@v4
         with:

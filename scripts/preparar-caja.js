@@ -1,4 +1,4 @@
-// Arma app/caja a partir de caja/index.html (el mismo archivo de Netlify, sin cambios):
+// Arma app/caja a partir de caja/index.html, caja/panel.html y caja/revision.html (los mismos archivos de Netlify, sin cambios):
 //  · supabase-js y la letra Inter se guardan dentro del programa (abre sin internet)
 //  · agrega app-puente.js (impresión directa)
 // Si algo no está como se espera, el armado se detiene con un mensaje claro.
@@ -47,3 +47,23 @@ fs.copyFileSync(path.join(raiz, 'build', 'icon-256.png'), path.join(destino, 'ic
 
 fs.writeFileSync(path.join(destino, 'index.html'), html);
 console.log('✔ app/caja listo (' + Math.round(html.length / 1024) + ' KB)');
+
+// 4. Panel y Revisión de cobros (versión 1.7.0): los mismos archivos de Netlify, con supabase-js y la letra
+//    dentro del programa. NO llevan app-puente.js (el panel no usa la base local ni la impresión de tickets).
+for (const nombre of ['panel.html', 'revision.html']) {
+  const o = path.join(raiz, 'caja', nombre);
+  if (!fs.existsSync(o)) falla('falta caja/' + nombre);
+  let h = fs.readFileSync(o, 'utf8');
+  if (!CDN.test(h)) falla('no encontré el <script> de supabase-js en caja/' + nombre);
+  h = h.replace(CDN, '<script src="vendor/supabase.js"></script>');
+  if (fs.existsSync(path.join(destino, 'vendor', 'inter')) && GOOGLE.test(h)) {
+    const pesos = fs.readdirSync(path.join(destino, 'vendor', 'inter')).filter(f => f.endsWith('.css')).sort();
+    h = h.replace(GOOGLE, pesos.map(f => `<link rel="stylesheet" href="vendor/inter/${f}">`).join(''));
+    h = h.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>/g, '');
+  }
+  fs.writeFileSync(path.join(destino, nombre), h);
+  console.log('✔ ' + nombre + ' listo (' + Math.round(h.length / 1024) + ' KB)');
+}
+
+// 5. Pantalla de inicio (elegir Caja o Panel)
+fs.copyFileSync(path.join(raiz, 'src', 'inicio.html'), path.join(destino, 'inicio.html'));

@@ -1,0 +1,7 @@
+# Netlify publica esta carpeta tal cual (sin compilar nada).
+# En Netlify: Base directory = caja, Publish directory = caja (o "."), Build command vacío.
+# Solo se publica cuando cambió algo dentro de caja/: los cambios del programa de Windows no gastan créditos.
+[build]
+  publish = "."
+  command = ""
+  ignore = "[ \"$CACHED_COMMIT_REF\" = \"$COMMIT_REF\" ] && exit 1 || git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."

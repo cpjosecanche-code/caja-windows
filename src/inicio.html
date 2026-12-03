@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Modelorama</title>
+<link rel="stylesheet" href="vendor/inter/400.css"><link rel="stylesheet" href="vendor/inter/600.css"><link rel="stylesheet" href="vendor/inter/800.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; background: #EEF2F8; color: #14213D;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; user-select: none; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; }
+  .opciones { display: flex; gap: 24px; }
+  a { width: 230px; height: 190px; border-radius: 18px; background: #fff; text-decoration: none; color: inherit;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      box-shadow: 0 2px 10px rgba(20, 33, 61, .12); border: 3px solid transparent; outline: none; }
+  a:hover, a:focus { border-color: #1D4ED8; }
+  .ico { font-size: 56px; line-height: 1; }
+  .nom { font-size: 22px; font-weight: 800; }
+  .det { font-size: 13px; color: #5B6B85; text-align: center; padding: 0 14px; }
+  .pie { font-size: 12px; color: #5B6B85; }
+  kbd { background: #fff; border: 1px solid #C9D3E3; border-radius: 4px; padding: 0 5px; font-family: inherit; }
+</style>
+</head>
+<body>
+  <h1>Modelorama — ¿a dónde entras?</h1>
+  <div class="opciones">
+    <a href="abrir-caja" id="caja" autofocus><span class="ico">🛒</span><span class="nom">Caja</span><span class="det">Cobrar, corte y lo de cada turno. Funciona sin internet.</span></a>
+    <a href="abrir-panel" id="panel"><span class="ico">📊</span><span class="nom">Panel</span><span class="det">Propietario y encargado: productos, reportes, autorizaciones. Necesita internet.</span></a>
+  </div>
+  <div class="pie">Teclas: <kbd>C</kbd> Caja · <kbd>P</kbd> Panel · <span id="ver"></span></div>
+<script>
+  const v = new URLSearchParams(location.search).get('v');
+  if (v) document.getElementById('ver').textContent = 'versión ' + v;
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'c' || k === '1') location.href = 'abrir-caja';
+    else if (k === 'p' || k === '2') location.href = 'abrir-panel';
+  });
+</script>
+</body>
+</html>
