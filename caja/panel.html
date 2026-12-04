@@ -4028,7 +4028,7 @@ const CAMPOS_MAX = [
   ['minutos_bloqueo_retiro', 'Minutos con aviso antes de bloquear', 'min', 'Si pasa este tiempo con el aviso sin hacer el retiro, también bloquea.'],
   ['gasto_insumos_sin_autorizacion', 'Gasto de insumos sin autorización', '$', 'Gastos pequeños (bolsas, hielo, limpieza) hasta esta cantidad no piden NIP del encargado.'],
   ['limite_compra_encargado', 'Pago a proveedor que puede autorizar el encargado', '$', 'Hasta esta cantidad autoriza el encargado con su NIP; arriba, solo tú.'],
-  ['limite_cancelaciones_dia', 'Cancelaciones por día', 'n', 'Cuántas cancelaciones se permiten por día antes de avisarte.']];
+  ['limite_cancelaciones_dia', 'Cancelaciones por cajero en el día', 'n', 'Si un cajero llega a esta cantidad de cancelaciones en un día, la revisión nocturna te avisa.']];
 async function vistaMaximos(mensaje) {
   $('contenido').innerHTML = '<h2>Máximos de efectivo</h2><p class="suave">Cargando…</p>';
   const r = await rpc('maximos_efectivo');
