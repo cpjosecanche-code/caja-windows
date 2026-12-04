@@ -309,6 +309,7 @@ const MENU = [
     { id: 'existencia', nombre: 'Consultar existencia', estado: 'listo', permiso: 'inventarios' },
     { id: 'pedido', nombre: 'Pedido sugerido', estado: 'listo', permiso: 'inventarios' },
     { id: 'recepcion', nombre: 'Recepción de mercancía', estado: 'listo', permiso: 'recepcion' },
+    { id: 'proveedores', nombre: 'Proveedores', estado: 'listo', permiso: 'proveedores' },
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
     { id: 'promociones', nombre: 'Promociones', estado: 'listo', permiso: 'promociones' },
     { id: 'kits', nombre: 'Kits', estado: 'listo', permiso: 'productos' },
@@ -328,6 +329,7 @@ const MENU = [
     { id: 'sucursales', nombre: 'Sucursales', estado: 'listo', permiso: 'empresa' },
     { id: 'departamentos', nombre: 'Departamentos', estado: 'listo', permiso: 'empresa' },
     { id: 'cajas', nombre: 'Cajas', estado: 'listo', permiso: 'empresa' },
+    { id: 'maximos', nombre: 'Máximos de efectivo', estado: 'listo', permiso: 'empresa' },
     { id: 'correo', nombre: 'Resumen por correo', estado: 'listo', permiso: 'empresa' },
     { id: 'respaldos', nombre: 'Respaldos', estado: 'listo', permiso: 'empresa' } ] },
   { grupo: 'Usuarios', items: [
@@ -363,6 +365,8 @@ const ICONOS = {
   sucursales: '<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   departamentos: '<path d="M3 6h6l2 2h10v11H3z"/>',
   cajas: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  maximos: '<rect x="2" y="7" width="20" height="12" rx="2"/><circle cx="12" cy="13" r="2.5"/><path d="M6 3h12"/><path d="M12 3v4"/>',
+  proveedores: '<path d="M1 5h13v11H1z"/><path d="M14 9h5l3 3v4h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   respaldos: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>',
@@ -378,6 +382,7 @@ function guardarAvisos(pe) {
   pe = pe || {};
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
   S.porAlta = pe.por_alta || 0; S.negativos = pe.negativos || []; S.rotos = pe.rotos || 0;
+  S.provAsignar = pe.proveedores_por_asignar || 0;
 }
 const avisosInventario = () => (S.avisoInv || []).filter(r => r.toca).length + (S.porCerrar || 0);
 
@@ -499,6 +504,9 @@ function vistaInicio() {
     ${S.rotos ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>🔁 Hay <b>${S.rotos}</b> pieza${S.rotos === 1 ? '' : 's'} rota${S.rotos === 1 ? '' : 's'} que el proveedor debe reponer.</span>
       <button class="chico" onclick="R.pestana='rotos';ir('recepcion')">Ver</button></div>` : ''}
+    ${S.provAsignar ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
+      <span>🚚 Hay <b>${S.provAsignar}</b> pago${S.provAsignar === 1 ? '' : 's'} o recepci${S.provAsignar === 1 ? 'ón' : 'ones'} de <b>"Otro proveedor"</b>: falta dar de alta al proveedor y asignárselo${S.provAsignar === 1 ? '' : 's'}.</span>
+      <button class="chico" onclick="ir('proveedores')">Asignar</button></div>` : ''}
     ${S.yo.rol === 'dueno' && diasSinRespaldo() >= 7 ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>💾 ${diasSinRespaldo() === Infinity ? 'Todavía no has descargado ningún <b>respaldo</b>' : `Hace <b>${diasSinRespaldo()} días</b> que no descargas un respaldo`} en esta computadora.</span>
       <button class="chico" onclick="ir('respaldos')">Descargar</button></div>` : ''}
@@ -3473,11 +3481,11 @@ async function vistaRecepcion() {
 async function nuevaRecepcion(mensaje) {
   const d = I.datos, tienda = d.tiendas.find(t => t.id === I.tienda);
   let provs = [];
-  try { const { data } = await sb.from('proveedores').select('id,nombre,activo'); provs = (data || []).filter(p => p.activo).map(p => p.nombre).sort(); } catch (e) {}
+  provs = await listaProveedores();
   $('rcCuerpo').innerHTML = `${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}<div class="tarjeta">
     <div class="rej3">
       <div><label>Tipo</label><select id="rcTipo"><option value="compra">Compra (llega el pedido)</option><option value="reposicion">Reposición de rotos (sin comprobante)</option></select></div>
-      <div><label>Proveedor</label><input id="rcProv" list="rcProvs" placeholder="Ej. Grupo Modelo, Sabritas, Coca-Cola"><datalist id="rcProvs">${provs.map(p => `<option value="${esc(p)}">`).join('')}</datalist></div>
+      <div><label>Proveedor</label>${selectorProveedor('rcProv', provs)}</div>
       <div><label>Número de ticket o remisión</label><input id="rcTicket" placeholder="El que viene en el ticket del proveedor"></div>
     </div>
     <div id="rcIepsCaja" class="rej3"><div><label>IEPS del ticket (si viene aparte, ej. Sabritas)</label><input id="rcIeps" inputmode="decimal" placeholder="0.00"></div>
@@ -3528,29 +3536,29 @@ async function nuevaRecepcion(mensaje) {
   const pendientes = async () => {
     if ($('rcTipo').value !== 'reposicion') { $('rcPend').innerHTML = ''; return; }
     const r = await rpc('reposiciones_pendientes', { p_tienda: I.tienda, p_turno: null });
-    const ps = (r.reposiciones || []).filter(x => !$('rcProv').value.trim() || (x.proveedor || '').toLowerCase() === $('rcProv').value.trim().toLowerCase());
+    const ps = (r.reposiciones || []).filter(x => !proveedorElegido('rcProv') || (x.proveedor || '').toUpperCase() === proveedorElegido('rcProv').toUpperCase());
     $('rcPend').innerHTML = `<div class="msg aviso" style="font-weight:400"><b>Rotos pendientes de reponer en ${esc(tienda.nombre)}</b>${ps.length ? '' : ': no hay.'}
       ${ps.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><span>${esc(x.producto)}: faltan <b>${x.faltan}</b> pza${x.faltan === 1 ? '' : 's'}
         <small>(${esc(x.proveedor || '')}, ticket ${esc(x.ticket || '—')}, ${fechaHora(x.creado_en)})</small></span>
         <button class="sec chico" data-rep="${x.producto_id}" data-n="${x.faltan}">Recibir</button></div>`).join('')}</div>`;
     $('rcPend').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { const p = d.productos.find(x => x.id === b.dataset.rep); if (p) cap.agregar(p, b.dataset.n); });
   };
-  $('rcTipo').onchange = armar; $('rcProv').onchange = pendientes;
+  $('rcTipo').onchange = armar; activarSelectorProveedor('rcProv', pendientes);
   armar();
   $('rcGuardar').onclick = async () => {
     const tipo = $('rcTipo').value, x = conIeps(cap.lineas()), ls = x.lineas;
-    if (!$('rcProv').value.trim()) { msg('rcMsg', MENSAJES.falta_proveedor); return; }
+    if (!proveedorElegido('rcProv')) { msg('rcMsg', $('rcProv').value === OTRO_PROV ? 'Escribe el nombre del proveedor nuevo.' : MENSAJES.falta_proveedor); return; }
     if (!ls.length) { msg('rcMsg', MENSAJES.sin_productos); return; }
     // El IEPS queda anotado en las notas de la recepción (el costo de cada producto ya lo lleva incluido)
     const notas = [x.ieps > 0 ? `IEPS del ticket ${dinero(x.ieps)} (incluido en el costo${x.sinSabritas ? ' de todos los productos' : ' de los productos de Sabritas'})` : '', $('rcNotas').value.trim()].filter(Boolean).join(' · ');
     ls.forEach(l => { l.costo = l.costo_final; });
     $('rcGuardar').disabled = true;
-    const r = await rpc('registrar_recepcion', { p_tienda: I.tienda, p_proveedor: $('rcProv').value.trim(), p_ticket: $('rcTicket').value, p_tipo: tipo,
+    const r = await rpc('registrar_recepcion', { p_tienda: I.tienda, p_proveedor: proveedorElegido('rcProv'), p_ticket: $('rcTicket').value, p_tipo: tipo,
       p_renglones: ls.map(l => ({ producto_id: l.producto_id, piezas: l.piezas, rotos: l.rotos, costo: l.costo })), p_notas: notas, p_turno: null,
       p_actualizar_costos: $('rcCostos').checked });
     $('rcGuardar').disabled = false;
     if (!r.ok) { msg('rcMsg', textoError(r) + (r.producto ? ' (' + esc(r.producto) + ')' : '')); return; }
-    const recibido = { folio: r.folio, tipo, tienda: tienda.nombre, proveedor: $('rcProv').value.trim(), ticket: $('rcTicket').value, notas,
+    const recibido = { folio: r.folio, tipo, tienda: tienda.nombre, proveedor: proveedorElegido('rcProv'), ticket: $('rcTicket').value, notas,
       recibio: S.yo.nombre, creado_en: new Date().toISOString(), renglones: ls.map(l => ({ producto: l.p.nombre, codigo: l.p.codigo, piezas: l.piezas, rotos: l.rotos, costo: l.costo ?? l.p.costo, piezas_por_caja: l.p.piezas_por_caja })) };
     await cargarInventario();
     const rotos = ls.reduce((s, l) => s + l.rotos, 0);
@@ -4000,6 +4008,193 @@ async function comprasCliente(c) {
       <td><span class="etq ${(ESTADO_VENTA[v.estado] || ['gris'])[0]}">${(ESTADO_VENTA[v.estado] || ['', v.estado])[1]}</span></td></tr>`).join('')}</tbody></table></div></div>`;
   $('ccCerrar').onclick = () => { $('clCompras').innerHTML = ''; };
   $('clCompras').scrollIntoView({ behavior: 'smooth' });
+}
+
+// =====================================================================
+//  MÁXIMOS DE EFECTIVO (paso 54) — por tienda; Caja 1 y Caja 2 usan los mismos
+// =====================================================================
+Object.assign(MENSAJES, {
+  fondo_no_valido: 'El fondo debe ser mayor a $0.', retiro_no_valido: 'El monto del retiro de seguridad debe ser mayor a $0.',
+  bloqueo_menor_retiro: 'El monto que bloquea la caja debe ser MAYOR que el que pide el retiro de seguridad.',
+  avisos_no_validos: 'Las ventas con aviso deben ser de 0 a 20.', minutos_no_validos: 'Los minutos deben ser de 1 a 240.',
+  cancelaciones_no_validas: 'Las cancelaciones por día deben ser de 0 a 50.', numero_no_valido: 'Revisa los números: hay uno vacío o mal escrito.',
+  tienda_no_encontrada: 'No se encontró la sucursal.'
+});
+const CAMPOS_MAX = [
+  ['tope_fondo', 'Fondo de la caja', '$', 'Lo que se deja en la caja al hacer el corte para el siguiente turno.'],
+  ['limite_retiro_seguridad', 'Retiro de seguridad', '$', 'Cuando la caja junta este dinero ARRIBA del fondo, avisa que hay que hacer el retiro, y esto es lo que se saca.'],
+  ['monto_bloqueo_retiro', 'Bloquear la venta al llegar a', '$', 'Si arriba del fondo junta esta cantidad sin hacer el retiro, la caja ya no deja vender hasta hacerlo. Debe ser mayor que el retiro.'],
+  ['avisos_antes_bloqueo', 'Ventas con aviso antes de bloquear', 'n', 'Cuántas ventas deja cobrar mostrando el aviso de retiro antes de bloquear.'],
+  ['minutos_bloqueo_retiro', 'Minutos con aviso antes de bloquear', 'min', 'Si pasa este tiempo con el aviso sin hacer el retiro, también bloquea.'],
+  ['gasto_insumos_sin_autorizacion', 'Gasto de insumos sin autorización', '$', 'Gastos pequeños (bolsas, hielo, limpieza) hasta esta cantidad no piden NIP del encargado.'],
+  ['limite_compra_encargado', 'Pago a proveedor que puede autorizar el encargado', '$', 'Hasta esta cantidad autoriza el encargado con su NIP; arriba, solo tú.'],
+  ['limite_cancelaciones_dia', 'Cancelaciones por día', 'n', 'Cuántas cancelaciones se permiten por día antes de avisarte.']];
+async function vistaMaximos(mensaje) {
+  $('contenido').innerHTML = '<h2>Máximos de efectivo</h2><p class="suave">Cargando…</p>';
+  const r = await rpc('maximos_efectivo');
+  if (!r || !r.ok) { $('contenido').innerHTML = `<h2>Máximos de efectivo</h2><div class="msg err">${textoError(r)}</div>`; return; }
+  const ed = r.puede_editar, dis = ed ? '' : 'disabled';
+  $('contenido').innerHTML = `<h2>Máximos de efectivo</h2>
+    <p class="suave">Cuánto efectivo puede juntar cada tienda en la caja. Los montos son <b>por tienda</b>: la Caja 1 y la Caja 2 de la misma tienda usan los mismos.
+      Al guardar, las cajas los toman en su siguiente venta (si están sin internet, cuando regrese).${ed ? '' : ' <b>Solo el propietario puede cambiarlos.</b>'}</p>
+    ${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}
+    ${r.tiendas.map(t => `<div class="tarjeta" data-mx="${t.tienda_id}"><h3 style="margin-top:0">${esc(t.tienda)}</h3>
+      <div class="rej3">${CAMPOS_MAX.map(([k, nom, tipo, ayuda]) => `<div style="margin-bottom:10px"><label>${nom}${tipo === 'min' ? ' (minutos)' : ''}</label>
+        <input data-k="${k}" inputmode="${tipo === '$' ? 'decimal' : 'numeric'}" value="${t[k] ?? ''}" ${dis}>
+        <small class="suave">${ayuda}</small></div>`).join('')}</div>
+      <div class="suave" data-resumen style="margin-top:4px"></div>
+      <div data-msg></div>
+      ${ed ? `<div class="pie"><button class="verde" data-gmx="${t.tienda_id}">Guardar ${esc(t.tienda)}</button></div>` : ''}</div>`).join('')}`;
+  const leer = card => Object.fromEntries([...card.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.replace(/[$,\s]/g, '')]));
+  const resumen = card => {
+    const v = leer(card), f = Number(v.tope_fondo), a = Number(v.limite_retiro_seguridad), b = Number(v.monto_bloqueo_retiro);
+    card.querySelector('[data-resumen]').innerHTML = f && a && b ? `En palabras: con un fondo de <b>${dinero(f)}</b>, al llegar a <b>${dinero(f + a)}</b> en la caja avisa del retiro de ${dinero(a)};
+      al llegar a <b>${dinero(f + b)}</b> (o tras ${v.avisos_antes_bloqueo || 0} ventas o ${v.minutos_bloqueo_retiro || 0} min con aviso) bloquea la venta hasta hacerlo.`
+      + (b <= a ? ' <b style="color:var(--rojo)">El bloqueo debe ser mayor que el retiro.</b>' : '') : '';
+  };
+  $('contenido').querySelectorAll('[data-mx]').forEach(card => { resumen(card); card.querySelectorAll('[data-k]').forEach(i => i.oninput = () => resumen(card)); });
+  $('contenido').querySelectorAll('[data-gmx]').forEach(b => b.onclick = async () => {
+    const card = b.closest('[data-mx]'), caja = card.querySelector('[data-msg]');
+    b.disabled = true;
+    const g = await rpc('guardar_maximos', { p_tienda: +b.dataset.gmx, p_datos: leer(card) });
+    b.disabled = false;
+    if (!g || !g.ok) { caja.innerHTML = `<div class="msg err">${textoError(g)}</div>`; return; }
+    if (g.sin_cambios) { caja.innerHTML = '<div class="msg aviso">No cambiaste nada.</div>'; return; }
+    vistaMaximos(`Guardado en ${esc(card.querySelector('h3').textContent)}. Quedó en la bitácora.`);
+  });
+}
+
+// =====================================================================
+//  PROVEEDORES (paso 54) — como el de clientes de mayoreo
+// =====================================================================
+Object.assign(MENSAJES, { nombre_reservado: '"Otro proveedor" es especial: no se puede usar ese nombre ni cambiarlo.',
+  ya_asignado: 'Ese movimiento ya se había asignado.', tipo_no_valido: 'Movimiento no válido.' });
+const OTRO_PROV = '__otro__';
+// Lista de proveedores activos para elegir (sin "Otro proveedor")
+async function listaProveedores() {
+  try { const { data } = await sb.from('proveedores').select('nombre,activo,es_otro');
+    return (data || []).filter(p => p.activo && !p.es_otro).map(p => p.nombre).sort(); } catch (e) { return []; }
+}
+function selectorProveedor(id, provs) {
+  return `<select id="${id}"><option value="">— Elige el proveedor —</option>${provs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}
+    <option value="${OTRO_PROV}">➕ Otro proveedor (no está en la lista)</option></select>
+    <input id="${id}_otro" class="oculto" placeholder="Escribe el nombre del proveedor nuevo" style="margin-top:6px">`;
+}
+function activarSelectorProveedor(id, alCambiar) {
+  $(id).onchange = () => { const o = $(id).value === OTRO_PROV; $(id + '_otro').classList.toggle('oculto', !o); if (o) $(id + '_otro').focus(); if (alCambiar) alCambiar(); };
+  $(id + '_otro').oninput = () => { if (alCambiar) alCambiar(); };
+}
+const proveedorElegido = id => !$(id) ? '' : $(id).value === OTRO_PROV ? ($(id + '_otro').value || '').trim() : $(id).value;
+
+const PV = { filtro: '', inactivos: false };
+async function vistaProveedores(mensaje) {
+  $('contenido').innerHTML = '<h2>Proveedores</h2><p class="suave">Cargando…</p>';
+  const r = await rpc('adm_proveedores');
+  if (!r || !r.ok) { $('contenido').innerHTML = `<h2>Proveedores</h2><div class="msg err">${textoError(r)}</div>`; return; }
+  PV.datos = r;
+  const normales = r.proveedores.filter(p => !p.es_otro), ed = r.puede_editar;
+  $('contenido').innerHTML = `<h2>Proveedores</h2>
+    <p class="suave">Los proveedores que se eligen en la caja (Pago a proveedor, Saldo a proveedor y Recibir mercancía) y en Recepción.
+      Si llega uno que no está en la lista, el cajero elige <b>"Otro proveedor"</b> y escribe el nombre: aquí aparece para que lo des de alta y se lo pases.
+      La caja ve los cambios al abrir esas pantallas.</p>
+    <div id="pvForm"></div>
+    ${r.pendientes.length ? `<div class="tarjeta" style="border:2px solid var(--oro)"><h3 style="margin-top:0">🚚 Pendientes de asignar (${r.pendientes.length})</h3>
+      <p class="suave" style="margin-top:0">Se hicieron con "Otro proveedor". Elige a qué proveedor pasarlos, o da de alta uno nuevo con el nombre que escribió el cajero
+        (al darlo de alta se le pasan solos todos los que traen ese mismo nombre).</p>
+      <div class="tabla-scroll"><table><thead><tr><th>Fecha</th><th>Qué</th><th>Sucursal · quién</th><th>Escribió</th><th class="num">Total</th><th>Pasar a</th></tr></thead>
+      <tbody>${r.pendientes.map(x => `<tr><td style="white-space:nowrap">${fechaHora(x.creado_en)}</td><td>${esc(x.que)}</td><td>${esc(x.tienda)} · ${esc(x.quien || '')}</td>
+        <td><b>${esc(x.escrito || '(no escribió nombre)')}</b></td><td class="num">${x.total != null ? dinero(x.total) : '—'}</td>
+        <td style="white-space:nowrap">${ed ? `<select data-asig="${x.tipo}|${x.id}" style="width:auto;min-width:160px"><option value="">Elegir…</option>${normales.filter(p => p.activo).map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
+          ${x.escrito && !normales.some(p => p.nombre === x.escrito) ? `<button class="verde chico" data-altade="${esc(x.escrito)}">Dar de alta "${esc(x.escrito)}"</button>` : ''}` : '<span class="suave">Solo propietario o encargado</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <div id="pvAsigMsg"></div></div>` : ''}
+    <div class="tarjeta">
+      <div class="filtros">
+        <div style="flex:2;min-width:220px"><label>Buscar</label><input id="pvQ" value="${esc(PV.filtro)}" placeholder="Nombre, contacto, qué surte o celular"></div>
+        <div><label>&nbsp;</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="pvInact" style="width:auto" ${PV.inactivos ? 'checked' : ''}> Ver inactivos</label></div>
+        ${ed ? '<div><label>&nbsp;</label><button class="verde" id="pvNuevo">+ Nuevo proveedor</button></div>' : ''}
+      </div>
+      <div id="pvMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div>
+      <div class="tabla-scroll"><table style="margin-top:10px"><thead><tr><th>Proveedor</th><th>Contacto</th><th>Visita</th><th>Surte</th><th class="num">Pagos</th><th class="num">Recepciones</th><th>Último</th><th></th></tr></thead>
+      <tbody id="pvFilas"></tbody></table></div></div>`;
+  const pintar = () => {
+    const q = PV.filtro.trim().toUpperCase(), qn = q.replace(/\D/g, '');
+    const lista = normales.filter(p => (PV.inactivos || p.activo) && (!q || [p.nombre, p.contacto, p.surte, p.notas].some(t => (t || '').toUpperCase().includes(q)) || (qn && (p.celular || '').includes(qn))));
+    $('pvFilas').innerHTML = lista.map(p => `<tr style="${p.activo ? '' : 'opacity:.55'}"><td><b>${esc(p.nombre)}</b>${p.activo ? '' : ' <span class="etq no">INACTIVO</span>'}
+        ${p.notas ? `<br><small class="suave">${esc(p.notas)}</small>` : ''}</td>
+      <td>${esc(p.contacto || '')}${p.celular ? `${p.contacto ? '<br>' : ''}<a href="tel:${esc(p.celular)}">${esc(p.celular.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3'))}</a>` : ''}${!p.contacto && !p.celular ? '<span class="suave">—</span>' : ''}</td>
+      <td>${esc(p.dias_visita || '') || '<span class="suave">—</span>'}</td><td>${esc(p.surte || '') || '<span class="suave">—</span>'}</td>
+      <td class="num">${entero(p.pagos)}${r.ve_compras && p.pagos ? `<br><small class="suave">${dinero(p.total_pagado)}</small>` : ''}</td><td class="num">${entero(p.recepciones)}</td>
+      <td style="white-space:nowrap">${p.ultimo ? fechaHora(p.ultimo) : '<span class="suave">—</span>'}</td>
+      <td style="white-space:nowrap">${ed ? `<button class="sec chico" data-ed="${p.id}">Editar</button> <button class="sec chico" data-unir="${p.id}">Unir</button>` : ''}</td></tr>`).join('')
+      || `<tr><td colspan="8" class="suave">${normales.length ? 'Ningún proveedor con esa búsqueda.' : 'Todavía no hay proveedores.'}</td></tr>`;
+    $('pvFilas').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => formProveedor(normales.find(p => p.id === b.dataset.ed)));
+    $('pvFilas').querySelectorAll('[data-unir]').forEach(b => b.onclick = () => formUnir(normales.find(p => p.id === b.dataset.unir), normales));
+  };
+  $('pvQ').oninput = e => { PV.filtro = e.target.value; pintar(); };
+  $('pvInact').onchange = e => { PV.inactivos = e.target.checked; pintar(); };
+  if ($('pvNuevo')) $('pvNuevo').onclick = () => formProveedor(null);
+  $('contenido').querySelectorAll('[data-altade]').forEach(b => b.onclick = () => formProveedor(null, b.dataset.altade));
+  $('contenido').querySelectorAll('[data-asig]').forEach(sel => sel.onchange = async () => {
+    if (!sel.value) return;
+    const [tipo, id] = sel.dataset.asig.split('|'), nom = sel.options[sel.selectedIndex].text;
+    if (!confirm(`¿Pasar este movimiento a ${nom}?`)) { sel.value = ''; return; }
+    sel.disabled = true;
+    const g = await rpc('asignar_proveedor', { p_tipo: tipo, p_id: id, p_proveedor: sel.value });
+    if (!g || !g.ok) { sel.disabled = false; msg('pvAsigMsg', textoError(g)); return; }
+    const pe = await rpc('pendientes_panel'); if (pe && pe.ok !== false) actualizarAvisos(pe);
+    vistaProveedores(`Listo: se pasó a ${esc(nom)}.`);
+  });
+  pintar();
+}
+function formProveedor(p, nombreNuevo) {
+  const nuevo = !p; p = p || { activo: true, nombre: nombreNuevo || '' };
+  $('pvForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2)">
+    <h3>${nuevo ? 'Nuevo proveedor' : 'Editar ' + esc(p.nombre)}</h3>
+    <div class="rej3">
+      <div><label>Nombre (así sale en la caja)</label><input id="pvf_nombre" value="${esc(p.nombre || '')}" placeholder="Ej. BEPENSA (Coca-Cola)"></div>
+      <div><label>Contacto o vendedor</label><input id="pvf_contacto" value="${esc(p.contacto || '')}" placeholder="Ej. Don Luis"></div>
+      <div><label>Celular (10 números)</label><input id="pvf_celular" value="${esc(p.celular || '')}" inputmode="numeric" placeholder="9811234567"></div>
+      <div><label>Días que visita</label><input id="pvf_dias" value="${esc(p.dias_visita || '')}" placeholder="Ej. martes y viernes"></div>
+      <div><label>Qué surte</label><input id="pvf_surte" value="${esc(p.surte || '')}" placeholder="Ej. refrescos, botanas"></div>
+      <div><label>Estado</label><select id="pvf_activo"><option value="true">Activo (aparece en la caja)</option><option value="false" ${p.activo ? '' : 'selected'}>Inactivo (ya no aparece)</option></select></div>
+    </div>
+    <label>Notas (opcional)</label><input id="pvf_notas" value="${esc(p.notas || '')}" placeholder="Ej. trae ticket con IEPS aparte, paga en efectivo">
+    <div id="pvfMsg"></div>
+    <div class="pie"><button class="sec" id="pvfCancelar">Cancelar</button><button class="verde" id="pvfGuardar">${nuevo ? 'Dar de alta' : 'Guardar'}</button></div></div>`;
+  $('pvfCancelar').onclick = () => { $('pvForm').innerHTML = ''; };
+  $('pvfGuardar').onclick = async () => {
+    $('pvfGuardar').disabled = true;
+    const g = await rpc('guardar_proveedor', { p_id: nuevo ? null : p.id, p_datos: { nombre: $('pvf_nombre').value, contacto: $('pvf_contacto').value,
+      celular: $('pvf_celular').value, dias_visita: $('pvf_dias').value, surte: $('pvf_surte').value, notas: $('pvf_notas').value,
+      activo: $('pvf_activo').value === 'true' } });
+    $('pvfGuardar').disabled = false;
+    if (!g || !g.ok) { msg('pvfMsg', textoError(g)); return; }
+    if (g.asignados) { const pe = await rpc('pendientes_panel'); if (pe && pe.ok !== false) actualizarAvisos(pe); }
+    vistaProveedores((nuevo ? 'Proveedor dado de alta. Ya aparece en la caja.' : 'Guardado.')
+      + (g.asignados ? ` Se le pasaron ${g.asignados} movimiento${g.asignados === 1 ? '' : 's'} de "Otro proveedor".` : ''));
+  };
+  $('pvForm').scrollIntoView({ behavior: 'smooth' });
+  setTimeout(() => { const el = $('pvf_nombre'); if (el) el.focus(); }, 300);
+}
+function formUnir(p, todos) {
+  $('pvForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--rojo)">
+    <h3>Unir ${esc(p.nombre)} con otro proveedor</h3>
+    <p class="suave">Para cuando el mismo proveedor quedó con dos nombres. Todos los pagos, recepciones y rotos de <b>${esc(p.nombre)}</b> pasan al que elijas y <b>${esc(p.nombre)}</b> se borra. No se puede deshacer.</p>
+    <label>Se queda</label><select id="unQueda" style="max-width:360px"><option value="">Elige…</option>${todos.filter(x => x.id !== p.id).map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('')}</select>
+    <div id="unMsg"></div>
+    <div class="pie"><button class="sec" id="unCancelar">Cancelar</button><button class="rojo" id="unOk">Unir</button></div></div>`;
+  $('unCancelar').onclick = () => { $('pvForm').innerHTML = ''; };
+  $('unOk').onclick = async () => {
+    const q = $('unQueda').value; if (!q) { msg('unMsg', 'Elige con cuál se queda.'); return; }
+    const nom = $('unQueda').options[$('unQueda').selectedIndex].text;
+    if (!confirm(`${p.nombre} se va a borrar y todo lo suyo pasa a ${nom}. ¿Seguro?`)) return;
+    $('unOk').disabled = true;
+    const g = await rpc('unir_proveedores', { p_quitar: p.id, p_queda: q });
+    $('unOk').disabled = false;
+    if (!g || !g.ok) { msg('unMsg', textoError(g)); return; }
+    vistaProveedores(`Listo: ${esc(p.nombre)} quedó unido a ${esc(nom)}.`);
+  };
+  $('pvForm').scrollIntoView({ behavior: 'smooth' });
 }
 
 // =====================================================================
@@ -4712,7 +4907,7 @@ async function activarAvisosCelular() {
   } catch (e) { aviso('No se pudo activar: ' + esc(e.message || e)); }
 }
 
-Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX() });
+Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora
