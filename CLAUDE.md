@@ -106,3 +106,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   simulada: 22/22 (+ cobro doble 1.7.1 y el interruptor del panel).
   PENDIENTE antes de usar una segunda caja física: mostrar "2-…" en las vistas que leen folios de la nube (Ventas de la caja,
   reimpresión, reportes) y buscar/devolver depósito por "2-15" (`devolver_deposito`, `caja_subir_3c`, `rep_ventas`).
+- Versión 1.8.1 (3 dic, paso 54 en Supabase): Pago a proveedor, Saldo a proveedor y Recibir mercancía ELIGEN el proveedor de una lista
+  (`selectorProveedor` / `proveedorElegido`); la última opción es "Otro proveedor" y se escribe el nombre. La nube (`resolver_proveedor`)
+  ya no crea proveedores: nombre de la lista → ese; si no está → "OTRO PROVEEDOR" con `proveedor_escrito` y aviso en el panel para asignarlo.
+  `caja-proveedores` guarda la lista sin "Otro". En el panel: Productos → Proveedores y Empresa → Máximos de efectivo.

@@ -2262,7 +2262,8 @@ function abrirGasto() {
 // =====================================================================
 //  Pago a proveedor (compra que entra al inventario)
 // =====================================================================
-function abrirProveedor() {
+async function abrirProveedor() {
+  const provs = await listaProveedores();
   // Etapa 3b (paso 50): también sin internet. Los productos sin registrar se dan de alta al subirlo.
   const limite = Number(S.estado.configuracion.limite_compra_encargado);
   const items = [];
@@ -2270,7 +2271,7 @@ function abrirProveedor() {
   const r2 = n => Math.round(n * 100) / 100;
   const esSab = p => !!p && String(p.categoria || '').trim().toUpperCase() === 'SABRITAS';
   abrirModal(`<h2>Pago a proveedor</h2>
-    <label>Proveedor</label><input id="pvNombre" placeholder="Nombre del proveedor">
+    <label>Proveedor</label>${selectorProveedor('pvNombre', provs)}
     <label>Escanea lo que entrega el proveedor</label>
     <input id="pvScan" placeholder="Código de barras y Enter" autocomplete="off">
     <div id="pvNuevo"></div>
@@ -2324,8 +2325,8 @@ function abrirProveedor() {
   $('pvCF').oninput = () => { $('pvCaja').value = Math.max(0, total() - num($('pvCF').value)).toFixed(2); };
   $('pvIeps').oninput = pintar;
   activarRemoto('pva', () => {
-    const prov = $('pvNombre').value.trim();
-    if (!prov) { msg('pvMsg', 'Primero escribe el proveedor.'); return null; }
+    const prov = proveedorElegido('pvNombre');
+    if (!prov) { msg('pvMsg', faltaProveedor('pvNombre')); return null; }
     if (!items.length || items.some(x => !x.costo)) { msg('pvMsg', 'Primero escanea los productos y escribe el costo de cada uno.'); return null; }
     return { tipo: 'pago_proveedor', monto: total(), descripcion: `Pago a ${prov} (de la caja ${dinero(num($('pvCaja').value))}, de la caja fuerte ${dinero(num($('pvCF').value))})`,
       detalle: { renglones: items.map(x => `${x.cantidad} × ${x.nombre}${x.nuevo ? ' (SIN REGISTRAR)' : ''} a ${dinero(x.costo)} = ${dinero(x.cantidad * x.costo)}`)
@@ -2344,7 +2345,7 @@ function abrirProveedor() {
   // Código que no está en el catálogo: se agrega como pendiente de alta
   const nuevoPendiente = codigo => {
     sonido();
-    const sab = /SABRI/i.test($('pvNombre').value);
+    const sab = /SABRI/i.test(proveedorElegido('pvNombre'));
     $('pvNuevo').innerHTML = `<div class="msg aviso" style="font-weight:400">
       <b>⚠️ El código ${esc(codigo)} no está registrado.</b> Agrégalo para pagarlo: entra al inventario y queda <b>pendiente de dar de alta</b> (el propietario o el encargado le pone el precio de venta).
       <div class="fila" style="margin-top:8px">
@@ -2398,7 +2399,7 @@ function abrirProveedor() {
   };
   // Sin internet (paso 50): se guarda en esta computadora con el NIP revisado aquí y se sube después
   const pagoSinInternet = async () => {
-    const prov = $('pvNombre').value.trim(), iv = ieps(), tot = total();
+    const prov = proveedorElegido('pvNombre'), iv = ieps(), tot = total();
     const caja = r2(num($('pvCaja').value)), cf = r2(num($('pvCF').value));
     if (caja < 0 || cf < 0 || Math.abs(caja + cf - tot) > 0.005) { msg('pvMsg', MENSAJES.montos_no_cuadran + ' Total: ' + dinero(tot)); return; }
     const quien = $('pvaQuien') ? $('pvaQuien').value : null;
@@ -2440,7 +2441,7 @@ function abrirProveedor() {
   };
   $('pvOk').onclick = async () => {
     if ($('pvOk').disabled) return;
-    if (!$('pvNombre').value.trim()) { msg('pvMsg', MENSAJES.falta_proveedor); $('pvNombre').focus(); return; }
+    if (!proveedorElegido('pvNombre')) { msg('pvMsg', faltaProveedor('pvNombre')); enfocarProveedor('pvNombre'); return; }
     if (!items.length) { msg('pvMsg', 'Escanea los productos del ticket.'); return; }
     if (items.some(x => !x.costo)) { msg('pvMsg', 'Escribe el costo por pieza de cada producto (viene en la factura o nota del proveedor).'); return; }
     const iv = ieps();
@@ -2452,7 +2453,7 @@ function abrirProveedor() {
       if (a === 'red' && !MODO_DUENO) { await pagoSinInternet(); return; }
       if (a !== 'ok') return;
       r = await rpc('pago_proveedor', {
-        p_turno: S.estado.turno.id, p_proveedor: $('pvNombre').value,
+        p_turno: S.estado.turno.id, p_proveedor: proveedorElegido('pvNombre'),
         p_renglones: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad, costo_unitario: x.costo })),
         p_monto_caja: num($('pvCaja').value), p_monto_caja_fuerte: num($('pvCF').value), ...leerAutorizacion('pva'),
         ...(iv > 0 ? { p_ieps: iv } : {})   // sin IEPS se manda igual que antes
@@ -2468,6 +2469,7 @@ function abrirProveedor() {
     }
     terminar(r, iv);
   };
+  activarSelectorProveedor('pvNombre', () => $('pvScan').focus());
   setTimeout(() => $('pvNombre').focus(), 40);
 }
 
@@ -2479,7 +2481,7 @@ async function abrirSaldoProveedor() {
   const provs = await listaProveedores();
   abrirModal(`<h2>💳 Saldo a proveedor</h2>
     <p class="suave" style="margin-top:0">Para pagar lo que faltó de un pedido que <b>ya se recibió</b>. Solo registra la salida de dinero: no mueve el inventario y no cuenta como gasto.</p>
-    <label>Proveedor</label><input id="spProv" list="spProvs" placeholder="Ej. Grupo Modelo"><datalist id="spProvs">${provs.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+    <label>Proveedor</label>${selectorProveedor('spProv', provs)}
     <div class="fila"><div><label>Total del saldo</label><input id="spTotal" inputmode="decimal" placeholder="$" style="font-size:22px"></div>
       <div><label>Folio o ticket del pedido <span class="suave">(opcional)</span></label><input id="spRef" placeholder="Ej. 45821"></div></div>
     <div class="fila"><div><label>Sale de la caja</label><input id="spCaja" inputmode="decimal"></div>
@@ -2492,7 +2494,7 @@ async function abrirSaldoProveedor() {
   const repartir = () => { $('spCaja').value = Math.max(0, total() - num($('spCF').value)).toFixed(2); };
   $('spTotal').oninput = repartir; $('spCF').oninput = repartir;
   activarRemoto('spa', () => {
-    const prov = $('spProv').value.trim();
+    const prov = proveedorElegido('spProv');
     if (!prov) { msg('spMsg', 'Primero escribe el proveedor.'); return null; }
     if (!(total() > 0)) { msg('spMsg', 'Primero escribe el total del saldo.'); return null; }
     return { tipo: 'pago_proveedor', monto: total(), descripcion: `Saldo a ${prov}${$('spRef').value.trim() ? ' (pedido ' + $('spRef').value.trim() + ')' : ''}`
@@ -2500,12 +2502,12 @@ async function abrirSaldoProveedor() {
       detalle: $('spNota').value.trim() ? { renglones: [$('spNota').value.trim()] } : null, enviar: () => $('spOk').click() };
   });
   $('spOk').onclick = async () => {
-    if (!$('spProv').value.trim()) { msg('spMsg', 'Escribe el proveedor.'); return; }
+    if (!proveedorElegido('spProv')) { msg('spMsg', faltaProveedor('spProv')); enfocarProveedor('spProv'); return; }
     if (!(total() > 0)) { msg('spMsg', 'Escribe el total del saldo.'); return; }
     if (Math.abs(num($('spCaja').value) + num($('spCF').value) - total()) > 0.005) { msg('spMsg', 'Lo que sale de la caja más lo de la caja fuerte debe ser igual al total.'); return; }
     $('spOk').disabled = true;
     const sinRed = async () => {   // sin internet: se guarda aquí y se sube después
-      const prov = $('spProv').value.trim(), caja = Math.round(num($('spCaja').value) * 100) / 100, cf = Math.round(num($('spCF').value) * 100) / 100;
+      const prov = proveedorElegido('spProv'), caja = Math.round(num($('spCaja').value) * 100) / 100, cf = Math.round(num($('spCF').value) * 100) / 100;
       if (caja < 0 || cf < 0) { msg('spMsg', MENSAJES.monto_no_valido); return false; }
       if (!await operacionSinInternet('saldo_proveedor', { proveedor: prov, monto_caja: caja, monto_caja_fuerte: cf,
         referencia: $('spRef').value.trim() || null, nota: $('spNota').value.trim() || null }, 'spa', 'spMsg')) return false;
@@ -2518,7 +2520,7 @@ async function abrirSaldoProveedor() {
     let r;
     try {
       if (await guardarEnComputadora()) { await sinRed(); return; }
-      r = await rpc('saldo_proveedor', { p_turno: S.estado.turno.id, p_proveedor: $('spProv').value.trim(), p_monto_caja: num($('spCaja').value),
+      r = await rpc('saldo_proveedor', { p_turno: S.estado.turno.id, p_proveedor: proveedorElegido('spProv'), p_monto_caja: num($('spCaja').value),
         p_monto_caja_fuerte: num($('spCF').value), p_referencia: $('spRef').value, p_nota: $('spNota').value, ...leerAutorizacion('spa') });
       if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { await sinRed(); return; }
     } finally { if ($('spOk')) $('spOk').disabled = false; }
@@ -2527,6 +2529,7 @@ async function abrirSaldoProveedor() {
       ['De la caja', dinero(r.monto_caja)], ['De la caja fuerte', dinero(r.monto_caja_fuerte)], ['Autorizó', r.autorizo || '']]);
     cerrarModal();
   };
+  activarSelectorProveedor('spProv');
   setTimeout(() => $('spProv').focus(), 40);
 }
 
@@ -3218,7 +3221,7 @@ async function abrirRecepcion() {
   const lineas = [];
   abrirModal(`<h2>📦 Recibir mercancía</h2>
     <div class="fila"><div><label>Tipo</label><select id="rmTipo"><option value="compra">Llegó el pedido</option><option value="reposicion">Reposición de rotos</option></select></div>
-      <div><label>Proveedor</label><input id="rmProv" list="rmProvs" placeholder="Ej. Grupo Modelo"><datalist id="rmProvs">${provs.map(p => `<option value="${esc(p)}">`).join('')}</datalist></div>
+      <div><label>Proveedor</label>${selectorProveedor('rmProv', provs)}</div>
       <div><label>Ticket del proveedor</label><input id="rmTicket" placeholder="Número"></div></div>
     <div id="rmPend"></div>
     <label>Escanea cada producto (o escribe parte del nombre y elige de la lista)</label>
@@ -3304,22 +3307,23 @@ async function abrirRecepcion() {
     if (!p || p.tipo_producto !== 'normal') { sonido(); msg('rmMsg', 'Ese producto no está en el catálogo. Avísale al encargado para que lo dé de alta.'); $('rmScan').select(); return; }
     elegirRm(p);
   };
+  activarSelectorProveedor('rmProv');
   pintar(); setTimeout(() => { if ($('rmProv')) $('rmProv').focus(); }, 40);
   $('rmOk').onclick = async () => {
     const tipo = $('rmTipo').value, ls = lineas.map(l => ({ producto_id: l.p.id, nombre: l.p.nombre, piezas: total(l), rotos: tipo === 'compra' ? num(l.rotos) : 0 }))
       .filter(l => l.piezas > 0 || l.rotos > 0);
-    if (!$('rmProv').value.trim()) { msg('rmMsg', 'Escribe el proveedor.'); return; }
+    if (!proveedorElegido('rmProv')) { msg('rmMsg', faltaProveedor('rmProv')); enfocarProveedor('rmProv'); return; }
     if (!ls.length) { msg('rmMsg', 'Escanea al menos un producto.'); return; }
     if (ls.some(l => l.piezas < 0 || l.rotos < 0 || l.piezas % 1 || l.rotos % 1)) { msg('rmMsg', MENSAJES.cantidad_no_valida); return; }
     const renglones = ls.map(l => ({ producto_id: l.producto_id, piezas: l.piezas, rotos: l.rotos }));
     // Sin internet (paso 50): se guarda aquí; al subirla entra al inventario y recibe su folio
-    const sinRed = () => operacionSinInternet('recepcion', { proveedor: $('rmProv').value.trim(), ticket: $('rmTicket').value.trim() || null,
+    const sinRed = () => operacionSinInternet('recepcion', { proveedor: proveedorElegido('rmProv'), ticket: $('rmTicket').value.trim() || null,
       tipo_recepcion: tipo, renglones }, null, 'rmMsg');
     $('rmOk').disabled = true;
     let r;
     try {
       if (await guardarEnComputadora()) { if (await sinRed()) terminar({ sin_internet: true }); return; }
-      r = await rpc('registrar_recepcion', { p_tienda: null, p_proveedor: $('rmProv').value.trim(), p_ticket: $('rmTicket').value, p_tipo: tipo,
+      r = await rpc('registrar_recepcion', { p_tienda: null, p_proveedor: proveedorElegido('rmProv'), p_ticket: $('rmTicket').value, p_tipo: tipo,
         p_renglones: renglones, p_notas: null, p_turno: S.estado.turno.id, p_actualizar_costos: false });
       if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { if (await sinRed()) terminar({ sin_internet: true }); return; }
     } finally { if ($('rmOk')) $('rmOk').disabled = false; }
@@ -3328,7 +3332,7 @@ async function abrirRecepcion() {
     function terminar(r) {
       const si = !!r.sin_internet;
       imprimirSalida((tipo === 'compra' ? 'RECEPCIÓN DE MERCANCÍA' : 'REPOSICIÓN DE ROTOS') + (si ? ' (SIN INTERNET)' : ''),
-        [['Folio', si ? 'Se asigna al regresar el internet' : String(r.folio)], ['Proveedor', $('rmProv').value.trim()], ['Ticket', $('rmTicket').value || '—'],
+        [['Folio', si ? 'Se asigna al regresar el internet' : String(r.folio)], ['Proveedor', proveedorElegido('rmProv')], ['Ticket', $('rmTicket').value || '—'],
         ...ls.map(l => [l.nombre, l.piezas + ' pzas' + (l.rotos ? ' + ' + l.rotos + ' rotas' : '')])]);
       const rotos = ls.reduce((s, l) => s + l.rotos, 0), pzs = ls.reduce((s, l) => s + l.piezas, 0);
       abrirModal(`<h2>${si ? 'Recepción guardada sin internet' : `Recepción ${r.folio} guardada`}</h2>
@@ -3480,14 +3484,36 @@ async function operacionSinInternet(tipo, datos, aut, msgId) {
   return true;
 }
 const nombreDe = id => (S.empleados.find(e => e.id === id) || {}).nombre || '';
-// Proveedores para la lista al escribir: con internet se leen y se guardan aquí; sin internet, los guardados (paso 50)
+// Proveedores para elegir: con internet se leen y se guardan aquí; sin internet, los guardados (paso 50).
+// Paso 54: se ELIGEN de la lista (sin "Otro proveedor", que es la última opción del selector). Si tarda, usa lo guardado.
 async function listaProveedores() {
+  const guardada = leerLS('caja-proveedores', []);
   if (!RED.sin || MODO_DUENO) try {
-    const { data, error } = await sb.from('proveedores').select('nombre,activo');
-    if (!error && data) { const l = data.filter(p => p.activo !== false).map(p => p.nombre).sort(); guardarLS('caja-proveedores', l); return l; }
+    const consulta = sb.from('proveedores').select('nombre,activo,es_otro');
+    const { data, error } = await Promise.race([consulta, new Promise(r => setTimeout(() => r({ error: 'tarde' }), guardada.length ? 4000 : 12000))]);
+    if (!error && data) { const l = data.filter(p => p.activo !== false && !p.es_otro).map(p => p.nombre).sort(); guardarLS('caja-proveedores', l); return l; }
   } catch (e) {}
-  return leerLS('caja-proveedores', []);
+  return guardada;
 }
+const OTRO_PROV = '__otro__';
+function selectorProveedor(id, provs) {
+  return `<select id="${id}"><option value="">— Elige el proveedor —</option>${provs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}
+    <option value="${OTRO_PROV}">➕ Otro proveedor (no está en la lista)</option></select>
+    <input id="${id}_otro" class="oculto" placeholder="Escribe el nombre del proveedor nuevo" autocomplete="off" style="margin-top:6px">
+    <div id="${id}_ayuda" class="suave oculto" style="font-size:13px">Se paga normal y le avisa al propietario para que lo dé de alta.</div>`;
+}
+function activarSelectorProveedor(id, despues) {
+  const sel = $(id); if (!sel) return;
+  sel.onchange = () => {
+    const o = sel.value === OTRO_PROV;
+    $(id + '_otro').classList.toggle('oculto', !o); $(id + '_ayuda').classList.toggle('oculto', !o);
+    if (o) $(id + '_otro').focus(); else if (sel.value && despues) despues();
+  };
+  $(id + '_otro').onkeydown = e => { if (e.key === 'Enter' && $(id + '_otro').value.trim() && despues) { e.preventDefault(); despues(); } };
+}
+const proveedorElegido = id => !$(id) ? '' : $(id).value === OTRO_PROV ? ($(id + '_otro').value || '').trim() : $(id).value;
+const faltaProveedor = id => $(id) && $(id).value === OTRO_PROV ? 'Escribe el nombre del proveedor nuevo.' : 'Elige el proveedor de la lista (o "Otro proveedor" si no está).';
+const enfocarProveedor = id => { const o = $(id) && $(id).value === OTRO_PROV; const el = $(o ? id + '_otro' : id); if (el) el.focus(); };
 
 // =====================================================================
 //  Etapa 3c (paso 51): cancelaciones, devolución de depósito y Corte X SIN INTERNET
