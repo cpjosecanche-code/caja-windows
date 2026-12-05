@@ -110,3 +110,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (`selectorProveedor` / `proveedorElegido`); la última opción es "Otro proveedor" y se escribe el nombre. La nube (`resolver_proveedor`)
   ya no crea proveedores: nombre de la lista → ese; si no está → "OTRO PROVEEDOR" con `proveedor_escrito` y aviso en el panel para asignarlo.
   `caja-proveedores` guarda la lista sin "Otro". En el panel: Productos → Proveedores y Empresa → Máximos de efectivo.
+  También en la 1.8.1 (4 dic): arreglo de la subida trabada (San José, 4 dic 19:27: 25 operaciones sin subir CON internet). La foto del turno
+  (`caja_datos_sin_internet` en `refrescarDatosSI`) no tenía tiempo límite; un parpadeo del internet la dejó colgada y `subirPendientes`
+  la esperaba para siempre. Ahora: la foto se corta a los 12 s (`RPC_ESPERA`), la subida la espera máximo 15 s (`esperarMax`) y si una
+  subida lleva más de 45 s sin avanzar (`subiendoAvance`) se empieza otra (la nube no repite id_local). Pruebas: `pruebas/subida_trabada.py` 8/8.

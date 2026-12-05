@@ -3538,7 +3538,11 @@ function refrescarDatosSI() {
   refrescandoSI = (async () => {
     const pedido = Date.now();
     try {
-      const { data, error } = await sb.rpc('caja_datos_sin_internet');
+      // 1.8.1 (4 dic): con tiempo límite. Sin él, si el internet parpadea la petición se queda colgada para siempre
+      // y la subida de la cola (que espera a la foto) se traba (San José, 4 dic 19:27: 25 operaciones sin subir con internet)
+      const q = sb.rpc('caja_datos_sin_internet');
+      const { data, error } = await (q && typeof q.abortSignal === 'function' && window.AbortSignal && AbortSignal.timeout
+        ? q.abortSignal(AbortSignal.timeout(RPC_ESPERA)) : q);
       if (!error && data && data.ok) guardarLS('caja-si-datos', { ...data, recibido_en: pedido });
     } catch (e) {}
   })().finally(() => { refrescandoSI = null; });
@@ -3716,14 +3720,22 @@ function encolar(tipo, datos, id = nuevoId(), extra = {}) {
   pintarRed();
   return id;
 }
-let subiendo = null;
+let subiendo = null, subiendoAvance = 0;
+const esperarMax = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 function subirPendientes() {
   if (MODO_DUENO) return Promise.resolve();
-  if (!subiendo) subiendo = (async () => {
+  // 1.8.1: si la subida lleva más de 45 s sin avanzar, se da por trabada y se empieza otra
+  // (no se repite nada: la nube no vuelve a guardar un id_local que ya recibió)
+  if (subiendo && Date.now() - subiendoAvance > 45000) subiendo = null;
+  if (!subiendo) { const yo = subiendo = (async () => {
+    await null;   // así `yo` ya existe cuando llegue al finally
+    subiendoAvance = Date.now();
     try {
-      if (refrescandoSI) { try { await refrescandoSI; } catch (e) {} }   // etapa 3c: no subir mientras se toma la foto del turno
+      // etapa 3c: no subir mientras se toma la foto del turno (1.8.1: máximo 15 s; la subida nunca se queda esperándola)
+      if (refrescandoSI) { try { await esperarMax(refrescandoSI, 15000); } catch (e) {} }
       for (let c = leerCola(); c.length; c = leerCola()) {
         const op = c[0];
+        subiendoAvance = Date.now();
         const r = await rpc('caja_subir', { p_id_local: op.id, p_tipo: op.tipo, p_datos: op.datos, p_hecha_en: op.hecha_en });
         if (!r || !r.estado) { if (r && r.motivo === 'sin_funcion') RED.sin22 = true; break; }   // se reintenta después
         if (r.estado === 'rechazada') {   // ya quedó en la nube para que el propietario la revise
@@ -3741,8 +3753,8 @@ function subirPendientes() {
         guardarLS('caja-cola', leerCola().filter(x => x.id !== op.id));
         pintarRed();
       }
-    } finally { subiendo = null; pintarRed(); programarDatosSI(); }
-  })();
+    } finally { if (subiendo === yo) subiendo = null; pintarRed(); programarDatosSI(); }
+  })(); }
   return subiendo;
 }
 // Cada 20 segundos: si hay algo pendiente se intenta subir; si no hay internet se revisa si ya regresó
