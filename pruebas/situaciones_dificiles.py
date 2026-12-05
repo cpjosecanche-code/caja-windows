@@ -60,6 +60,9 @@ function aplicar(nombre, a) {
   if (nombre === 'caja_folio') return { ok: true, caja_id: N.caja_id, numero: N.numero, venta_local: N.venta_local, ultimo: N.ultimo };
   if (nombre === 'estado_caja') return { ok: true, ...JSON.parse(JSON.stringify(S.estado || {})) };
   if (nombre === 'caja_subir') {
+    // Con internet la nube real acepta solo estos tipos (paso 58a; antes del 58a solo venta y retiro)
+    const conInternet = N.sin58a ? ['venta', 'retiro'] : ['venta', 'retiro', 'gasto', 'entrada', 'saldo_proveedor', 'compra_envase'];
+    if (!a.p_hecha_en && !conInternet.includes(a.p_tipo)) return { ok: false, motivo: 'operacion_no_valida' };
     if (N.ops[a.p_id_local]) return { ...N.ops[a.p_id_local], repetida: true };   // la nube nunca repite un id_local
     const d = a.p_datos || {};
     let r;
@@ -355,6 +358,7 @@ const t = ($('cbMsg') && $('cbMsg').innerText) || '';
 ok('E1a error del sistema: no se cobra dos veces ni se pierde', TICKETS.length <= 1 && cola().length <= 1, { tickets: TICKETS.length, cola: cola().length });
 ok('E1b el mensaje dice que es error del sistema (no "revisa el internet")', !/internet/i.test(t) && /sistema|propietario/i.test(t), t);
 ok('E1c no marca "sin internet" por un error del sistema', !RED.sin, RED.sin);
+ok('E1d le avisa al propietario (avisar_error_caja)', NUBE.llamadas.some(x => x.nombre === 'avisar_error_caja'), NUBE.llamadas.map(x => x.nombre));
 if (ventanaAbierta()) cerrarModal();
 // E2. Error del sistema al subir la cola: la operación no se pierde y se reintenta
 NUBE.venta_local = true; guardarLS('caja-folio', { ...folioCaja(), venta_local: true }); RED.sin = false; NUBE.modo = 'error500';
@@ -362,6 +366,12 @@ S.ultimoCobro = null; poner('p2'); await cobrar('20'); await esperar(400);
 ok('E2a con error del sistema la venta local se queda guardada en la cola', cola().length >= 1, { cola: cola().length, t: TICKETS, v: ventanaAbierta() && textoVentana(), fc: folioCaja(), lineas: S.lineas.length, ll: NUBE.llamadas.slice(-6).map(x=>x.nombre+':'+x.modo) });
 NUBE.modo = 'ok'; RED.sin = false; await subirTodo();
 ok('E2b cuando se arregla, sube una sola vez', contar('venta') === 1 && cola().length === 0, NUBE.registros);
+if (ventanaAbierta()) cerrarModal();
+// F. Nube SIN el paso 58a (caja nueva con nube vieja): el gasto con internet se guarda con la función de antes
+NUBE.sin58a = true; NUBE.modo = 'ok'; RED.sin = false;
+abrirGasto(); escribir('gaConcepto', 'hielo'); escribir('gaCaja', '20'); $('gaOk').click(); await esperar(400);
+ok('F nube sin paso 58a: el gasto se guarda igual (1)', contar('gasto') === 1 && !ventanaAbierta(), { reg: NUBE.registros.map(x => x.tipo), v: textoVentana() });
+NUBE.sin58a = false;
 return out;
 '''
 

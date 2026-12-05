@@ -296,10 +296,16 @@ const MENSAJES = {
   correo_de_otra_caja: 'Ese correo ya está ligado a otra caja.',
   error_red: 'No se pudo conectar. Revisa el internet y vuelve a intentar.'
 };
-const textoError = r => MENSAJES[r && r.motivo] || (r && r.motivo) || 'Ocurrió un error.';
+const textoError = r => (r && r.texto) || MENSAJES[r && r.motivo] || (r && r.motivo) || 'Ocurrió un error.';
 async function rpc(nombre, args = {}) {
   const { data, error } = await sb.rpc(nombre, args);
-  if (error) { console.error(nombre, error); return { ok: false, motivo: 'error_red' }; }
+  if (error) {
+    console.error(nombre, error);
+    // 1.9.1: si sí hubo conexión pero la función de la nube falló, se dice que es error del sistema (no del internet)
+    if (error.code && !/fetch|network|abort|timeout/i.test(error.message || ''))
+      return { ok: false, motivo: 'error_sistema', texto: `Error del sistema en "${nombre}": ${error.message}` };
+    return { ok: false, motivo: 'error_red' };
+  }
   return data;
 }
 

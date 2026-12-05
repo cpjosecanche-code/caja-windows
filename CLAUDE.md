@@ -123,3 +123,12 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   guardado y NO hay nada en la cola, pone el contador en el de la nube y borra caja-hechas, caja-folios y caja-si-datos. Se revisa también en
   "¿Quién eres?" cada 3 min y antes de abrir turno. La nube (asignar_folio_venta) no respeta un folio de la caja mayor que su contador + 500.
   Panel/revisión: `fFolio` / `folioDe`. Pruebas: `pruebas/reinicio.py` 19/19, `venta_local.py` 22/22, `subida_trabada.py` 8/8.
+- Versión 1.9.1 (rama prueba-1.9.1, 5 dic; NO publicada todavía: va después del reinicio, con el paso 58a en Supabase):
+  (1) Entrada de efectivo, gasto, saldo a proveedor y compra de envase CON internet también van por `caja_subir` con un número fijo
+  por ventana (`subirConNumero`; si la nube no tiene el 58a usa la función de antes). Si la respuesta se pierde, lo que se guarda
+  sin internet lleva ese MISMO número (`operacionSinInternet(..., id)`) y la nube no lo repite. Antes quedaba doble.
+  (2) Retiro de seguridad: el botón se bloquea mientras guarda (doble clic imprimía 2 tickets).
+  (3) Error del sistema (la nube contesta con error, no es falta de internet): motivo `error_sistema`, mensaje claro y
+  `avisar_error_caja` (paso 58a: tabla `errores_caja` + aviso al celular del propietario, máx. 1 cada 10 min por operación).
+  El panel también dice "Error del sistema en …" en vez de "revisa el internet".
+  Pruebas: `pruebas/situaciones_dificiles.py` 54/54 (con la 1.9.0: 45/52), reinicio 19/19, venta_local 22/22, subida_trabada 8/8.
