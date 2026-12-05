@@ -114,3 +114,12 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (`caja_datos_sin_internet` en `refrescarDatosSI`) no tenía tiempo límite; un parpadeo del internet la dejó colgada y `subirPendientes`
   la esperaba para siempre. Ahora: la foto se corta a los 12 s (`RPC_ESPERA`), la subida la espera máximo 15 s (`esperarMax`) y si una
   subida lleva más de 45 s sin avanzar (`subiendoAvance`) se empieza otra (la nube no repite id_local). Pruebas: `pruebas/subida_trabada.py` 8/8.
+- Versión 1.9.0 (5 dic, caja/index.html + panel.html + revision.html + paso 56 en Supabase): REINICIO del sistema (decisión del
+  propietario: borrar todos los movimientos, conservar catálogo/precios/empleados/clientes/proveedores, existencias y caja fuerte en 0,
+  respetar depósitos de envase vigentes y el fondo de cada caja). Folios de venta "C1-0001" (`fmtFolio`: C + número de caja + 4 cifras;
+  caja_num 0 = venta de antes del reinicio que quedó por su depósito, se ve con su número solo). `verFolio` para mostrar lo que viene de la
+  nube, `folioNum` para lo que escribe el cajero ("C1-0015", "15"…). `actualizarFolioCaja` llama `caja_folio(p_info)` con
+  {version: VERSION_CAJA, pendientes, reinicio} (si la nube no tiene el paso 56, usa `caja_folio()`); si la nube trae `reinicio` mayor que el
+  guardado y NO hay nada en la cola, pone el contador en el de la nube y borra caja-hechas, caja-folios y caja-si-datos. Se revisa también en
+  "¿Quién eres?" cada 3 min y antes de abrir turno. La nube (asignar_folio_venta) no respeta un folio de la caja mayor que su contador + 500.
+  Panel/revisión: `fFolio` / `folioDe`. Pruebas: `pruebas/reinicio.py` 19/19, `venta_local.py` 22/22, `subida_trabada.py` 8/8.

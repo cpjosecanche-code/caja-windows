@@ -867,17 +867,40 @@ async function cargarCaja() {
 // ---------- 1.8.0 (paso 53): la venta se guarda primero en esta computadora, con el folio de ESTA caja ----------
 // caja-folio = { caja_id, numero (1, 2… dentro de su tienda), venta_local (interruptor del panel), ultimo (último folio usado) }
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
-// La caja 1 de cada tienda usa el número solo (como siempre); una caja 2 se ve "2-0001"
-const fmtFolio = (n, num) => (Number(num) > 1 ? num + '-' + String(n).padStart(4, '0') : String(n));
+// 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
+// que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
+const VERSION_CAJA = '1.9.0';
+const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
+// Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
+const verFolio = (f, num) => {
+  if (f == null || f === '') return '';
+  const s = String(f);
+  return /^\d+$/.test(s) ? fmtFolio(Number(s), num != null ? num : (folioCaja().numero || 1)) : s;
+};
+// Lo que escribe el cajero: "C1-0015", "c1-15", "0015" o "15" → 15 (null si no es un folio)
+const folioNum = t => { const m = String(t == null ? '' : t).trim().toUpperCase().match(/^(?:C\d+-)?0*(\d+)$/); return m ? Number(m[1]) : null; };
 async function actualizarFolioCaja() {
   if (MODO_DUENO || RED.sin || RED.sin22) return;
   try {
-    const { data, error } = await sb.rpc('caja_folio');
+    const pendientes = leerCola().length;
+    let { data, error } = await sb.rpc('caja_folio', { p_info: { version: VERSION_CAJA, pendientes, reinicio: Number(folioCaja().reinicio) || 0 } });
+    if (error) ({ data, error } = await sb.rpc('caja_folio'));   // nube sin el paso 56
     if (error || !data || !data.ok) return;
     const a = folioCaja();
+    const reinicioNube = Number(data.reinicio) || 0, reinicioAqui = Number(a.reinicio) || 0;
+    if (data.reinicio != null && a.caja_id === data.caja_id && reinicioNube > reinicioAqui) {
+      // Reinicio del sistema: el contador vuelve a empezar desde la nube. Solo si aquí no queda nada por subir
+      // (si quedara algo, se espera: primero tiene que subir).
+      if (pendientes) return;
+      ['caja-hechas', 'caja-folios', 'caja-si-datos'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      guardarLS('caja-folio', { caja_id: data.caja_id, numero: data.numero, venta_local: !!data.venta_local,
+        ultimo: Number(data.ultimo) || 0, reinicio: reinicioNube });
+      return;
+    }
     // Nunca hacia atrás: si aquí ya se usaron folios que todavía no suben, se queda el mayor
     const ultimo = a.caja_id === data.caja_id ? Math.max(Number(a.ultimo) || 0, Number(data.ultimo) || 0) : (Number(data.ultimo) || 0);
-    guardarLS('caja-folio', { caja_id: data.caja_id, numero: data.numero, venta_local: !!data.venta_local, ultimo });
+    guardarLS('caja-folio', { caja_id: data.caja_id, numero: data.numero, venta_local: !!data.venta_local, ultimo,
+      reinicio: a.caja_id === data.caja_id ? Math.max(reinicioAqui, reinicioNube) : reinicioNube });
   } catch (e) {}
 }
 function ventaLocalActiva() { const f = folioCaja(); return !MODO_DUENO && !RED.sin22 && !!f.venta_local && !!f.caja_id; }
@@ -927,6 +950,8 @@ async function refrescarCatalogo(forzar) {
   refrescando = false;
 }
 setInterval(() => refrescarCatalogo(false), 30 * 1000);
+// 1.9.0: en "¿Quién eres?" (caja sin turno, p. ej. de noche) también se avisa a la nube la versión y se revisa si hubo reinicio
+setInterval(() => { const p = $('pEmpleado'); if (p && p.classList.contains('activa')) actualizarFolioCaja(); }, 3 * 60 * 1000);
 
 function aplicarDatos(emps, prods, kits, clis, promos, emp, tiendas) {
   S.empleados = emps;
@@ -1136,6 +1161,7 @@ $('btnAbrir').onclick = async () => {
   if (!nip) return;
   if (MODO_DUENO && !confirm('¿Abrir la caja con ' + dinero(total) + '?')) return;
   if (!MODO_DUENO && (RED.sin || leerCola().length)) { await abrirSinInternet(total, nip); return; }
+  await esperarMax(actualizarFolioCaja(), 8000);   // 1.9.0: si hubo reinicio del sistema, el folio empieza de nuevo antes del primer cobro
   if (MODO_DUENO && !(S.empleados.find(e => e.id === S.yo.id) || {}).aviso_camaras_aceptado_en)
     await rpc('aceptar_aviso_camaras', { p_empleado: S.yo.id, p_nip: nip });
   const r = await rpc('abrir_turno', {
@@ -1768,7 +1794,7 @@ function abrirCobro(yaConfirmado) {
   if (!yaConfirmado && u && seg < 60 && u.firma === firmaVenta()) {
     sonido();
     abrirModal(`<h2>⚠️ ¿Es otra venta?</h2>
-      <div class="msg aviso" style="font-weight:400;font-size:17px">Esta venta es <b>igual a la anterior</b> (folio <b>${esc(u.folio)}</b>, ${dinero(u.total)}),
+      <div class="msg aviso" style="font-weight:400;font-size:17px">Esta venta es <b>igual a la anterior</b> (folio <b>${esc(verFolio(u.folio))}</b>, ${dinero(u.total)}),
         que se cobró hace <b>${seg} segundo${seg === 1 ? '' : 's'}</b>.</div>
       <p style="font-size:16px">Si el ticket no salió, <b>la venta anterior YA quedó cobrada</b>: no la vuelvas a cobrar.
         Para sacar el ticket otra vez usa <b>🧾 Último ticket (Alt+T)</b>.</p>
@@ -1909,7 +1935,7 @@ function abrirCobro(yaConfirmado) {
     limpiarVenta();
     pintarAvisoRetiro(r.retiro);
     // Se muestra al lado, sin ventana: el cajero puede escanear la siguiente venta de inmediato
-    $('ultimaVenta').innerHTML = `<div class="suave">Venta ${r.folio} cobrada${r.sin_internet ? ' · sin internet' : ''}</div>
+    $('ultimaVenta').innerHTML = `<div class="suave">Venta ${esc(verFolio(r.folio))} cobrada${r.sin_internet ? ' · sin internet' : ''}</div>
       ${r.tarjeta > 0 ? `<div>Tarjeta (Clip): <b>${dinero(r.tarjeta)}</b></div>` : ''}
       <div class="cambio" style="font-size:34px;margin:4px 0">${r.efectivo > 0 ? 'Cambio: ' + dinero(r.cambio) : '✔ Pagado'}</div>
       ${r.deposito > 0 ? `<div class="suave">Depósito ${dinero(r.deposito)}: entrega el ticket, tiene 3 días para regresar envases.</div>` : ''}
@@ -2085,7 +2111,7 @@ function imprimirVenta(r, lineas, cliente, reimpresion) {
       <tr><td>&nbsp;${l.cantidad} x ${dinero(l.precio)}</td><td class="r">${dinero(l.importe != null ? l.importe : l.cantidad * l.precio)}</td></tr>`).join('');
   imprimir(`${encabezado()}
     ${reimpresion ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
-    <div>Folio: <b>${r.folio}</b></div>
+    <div>Folio: <b>${esc(verFolio(r.folio))}</b></div>
     ${r.sin_internet ? '<div class="c b">VENTA SIN INTERNET</div><div class="c" style="font-size:.9em">Folio provisional: el sistema le da su folio al regresar el internet.</div>' : ''}
     <div>${fechaHora(r.fecha)}</div>
     <div>${esc(S.estado.caja)} · Cajero: ${esc(r.cajero || S.yo.nombre)}</div>
@@ -2114,7 +2140,7 @@ function imprimirUltimo() {
 }
 // Sin ticket y pagando en efectivo: papel mínimo, solo para que la impresora abra el cajón
 function imprimirCajon(r) {
-  imprimir(`<div>Folio ${r.folio} · ${dinero(r.total)}</div><div>Cambio ${dinero(r.cambio || 0)}</div>`);
+  imprimir(`<div>Folio ${esc(verFolio(r.folio))} · ${dinero(r.total)}</div><div>Cambio ${dinero(r.cambio || 0)}</div>`);
 }
 function imprimirSalida(titulo, datos, desglose) {
   const filasDes = desglose ? Object.entries(desglose).sort((a, b) => b[0] - a[0])
@@ -2590,7 +2616,7 @@ function abrirEnvases() {
       // Etapa 3c: sin internet se revisa con lo que guardó esta caja (ventas del turno y depósitos pendientes de la tienda)
       let local = await guardarEnComputadora();
       if (!local) {
-        r = await rpc('devolver_deposito', { p_turno: S.estado.turno.id, p_folio: parseInt($('enFolio').value, 10) || 0 });
+        r = await rpc('devolver_deposito', { p_turno: S.estado.turno.id, p_folio: folioNum($('enFolio').value) || 0 });
         local = !!(r && r.motivo === 'error_red' && r.red && !MODO_DUENO);
       }
       if (local) {
@@ -2604,7 +2630,7 @@ function abrirEnvases() {
       }
     } finally { if ($('enDev')) $('enDev').disabled = false; }
     if (!r.ok) { msg('enMsg', textoError(r)); return; }
-    imprimirSalida('DEVOLUCIÓN DE DEPÓSITO' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Ticket (folio)', String(r.folio)], ['Se devuelve', dinero(r.monto)]]);
+    imprimirSalida('DEVOLUCIÓN DE DEPÓSITO' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Ticket (folio)', String($('enFolio').value || '').trim().toUpperCase() || verFolio(r.folio)], ['Se devuelve', dinero(r.monto)]]);
     $('enFolio').value = '';
     msg('enMsg', `Entrega ${dinero(r.monto)} al cliente y quédate con su ticket.`, 'ok');
   };
@@ -2660,7 +2686,7 @@ async function abrirVentas() {
         Se puede reimprimir y cancelar; <b>Cambiar pago</b> espera a que regrese el internet. Las ventas con folio SI-… solo se cancelan completas.</div>`
       : '<p class="suave" style="margin-top:0">Si un cobro se registró con la forma de pago equivocada (efectivo en vez de Clip, o al revés), corrígelo con <b>Cambiar pago</b>.</p>'}
     <table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
-    ${ventas.map((v, i) => `<tr><td><b>${esc(v.folio)}</b></td><td>${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
+    ${ventas.map((v, i) => `<tr><td><b>${esc(verFolio(v.folio))}</b></td><td>${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
       <td style="font-size:13px">${prods(v)}${ESTADO[v.estado] || ''}</td>
       <td style="font-size:13px;white-space:nowrap">${textoPago(v)}</td>
       <td class="num">${dinero(v.total)}</td>
@@ -2701,7 +2727,7 @@ function textoPago(v) {
 function cambiarPago(v) {
   const total = Number(v.total), actual = Number(v.pago_tarjeta) <= 0 ? 'efectivo' : Number(v.pago_efectivo) <= 0 ? 'tarjeta' : 'combinado';
   let forma = actual === 'efectivo' ? 'tarjeta' : 'efectivo';
-  abrirModal(`<h2>Cambiar pago — folio ${v.folio}</h2>
+  abrirModal(`<h2>Cambiar pago — folio ${esc(verFolio(v.folio))}</h2>
     <div class="totales"><div><span>Total del ticket</span><b>${dinero(total)}</b></div>
       <div><span>Se registró como</span><b>${textoPago(v).replace(/<br>.*/, '')}</b></div>
       ${actual === 'combinado' ? `<div><span></span><span class="suave">efectivo ${dinero(v.pago_efectivo)} · Clip ${dinero(v.pago_tarjeta)}</span></div>` : ''}</div>
@@ -2744,11 +2770,11 @@ function cambiarPago(v) {
       if (!MODO_DUENO && $('cpaNip')) $('cpaNip').value = '';
       return;
     }
-    imprimirSalida('CAMBIO DE FORMA DE PAGO', [['Ticket (folio)', String(r.folio)], ['Total', dinero(r.total)],
+    imprimirSalida('CAMBIO DE FORMA DE PAGO', [['Ticket (folio)', verFolio(r.folio)], ['Total', dinero(r.total)],
       ['Antes', r.antes], ['Ahora', r.despues], ['Efectivo', dinero(r.efectivo)], ['Tarjeta (Clip)', dinero(r.tarjeta)],
       ['Cajero', r.cajero || ''], ['Autorizó', r.autorizo || ''], ...($('cpMotivo').value.trim() ? [['Motivo', $('cpMotivo').value.trim()]] : [])]);
     abrirModal(`<h2>Pago corregido</h2>
-      <div class="msg ok">Ticket ${r.folio}: ${esc(r.antes)} → <b>${esc(r.despues)}</b>. El Corte X y el corte ya lo toman en cuenta.</div>
+      <div class="msg ok">Ticket ${esc(verFolio(r.folio))}: ${esc(r.antes)} → <b>${esc(r.despues)}</b>. El Corte X y el corte ya lo toman en cuenta.</div>
       <div class="pie"><button class="sec" onclick="abrirVentas()">Ver ventas</button><button autofocus onclick="cerrarModal()">Listo</button></div>`);
   };
 }
@@ -2756,7 +2782,7 @@ function cambiarPago(v) {
 function cancelarVenta(v, renglones, si) {
   // Etapa 3c: si = sin internet (se guarda aquí con el NIP revisado en esta computadora y se sube después)
   const local = !!v.local;   // venta que la nube todavía no tiene completa aquí: solo cancelación completa
-  abrirModal(`<h2>Cancelar venta ${esc(v.folio)}</h2>
+  abrirModal(`<h2>Cancelar venta ${esc(verFolio(v.folio))}</h2>
     ${si ? '<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> la cancelación se guarda en esta computadora y se sube sola cuando regrese el internet.</div>' : ''}
     ${local ? `<p>Esta venta se cobró sin internet: solo se puede <b>cancelar completa</b>. Los productos regresan al inventario.</p>
         <ul style="margin:0 0 8px">${(v.lineas || []).map(l => `<li>${esc(l.cantidad + ' ' + l.nombre)} — ${dinero(l.importe)}</li>`).join('')}</ul>`
@@ -2797,7 +2823,7 @@ function cancelarVenta(v, renglones, si) {
     if (!local && !quitar.length) { msg('caMsg', 'Primero escribe cuántas piezas se quitan.'); return null; }
     if (!causa) { msg('caMsg', 'Primero escribe la causa.'); return null; }
     return { tipo: 'cancelacion', monto: local ? Number(v.total) : Math.round(quitar.reduce((s, x) => s + x.q * Number(x.r.precio_unitario), 0) * 100) / 100,
-      descripcion: `Cancelar venta folio ${v.folio}${$('caMotivo').value ? ' (' + $('caMotivo').value + ')' : ''}: ${causa}`,
+      descripcion: `Cancelar venta folio ${verFolio(v.folio)}${$('caMotivo').value ? ' (' + $('caMotivo').value + ')' : ''}: ${causa}`,
       detalle: { renglones: local ? (v.lineas || []).map(l => `${l.cantidad} × ${l.nombre} = ${dinero(l.importe)}`)
         : quitar.map(x => `${x.q} × ${x.r.descripcion} = ${dinero(x.q * Number(x.r.precio_unitario))}`) }, enviar: () => $('caOk').click() };
   });
@@ -2835,7 +2861,7 @@ function cancelarVenta(v, renglones, si) {
     if (!r) return;
     if (!r.ok) { msg('caMsg', textoError(r)); return; }
     imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL') + (r.sin_internet ? ' (SIN INTERNET)' : ''),
-      [['Venta (folio)', String(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
+      [['Venta (folio)', verFolio(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
        ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)], ['Causa', $('caCausa').value],
        ...(r.sin_internet ? [['Autorizó', nombreDe($('caaQuien') && $('caaQuien').value)]] : [])]);
     abrirModal(`<h2>Cancelación registrada${r.sin_internet ? ' sin internet' : ''}</h2>
@@ -3595,7 +3621,7 @@ function ventasTurnoSI() {
   for (const o of hechas) {
     const v = (o.tipo === 'cancelacion' || o.tipo === 'devolucion_envase') && buscar(o.datos);
     if (!v && o.tipo === 'devolucion_envase' && o.datos.folio != null) {
-      const w = vs.find(x => String(x.folio) === String(o.datos.folio));
+      const w = vs.find(x => String(x.folio) === String(o.datos.folio) || (folioNum(x.folio) != null && folioNum(x.folio) === folioNum(o.datos.folio)));
       if (w && w.deposito) w.deposito.estado = 'devuelto';
     }
     if (!v) continue;
@@ -3689,17 +3715,19 @@ function buscarDepositoSI(texto) {
   if (!t) return { ok: false, texto: 'Escribe el folio del ticket.' };
   const snap = datosSI(), ahora = Date.now();
   let dep = null, ref = null, folio = t;
-  const v = ventasTurnoSI().find(x => String(x.folio).toUpperCase() === t || (x.folio_local && x.folio_local.toUpperCase() === t));
+  // 1.9.0: "C1-0015", "15" y "0015" son el mismo ticket
+  const tn = folioNum(t), mismo = f => f != null && (String(f).toUpperCase() === t || (tn != null && folioNum(f) === tn));
+  const v = ventasTurnoSI().find(x => mismo(x.folio) || (x.folio_local && mismo(x.folio_local)));
   if (v) {
     if (!v.deposito) return { ok: false, motivo: 'ticket_sin_deposito' };
-    dep = v.deposito; folio = String(v.folio); ref = v.id_local ? { venta_id_local: v.id_local } : { folio: Number(v.folio) };
+    dep = v.deposito; folio = String(v.folio); ref = v.id_local ? { venta_id_local: v.id_local } : { folio: folioNum(v.folio) };
   } else {
-    if (!/^\d+$/.test(t)) return { ok: false, texto: `No se encontró el ticket ${t} en esta caja.` };
-    const d = ((snap && snap.depositos) || []).find(x => String(x.folio) === t);
+    if (tn == null) return { ok: false, texto: `No se encontró el ticket ${t} en esta caja.` };
+    const d = ((snap && snap.depositos) || []).find(x => Number(x.folio) === tn);
     if (!d) return { ok: false, texto: `El folio ${t} no está en la lista de depósitos pendientes que guardó esta caja${snap ? ' a las ' + new Date(snap.recibido_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : ''}: puede ser de otra tienda, ya devuelto, vencido o de una venta muy reciente de otra caja. Pide al cliente que espere a que regrese el internet (su depósito no se pierde por esto).` };
     dep = { monto: d.monto, estado: 'pendiente', vence_en: d.vence_en }; ref = { folio: Number(d.folio) };
     // ¿ya se devolvió aquí sin internet?
-    if (leerLS('caja-hechas', []).some(o => o.tipo === 'devolucion_envase' && o.estado !== 'rechazada' && String(o.datos.folio) === t
+    if (leerLS('caja-hechas', []).some(o => o.tipo === 'devolucion_envase' && o.estado !== 'rechazada' && Number(o.datos.folio) === tn
         && (!o.subida_en || !snap || o.subida_en > snap.recibido_en))) dep.estado = 'devuelto';
   }
   if (dep.estado === 'devuelto') return { ok: false, motivo: 'ya_se_devolvio' };

@@ -141,6 +141,11 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKe
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// 1.9.0 (paso 56): folios de venta "C1-0001" (C + número de caja + 4 cifras); caja_num 0 = venta de antes del reinicio
+const fFolio = (n, num) => { if (n == null || n === '') return ''; const s = String(n);
+  return /^\d+$/.test(s) ? (Number(num) === 0 ? s : 'C' + (Number(num) || 1) + '-' + s.padStart(4, '0')) : s; };
+const folioDe = t => { const m = String(t == null ? '' : t).trim().toUpperCase().match(/^(?:C\d+-)?0*(\d+)$/); return m ? Number(m[1]) : NaN; };
 const dinero = n => (Number(n) < 0 ? '−' : '') + '$' + Math.abs(Number(n || 0)).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const hoyISO = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
 const sumarDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -280,7 +285,7 @@ function htmlDia(d, i, total) {
   </details>`;
 }
 function htmlProblema(p) {
-  const meta = [p.tienda, p.caja, p.cajero, p.folio != null ? 'Folio ' + p.folio : null, p.hora].filter(Boolean).map(esc).join(' · ');
+  const meta = [p.tienda, p.caja, p.cajero, p.folio != null ? 'Folio ' + fFolio(p.folio) : null, p.hora].filter(Boolean).map(esc).join(' · ');
   const nums = p.esperado != null && p.cobrado != null
     ? `<div class="nums"><span class="chip gris">Debía: ${dinero(p.esperado)}</span><span class="chip gris">Quedó: ${dinero(p.cobrado)}</span>
         ${Number(p.diferencia) ? `<span class="chip ${p.nivel === 'error' ? 'err' : 'aviso'}">Diferencia: ${Number(p.diferencia) > 0 ? '+' : ''}${dinero(p.diferencia)}</span>` : ''}</div>` : '';

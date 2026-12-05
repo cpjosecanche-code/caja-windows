@@ -90,7 +90,7 @@ async def main():
           // 1) Internet normal: el ticket sale al instante con folio 863 y sube solo
           poner('p1'); let t0 = Date.now(); await cobrar(); let dt = TICKETS.length ? TICKETS[0].t - t0 : -1;
           ok('1a ticket al instante (<150 ms)', TICKETS.length === 1 && dt < 150, { dt, ticket: TICKETS[0] });
-          ok('1b folio 863 sin "sin internet"', TICKETS[0] && TICKETS[0].folio === '863' && !TICKETS[0].sin_internet, TICKETS[0]);
+          ok('1b folio C1-0863 sin "sin internet"', TICKETS[0] && TICKETS[0].folio === 'C1-0863' && !TICKETS[0].sin_internet, TICKETS[0]);
           await esperar(400);
           ok('1c subió con folio_caja 863 y modo local', NUBE.ventas.length === 1 && NUBE.ventas[0].folio === 863 && NUBE.ventas[0].modo === 'local' && !NUBE.ventas[0].sin_conexion, NUBE.ventas);
           ok('1d cola vacía', cola().length === 0, cola().length);
@@ -114,7 +114,7 @@ async def main():
           // 4) Sin internet: folio normal (865), sin "SI-", y sube al regresar
           RED.sin = true; NUBE.caida = true;
           poner('p1'); await cobrar();
-          ok('4a sin internet: folio 865 (no SI-)', TICKETS[2] && TICKETS[2].folio === '865', TICKETS[2]);
+          ok('4a sin internet: folio C1-0865 (no SI-)', TICKETS[2] && TICKETS[2].folio === 'C1-0865', TICKETS[2]);
           await esperar(300);
           ok('4b se queda en la cola', cola().length === 1, cola().length);
           ok('4c aviso rojo de sin internet', $('avisoRed').className === 'sin', $('avisoRed').className);
@@ -125,7 +125,7 @@ async def main():
           NUBE.ventas.push({ folio: 866, total: 1, otra: true });
           poner('p2', 2); S.ultimoCobro = null; await cobrar('50'); await esperar(300);
           const ult = NUBE.ventas[NUBE.ventas.length - 1];
-          ok('5 folio 866 ocupado -> la nube da 867 y la caja lo anota', ult.folio === 867 && leerLS('caja-folios', {})['866'] === 867, { ult, mapa: leerLS('caja-folios', {}) });
+          ok('5 folio 866 ocupado -> la nube da 867 y la caja lo anota', ult.folio === 867 && leerLS('caja-folios', {})['C1-0866'] === 867, { ult, mapa: leerLS('caja-folios', {}) });
 
           // 6) El contador nunca va hacia atrás
           NUBE.ultimo = 100; await actualizarFolioCaja();
@@ -158,7 +158,7 @@ async def main():
           // 10) Caja 2 de la tienda: folio 2-0001
           NUBE.numero = 2; NUBE.caja_id = 2; NUBE.ultimo = 0; NUBE.ventas = []; await actualizarFolioCaja();
           S.ultimoCobro = null; poner('p2'); await cobrar('20'); await esperar(200);
-          ok('10 caja 2: ticket 2-0001 y en la nube folio 1', TICKETS[TICKETS.length - 1].folio === '2-0001' && NUBE.ventas[0] && NUBE.ventas[0].folio === 1, { t: TICKETS[TICKETS.length - 1], v: NUBE.ventas[0] });
+          ok('10 caja 2: ticket C2-0001 y en la nube folio 1', TICKETS[TICKETS.length - 1].folio === 'C2-0001' && NUBE.ventas[0] && NUBE.ventas[0].folio === 1, { t: TICKETS[TICKETS.length - 1], v: NUBE.ventas[0] });
 
           return out;
         }''')
