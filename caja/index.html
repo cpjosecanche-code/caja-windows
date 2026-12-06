@@ -253,6 +253,8 @@
     #ticket table { width: 100%; border-collapse: collapse; }
     #ticket td { padding: 1px 0; border: 0; font-size: 1em; font-weight: 700; vertical-align: top; }
     #ticket hr { border-top: 2px dashed #000; }
+    #ticket .codbar { text-align: center; margin: 6px 0 2px; }
+    #ticket .codbar svg { display: block; margin: 0 auto; height: 13mm; }
   }
 </style>
 </head>
@@ -507,6 +509,13 @@ function imgMini(p) { const u = urlFoto(p); return u ? `<img class="mini" src="$
 function msg(id, texto, tipo = 'err') { $(id).innerHTML = texto ? `<div class="msg ${tipo}">${esc(texto)}</div>` : ''; }
 function mostrar(id) { document.querySelectorAll('.pantalla').forEach(p => p.classList.toggle('activa', p.id === id)); }
 
+// 1.9.2: manda el código de barras del retiro; si la nube todavía no tiene el paso 59, lo manda sin código
+async function rpcConCodigo(nombre, args, codigo) {
+  if (!codigo || RED.sin59) return rpc(nombre, args);
+  const r = await rpc(nombre, { ...args, p_codigo_retiro: codigo });
+  if (r && r.motivo === 'sin_funcion') { RED.sin59 = true; return rpc(nombre, args); }
+  return r;
+}
 async function rpc(nombre, args = {}, cliente = sb) {
   // Sin internet no se espera: solo estas dos revisan si ya regresó
   if (RED.sin && cliente === sb && !RPC_SIEMPRE.has(nombre)) return { ok: false, motivo: 'error_red', red: true };
@@ -892,7 +901,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.9.1';
+const VERSION_CAJA = '1.9.2';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -2105,6 +2114,7 @@ function ticketEscPos(el, cols) {
       const cl = n.classList, tag = n.tagName;
       if (tag === 'HR') { linea('-'.repeat(cols)); continue; }
       if (tag === 'BR') { b.push(0x0A); continue; }
+      if (cl.contains('codbar')) { if (/^\d{12}$/.test(n.dataset.codigo || '')) b.push(...bytesCodigo(n.dataset.codigo)); continue; }
       if (tag === 'TABLE') { n.querySelectorAll('tr').forEach(tr => {
           const tds = [...tr.children], grande = !!tr.querySelector('.gr'), negrita = grande || !!tr.querySelector('.b');
           const ancho = grande ? Math.floor(cols / 2) : cols;
@@ -2167,7 +2177,53 @@ function imprimirUltimo() {
 function imprimirCajon(r) {
   imprimir(`<div>Folio ${esc(verFolio(r.folio))} · ${dinero(r.total)}</div><div>Cambio ${dinero(r.cambio || 0)}</div>`);
 }
-function imprimirSalida(titulo, datos, desglose) {
+// =====================================================================
+//  Código de barras de los retiros (1.9.2 + paso 59 en Supabase)
+//  12 números sacados del id del retiro: es el mismo si se reintenta o se reimprime, y sirve sin internet.
+//  El propietario lo escanea con el celular al recoger el sobre de la caja fuerte.
+// =====================================================================
+function codigoRetiro(id) {
+  const h = String(id || '').replace(/[^0-9a-f]/gi, '').slice(0, 13);
+  if (!h) return null;
+  return (BigInt('0x' + h) % 1000000000000n).toString().padStart(12, '0');
+}
+const verCodigo = c => String(c).replace(/(\d{4})(?=\d)/g, '$1 ');
+// Code 128 (juego C: números de dos en dos). Anchos de barra/espacio de cada símbolo.
+const C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 '
+  + '223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 '
+  + '132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 '
+  + '331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 '
+  + '241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 '
+  + '131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ');
+function barrasCode128C(digitos) {
+  const vals = [105];   // inicio C
+  for (let i = 0; i < digitos.length; i += 2) vals.push(Number(digitos.substr(i, 2)));
+  vals.push(vals.reduce((s, v, i) => s + v * (i || 1), 0) % 103, 106);   // dígito de control y fin
+  return vals.map(v => C128[v]).join('');
+}
+function svgCodigo(digitos) {
+  const anchos = barrasCode128C(digitos), q = 10;   // q = margen blanco a cada lado
+  let x = q, rects = '';
+  [...anchos].forEach((w, i) => { w = Number(w); if (i % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="40"/>`; x += w; });
+  const total = x + q, mm = confImp().papel === 80 ? 0.5 : 0.375;   // ancho de cada barra delgada: 4 o 3 puntos de la impresora
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} 40" preserveAspectRatio="none" shape-rendering="crispEdges"
+    style="width:${(total * mm).toFixed(2)}mm" fill="#000">${rects}</svg>`;
+}
+function htmlCodigoRetiro(codigo) {
+  if (!/^\d{12}$/.test(codigo || '')) return '';
+  return `<div class="codbar" data-codigo="${codigo}">${svgCodigo(codigo)}<div class="c">${verCodigo(codigo)}</div></div>`;
+}
+// Lo mismo para la impresora de tickets (ESC/POS): la impresora dibuja el código de barras
+function bytesCodigo(codigo) {
+  const pares = [];
+  for (let i = 0; i < codigo.length; i += 2) pares.push(Number(codigo.substr(i, 2)));
+  return [0x1B, 0x61, 1,                          // centrado
+    0x1D, 0x48, 2, 0x1D, 0x66, 0,                 // números abajo del código
+    0x1D, 0x68, 100, 0x1D, 0x77, 3,               // alto 100 puntos, barra de 3 puntos
+    0x1D, 0x6B, 73, pares.length + 2, 0x7B, 0x43, ...pares,   // CODE128 juego C
+    0x0A, 0x1B, 0x61, 0];
+}
+function imprimirSalida(titulo, datos, desglose, codigo) {
   const filasDes = desglose ? Object.entries(desglose).sort((a, b) => b[0] - a[0])
     .map(([d, n]) => `<tr><td>&nbsp;${n} x ${d === '0.5' ? '50¢' : '$' + d}</td><td class="r">${dinero(n * d)}</td></tr>`).join('') : '';
   imprimir(`${encabezado()}<div class="c b gr">${esc(titulo)}</div><hr>
@@ -2175,6 +2231,7 @@ function imprimirSalida(titulo, datos, desglose) {
     <div>${esc(S.estado.caja)} · Cajero: ${esc(S.yo ? S.yo.nombre : '')}</div><hr>
     <table>${datos.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`).join('')}</table>
     ${filasDes ? `<hr><div class="b">Desglose</div><table>${filasDes}</table>` : ''}
+    ${codigo ? `<hr><div class="c">Código del retiro (se escanea al recogerlo)</div>${htmlCodigoRetiro(codigo)}` : ''}
     <br><br><div class="c">______________________</div><div class="c">Firma</div>`);
 }
 
@@ -2191,6 +2248,7 @@ function abrirRetiro() {
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cancelar <kbd>Esc</kbd></button><button id="rsOk" class="verde" disabled>Registrar retiro e imprimir</button></div>`);
   activarConteo('rs', t => $('rsOk').disabled = t !== monto);
   const idRetiro = nuevoId();   // el mismo si se reintenta: nunca se registra doble
+  const codigo = codigoRetiro(idRetiro);   // 1.9.2: código de barras del ticket
   $('rsOk').onclick = async () => {
     if ($('rsOk').disabled || S.guardandoRetiro) return;   // 1.9.1: doble clic / Enter no imprime dos tickets
     S.guardandoRetiro = true; $('rsOk').disabled = true;
@@ -2198,19 +2256,19 @@ function abrirRetiro() {
   };
   async function guardarRetiroSeguridad() {
     const { desglose } = leerConteo('rs');
-    const datos = { turno_id: S.estado.turno.id, desglose, motivo: $('rsMotivo').value || null };
+    const datos = { turno_id: S.estado.turno.id, desglose, motivo: $('rsMotivo').value || null, codigo_retiro: codigo };
     let r = null;
-    if (MODO_DUENO || RED.sin22) r = await rpc('retiro_seguridad', { p_turno: datos.turno_id, p_desglose: desglose, p_motivo: datos.motivo });
+    if (MODO_DUENO || RED.sin22) r = await rpcConCodigo('retiro_seguridad', { p_turno: datos.turno_id, p_desglose: desglose, p_motivo: datos.motivo }, codigo);
     else if (!RED.sin && !turnoEnCola(datos.turno_id)) {
       r = await rpc('caja_subir', { p_id_local: idRetiro, p_tipo: 'retiro', p_datos: datos, p_hecha_en: null });
-      if (r && r.motivo === 'sin_funcion') { RED.sin22 = true; r = await rpc('retiro_seguridad', { p_turno: datos.turno_id, p_desglose: desglose, p_motivo: datos.motivo }); }
+      if (r && r.motivo === 'sin_funcion') { RED.sin22 = true; r = await rpcConCodigo('retiro_seguridad', { p_turno: datos.turno_id, p_desglose: desglose, p_motivo: datos.motivo }, codigo); }
     }
     if (!MODO_DUENO && !RED.sin22 && (!r || (r.motivo === 'error_red' && r.red))) {   // sin internet: se guarda y se sube después
       encolar('retiro', datos, idRetiro);
       r = { ok: true, monto, motivo: datos.motivo, desglose, sin_internet: true };
     }
     if (!r.ok) { msg('rsMsg', textoError(r)); return; }
-    imprimirSalida('RETIRO DE SEGURIDAD' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro de seguridad'], ['Destino', 'Caja fuerte'], ['Motivo', r.motivo || '—']], r.desglose);
+    imprimirSalida('RETIRO DE SEGURIDAD' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro de seguridad'], ['Destino', 'Caja fuerte'], ['Motivo', r.motivo || '—']], r.desglose, r.codigo || codigo);
     cerrarModal();
     S.retiroLocal = null;
     await refrescarEstado();
@@ -2234,6 +2292,7 @@ function abrirRetiroVoluntario() {
     <div id="rvMsg"></div>
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cancelar <kbd>Esc</kbd></button><button id="rvOk" class="verde" disabled>Registrar retiro e imprimir</button></div>`);
   activarConteo('rv', t => $('rvOk').disabled = !(t > 0));
+  const codigo = codigoRetiro(nuevoId());   // 1.9.2: el mismo si se reintenta (la nube no lo registra doble)
   activarRemoto('rva', () => {
     const { total } = leerConteo('rv');
     if (!(total > 0)) { msg('rvMsg', 'Primero escribe cuántos billetes sacas.'); return null; }
@@ -2244,12 +2303,12 @@ function abrirRetiroVoluntario() {
     const { desglose, total } = leerConteo('rv');
     if (!(total > 0)) { msg('rvMsg', 'Primero escribe cuántos billetes sacas.'); return; }
     $('rvOk').disabled = true;
-    const r = await rpc('retiro_voluntario', { p_turno: S.estado.turno.id, p_desglose: desglose,
-      p_motivo: $('rvMotivo').value.trim() || null, ...leerAutorizacion('rva') });
+    const r = await rpcConCodigo('retiro_voluntario', { p_turno: S.estado.turno.id, p_desglose: desglose,
+      p_motivo: $('rvMotivo').value.trim() || null, ...leerAutorizacion('rva') }, codigo);
     $('rvOk').disabled = false;
     if (!r || !r.ok) { msg('rvMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 46 en Supabase.' : textoError(r)); return; }
     imprimirSalida('RETIRO VOLUNTARIO', [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro voluntario'], ['Destino', 'Caja fuerte'],
-      ['Autorizó', r.autorizo || ''], ['Motivo', r.motivo || '—']], r.desglose);
+      ['Autorizó', r.autorizo || ''], ['Motivo', r.motivo || '—']], r.desglose, r.codigo || codigo);
     cerrarModal();
     S.retiroLocal = null;
     await refrescarEstado();
@@ -3089,6 +3148,7 @@ function abrirCorteX() {
 //  Corte: efectivo a ciegas + tarjeta contra la terminal
 // =====================================================================
 async function abrirCorte() {
+  S.codigoCierre = codigoRetiro(nuevoId());   // 1.9.2: código del retiro de cierre (el mismo si se reintenta)
   if (MODO_DUENO && S.estado.turno && S.estado.turno.empleado_id !== S.yo.id) {
     abrirModal(`<h2>Corte de caja</h2><div class="msg aviso">Este turno es de <b>${esc(S.estado.turno.empleado)}</b>.
       El corte lo hace ${esc(S.estado.turno.empleado)} en su caja con su NIP. Tú puedes ver cómo va con <b>Corte X</b>.</div>
@@ -3169,13 +3229,17 @@ async function abrirCorte() {
     const args = { p_turno: S.estado.turno.id, p_nip: $('coNip').value, p_desglose: c.desglose,
       p_motivo_diferencia: $('coMotivoW').classList.contains('oculto') ? null
         : ($('coMotivo').value.trim() ? $('coMotivo').value.trim() + (sobranteOculto ? ' · ' + NOTA_SOBRANTE : '') : null),
-      p_tarjeta_clip: num($('coClip').value), p_desglose_retiro: ret > 0 ? cr.desglose : null };
+      p_tarjeta_clip: num($('coClip').value), p_desglose_retiro: ret > 0 ? cr.desglose : null,
+      ...(ret > 0 && S.codigoCierre && !RED.sin59 ? { p_codigo_retiro: S.codigoCierre } : {}) };
     if ($('coSeg') && num($('coSeg').value) > 0) {
       const a = leerAutorizacion('cos');
       Object.assign(args, { p_segundo_conteo: num($('coSeg').value), p_segundo_por: a.p_autoriza, p_nip_segundo: a.p_nip_autoriza });
     }
     $('coOk').disabled = true;
     let r = await rpc('hacer_corte', args);
+    if (r && r.motivo === 'sin_funcion' && args.p_codigo_retiro) {   // la nube todavía no tiene el paso 59
+      RED.sin59 = true; delete args.p_codigo_retiro; r = await rpc('hacer_corte', args);
+    }
     // Solo sobra efectivo (la tarjeta cuadra): se cierra sin decirle nada al cajero
     if (r && !r.ok && r.motivo === 'hay_diferencia' && !MODO_DUENO && r.tipo === 'sobrante' && !Number(r.diferencia_tarjeta || 0)) {
       r = await rpc('hacer_corte', { ...args, p_motivo_diferencia: NOTA_SOBRANTE });
@@ -3203,11 +3267,11 @@ async function abrirCorte() {
       msg('coMsg', textoError(r));
       return;
     }
-    terminarCorte(r, c, ret > 0 ? cr.desglose : null);
+    terminarCorte(r, c, ret > 0 ? cr.desglose : null, args.p_codigo_retiro || null);
   };
 }
 
-function terminarCorte(r, conteo, desgloseRetiro) {
+function terminarCorte(r, conteo, desgloseRetiro, codigo) {
   const dif = Number(r.diferencia);
   const difTj = r.tarjeta_clip == null ? 0 : Math.round((Number(r.tarjeta_clip) - Number(r.tarjeta_sistema)) * 100) / 100;
   const seCompensan = dif !== 0 && difTj !== 0 && Math.abs(dif + difTj) < 1;
@@ -3235,7 +3299,7 @@ function terminarCorte(r, conteo, desgloseRetiro) {
     <p>Se quedan <b>${dinero(r.queda_de_fondo)}</b> en la caja para el siguiente turno.</p>
     <div class="pie"><button class="sec" id="coRet">Imprimir ticket del retiro</button><button autofocus id="coFin">Terminar</button></div>`, () => salirAEmpleados());
   $('coRet').classList.toggle('oculto', !(r.retiro_cierre > 0));
-  $('coRet').onclick = () => imprimirSalida('RETIRO DE CIERRE', [['Cantidad', dinero(r.retiro_cierre)], ['Concepto', 'Retiro de cierre'], ['Destino', 'Caja fuerte']], desgloseRetiro);
+  $('coRet').onclick = () => imprimirSalida('RETIRO DE CIERRE', [['Cantidad', dinero(r.retiro_cierre)], ['Concepto', 'Retiro de cierre'], ['Destino', 'Caja fuerte']], desgloseRetiro, codigo);
   $('coFin').onclick = () => cerrarModal();
 }
 
@@ -3959,7 +4023,8 @@ async function corteSinInternet(c, desgloseRetiro) {
   const tope = Number(S.estado.configuracion.tope_fondo);
   const ret = Math.max(0, Math.round((c.total - tope) * 100) / 100), clip = num($('coClip').value);
   const nota = $('coNota') ? $('coNota').value.trim() : '';
-  encolar('corte', { turno_id: t.id, desglose: c.desglose, tarjeta_clip: clip, desglose_retiro: desgloseRetiro, nota: nota || null });
+  const codigo = ret > 0 ? S.codigoCierre : null;
+  encolar('corte', { turno_id: t.id, desglose: c.desglose, tarjeta_clip: clip, desglose_retiro: desgloseRetiro, nota: nota || null, codigo_retiro: codigo });
   imprimirSalida('CORTE DE CAJA (SIN INTERNET)', [
     ['Cajero', t.empleado], ['Abrió', t.abierto_en ? new Date(t.abierto_en).toLocaleString('es-MX') : '—'], ['Cerró', new Date().toLocaleString('es-MX')],
     ['Efectivo contado', dinero(c.total)], ['Tarjeta (terminal)', dinero(clip)],
@@ -3976,7 +4041,7 @@ async function corteSinInternet(c, desgloseRetiro) {
     <p>Se quedan <b>${dinero(c.total - ret)}</b> en la caja para el siguiente turno.</p>
     <div class="pie"><button class="sec" id="coRet">Imprimir ticket del retiro</button><button autofocus id="coFin">Terminar</button></div>`, () => salirAEmpleados());
   $('coRet').classList.toggle('oculto', !(ret > 0));
-  $('coRet').onclick = () => imprimirSalida('RETIRO DE CIERRE (SIN INTERNET)', [['Cantidad', dinero(ret)], ['Concepto', 'Retiro de cierre'], ['Destino', 'Caja fuerte']], desgloseRetiro);
+  $('coRet').onclick = () => imprimirSalida('RETIRO DE CIERRE (SIN INTERNET)', [['Cantidad', dinero(ret)], ['Concepto', 'Retiro de cierre'], ['Destino', 'Caja fuerte']], desgloseRetiro, codigo);
   $('coFin').onclick = () => cerrarModal();
 }
 

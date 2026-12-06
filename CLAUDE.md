@@ -132,3 +132,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `avisar_error_caja` (paso 58a: tabla `errores_caja` + aviso al celular del propietario, máx. 1 cada 10 min por operación).
   El panel también dice "Error del sistema en …" en vez de "revisa el internet".
   Pruebas: `pruebas/situaciones_dificiles.py` 54/54 (con la 1.9.0: 45/52), reinicio 19/19, venta_local 22/22, subida_trabada 8/8.
+- Versión 1.9.2 (rama prueba-1.9.2, 6 dic; va con el paso 59 en Supabase): CÓDIGO DE BARRAS en los tickets de retiro de seguridad,
+  voluntario y de cierre (con y sin internet), para que el propietario los escanee con el celular al recogerlos de la caja fuerte.
+  `codigoRetiro(id)`: 12 números sacados del id del retiro (el mismo al reintentar). Ticket: SVG Code 128 juego C (`svgCodigo`, barra de
+  0.5 mm en 80 mm y 0.375 mm en 58 mm); ESC/POS: `bytesCodigo` (GS k 73, la impresora lo dibuja). Se manda como `codigo_retiro` en
+  p_datos (caja_subir) o `p_codigo_retiro` (retiro_seguridad, retiro_voluntario, hacer_corte; `rpcConCodigo`: si la nube no tiene el
+  paso 59 lo manda sin código, `RED.sin59`). Pruebas: `pruebas/codigo_retiros.py` 16/16 (incluye leer el ticket con un lector).
