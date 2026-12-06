@@ -1707,6 +1707,7 @@ function pintarCatalogo(mensaje) {
         <div><label>&nbsp;</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="ctInact" style="width:auto" ${f.inactivos ? 'checked' : ''}> Ver inactivos</label></div>
         <div><label>&nbsp;</label><button class="verde" id="ctNuevo">+ Nuevo producto</button></div>
         <div><label>&nbsp;</label><button class="sec" id="ctImportar">⬆ Importar de Excel</button></div>
+        <div><label>&nbsp;</label><button class="sec" id="ctFotos" title="Sube varias fotos a la vez: cada una se pone en el producto de su código">📷 Subir varias fotos</button></div>
         <div><label>&nbsp;</label><button class="sec" id="ctPrecios">💲 Actualizar precios con Excel</button></div>
       </div>
       <div id="ctMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div>
@@ -1769,6 +1770,7 @@ function pintarCatalogo(mensaje) {
   $('ctNuevo').onclick = () => formProducto(null);
   $('ctImportar').onclick = () => { $('caForm').innerHTML = htmlImportar(); activarImportar(); $('caForm').scrollIntoView({ behavior: 'smooth' }); };
   $('ctPrecios').onclick = () => { formPreciosExcel(); $('caForm').scrollIntoView({ behavior: 'smooth' }); };
+  $('ctFotos').onclick = () => { formFotosGrupo(); $('caForm').scrollIntoView({ behavior: 'smooth' }); };
   activarSolicitudes(() => pintarCatalogo());
   $('contenido').querySelectorAll('[data-compl]').forEach(b => b.onclick = () => formProducto(C.porId.get(b.dataset.compl), true));
   pintarFilas();
@@ -2084,6 +2086,72 @@ async function guardarFotoSiCambio(w, id) {
   if (!w.cambio()) return true;
   const r = await rpc('guardar_foto', { p_producto: id, p_foto: w.foto() });
   return r.ok;
+}
+
+// ---------- Subir varias fotos a la vez (6 dic 2026) ----------
+// Cada archivo se pone en el producto cuyo código de barras viene en el nombre del archivo:
+// "7501064101410.jpg" o "CORONA EXTRA MEDIA - 7501064101410.jpg" (lo que va después del último " - ").
+function productoDeArchivo(nombre) {
+  const base = nombre.replace(/\.[a-z0-9]+$/i, '').trim();
+  const porCodigo = new Map(C.datos.productos.filter(p => p.codigo).map(p => [String(p.codigo).trim().toUpperCase(), p]));
+  const opciones = [base, base.split(' - ').pop(), ...base.split(/[\s_]+/)].map(x => x.trim().toUpperCase()).filter(Boolean);
+  for (const o of opciones) if (porCodigo.has(o)) return porCodigo.get(o);
+  return null;
+}
+function formFotosGrupo() {
+  $('caForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2)">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">📷 Subir varias fotos</h3>
+      <button class="sec chico" id="fgCerrar">Cerrar</button></div>
+    <p>Elige todas las fotos juntas. Cada foto se pone <b>sola</b> en su producto si el nombre del archivo trae su <b>código de barras</b>,
+      por ejemplo <b>7501064101410.jpg</b> o <b>CORONA EXTRA MEDIA - 7501064101410.jpg</b>.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="file" id="fgArch" accept="image/*" multiple class="oculto"><button id="fgElegir">🖼 Elegir fotos…</button>
+      <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="fgReemp" style="width:auto"> Reemplazar las fotos que ya tienen</label></div>
+    <div id="fgMsg"></div><div id="fgVista"></div></div>`;
+  let lista = [];
+  $('fgCerrar').onclick = () => { lista.forEach(x => URL.revokeObjectURL(x.url));
+    if (lista.some(x => x.listo)) pintarCatalogo(); else $('caForm').innerHTML = ''; };
+  $('fgElegir').onclick = () => $('fgArch').click();
+  const pintar = () => {
+    const reemp = $('fgReemp').checked;
+    lista.forEach(x => x.subir = !!x.p && (!x.p.foto || reemp) && !x.listo);
+    const n = lista.filter(x => x.subir).length, sin = lista.filter(x => !x.p).length;
+    $('fgVista').innerHTML = !lista.length ? '' : `<p><b>${n}</b> foto${n === 1 ? '' : 's'} para subir${sin ? ` · <span class="neg">${sin} sin producto</span>` : ''}.</p>
+      <div class="tabla-scroll"><table><thead><tr><th>Foto</th><th>Archivo</th><th>Producto</th><th>Qué pasa</th></tr></thead><tbody>
+      ${lista.map(x => `<tr><td><img src="${x.url}" alt="" style="width:56px;height:56px;object-fit:contain;background:#fff;border-radius:6px"></td>
+        <td style="font-size:13px">${esc(x.f.name)}</td>
+        <td>${x.p ? `<b>${esc(x.p.nombre)}</b><br><small class="suave">${esc(x.p.codigo)}</small>` : '<span class="neg">No hay producto con ese código</span>'}</td>
+        <td>${x.listo ? '✅ Lista' : x.error ? `<span class="neg">${esc(x.error)}</span>` : !x.p ? 'Se omite' : x.subir ? (x.p.foto ? 'Reemplaza la foto' : 'Se pone') : 'Ya tiene foto (se deja)'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="pie"><button class="verde" id="fgOk" ${n ? '' : 'disabled'}>Subir ${n} foto${n === 1 ? '' : 's'}</button></div>`;
+    if ($('fgOk')) $('fgOk').onclick = subir;
+  };
+  $('fgReemp').onchange = pintar;
+  $('fgArch').onchange = () => {
+    lista.forEach(x => URL.revokeObjectURL(x.url));
+    lista = [...$('fgArch').files].map(f => ({ f, url: URL.createObjectURL(f), p: productoDeArchivo(f.name) }));
+    $('fgArch').value = ''; msg('fgMsg', ''); pintar();
+  };
+  async function subir() {
+    const tocan = lista.filter(x => x.subir);
+    $('fgOk').disabled = true; let bien = 0;
+    for (let i = 0; i < tocan.length; i++) {
+      const x = tocan[i];
+      $('fgMsg').innerHTML = `<div class="msg aviso">Subiendo ${i + 1} de ${tocan.length}: ${esc(x.p.nombre)}…</div>`;
+      try {
+        const blob = await achicarFoto(x.f);
+        const nombre = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g, '') + '.jpg';
+        const { error } = await sb.storage.from('productos').upload(nombre, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+        if (error) throw error;
+        const r = await rpc('guardar_foto', { p_producto: x.p.id, p_foto: nombre });
+        if (!r.ok) throw new Error(textoError(r));
+        x.p.foto = nombre; x.listo = true; x.error = null; bien++;
+      } catch (e) { console.error(e); x.error = 'No se pudo subir' + (e && e.message ? ': ' + e.message : ''); }
+    }
+    pintar();
+    const mal = tocan.length - bien;
+    $('fgMsg').innerHTML = `<div class="msg ${mal ? 'err' : 'ok'}">Listo: ${bien} foto${bien === 1 ? '' : 's'} puesta${bien === 1 ? '' : 's'}${mal ? `; ${mal} no se pudieron (revisa el internet y vuelve a intentarlo)` : ''}. Las cajas las ven al volver a entrar con el NIP.</div>`;
+  }
 }
 
 // ---------- Importar productos desde Excel ----------
