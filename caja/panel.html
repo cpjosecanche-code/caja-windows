@@ -1783,10 +1783,8 @@ function promoMejor(productoId, tiendaId) {
   });
   return mejor;
 }
-function pintarTotalesCat(lista) {
-  const caja = $('ctTot'); if (!caja) return;
+function calcularTotalesCat(lista) {
   const prods = lista.filter(p => p.tipo === 'normal'), ts = tiendasVistaCat();
-  if (!prods.length) { caja.innerHTML = ''; return; }
   const conPromo = !!C.promos, tot = { piezas: 0, costo: 0, venta: 0, promo: 0 };
   const porT = ts.map(t => {
     const r = { nombre: t.nombre, piezas: 0, costo: 0, venta: 0, promo: 0 };
@@ -1799,10 +1797,17 @@ function pintarTotalesCat(lista) {
     ['piezas', 'costo', 'venta', 'promo'].forEach(k => tot[k] += r[k]);
     return r;
   });
+  tot.ganancia = (conPromo ? tot.promo : tot.venta) - tot.costo;
+  return { prods, ts, conPromo, tot, porT };
+}
+function pintarTotalesCat(lista) {
+  const caja = $('ctTot'); if (!caja) return;
+  const { prods, ts, conPromo, tot, porT } = calcularTotalesCat(lista);
+  if (!prods.length) { caja.innerHTML = ''; return; }
   const linea = r => `${esc(r.nombre)}: ${entero(r.piezas)} pzas · costo <b>${dinero(r.costo)}</b> · venta ${dinero(r.venta)}${conPromo ? ' · con promo ' + dinero(r.promo) : ''}`;
   caja.innerHTML = `<div class="totales">${totalCaja('Productos', entero(prods.length))}${totalCaja('Piezas en existencia', entero(tot.piezas))}
       ${totalCaja('Valor a costo', dinero(tot.costo))}${totalCaja('Venta a precio normal', dinero(tot.venta))}
-      ${conPromo ? totalCaja('Venta con promociones', dinero(tot.promo)) : ''}${totalCaja('Ganancia estimada', dinero((conPromo ? tot.promo : tot.venta) - tot.costo))}</div>
+      ${conPromo ? totalCaja('Venta con promociones', dinero(tot.promo)) : ''}${totalCaja('Ganancia estimada', dinero(tot.ganancia))}</div>
     ${ts.length > 1 ? `<p class="suave" style="margin:-6px 0 4px;font-size:14px">${porT.map(linea).join('<br>')}</p>` : ''}
     <p class="suave" style="margin:0;font-size:13px">Suma lo que hay en existencia de los productos que se ven con los filtros puestos. No cuenta mayoreo ni existencias en negativo.</p>`;
 }
@@ -2615,21 +2620,30 @@ function nombreExcel() {
   return [EXPORTA[S.vista] || 'reporte', suc ? lim(suc) : ($('fTienda') ? 'Todas' : ''), fechas].filter(Boolean).join('_') + '.xlsx';
 }
 // Catálogo: lo que se ve con la búsqueda y filtros, con precio y existencia por sucursal
+// Exporta el catálogo TAL CUAL se ve: mismos filtros (incluida la sucursal), mismas columnas y los totales de arriba
 function exportarCatalogo() {
-  const d = C.datos, ids = new Set(C.visibles || []), ts = d.tiendas || [], f = C.filtro;
+  const d = C.datos, ids = new Set(C.visibles || []), f = C.filtro;
   const lista = d.productos.filter(p => ids.has(p.id));
   if (!lista.length) { alert('No hay productos con esos filtros.'); return; }
   const dep = new Map((d.departamentos || []).map(x => [String(x.id), x.nombre]));
-  const precioEn = (p, t, i) => { const m = (C.pt || {})[p.id] || {}; const v = m[t.id] ?? m[String(t.id)]; return Number(i === 0 || v == null ? p.precio : v); };
-  const enc = ['Código', 'Producto', 'Presentación', 'Departamento', 'Tipo', 'Piezas por caja', 'Costo', ...ts.map(t => 'Precio ' + t.nombre),
-    ...ts.map(t => 'Existencia ' + t.nombre), 'Activo'];
-  const filas = lista.map(p => [p.codigo, p.nombre, p.presentacion || '', dep.get(String(p.departamento_id)) || '',
-    p.tipo === 'normal' ? 'Producto' : p.tipo === 'kit' ? 'Kit' : 'Mayoreo', Number(p.piezas_por_caja) || '', Number(p.costo || 0),
-    ...ts.map((t, i) => precioEn(p, t, i)), ...ts.map(t => p.tipo === 'normal' ? Number((p.existencias || {})[t.id] || 0) : ''), p.activo ? 'Sí' : 'No']);
-  const filtros = [f.q ? 'Búsqueda: ' + f.q : '', f.dep ? 'Departamento: ' + (dep.get(String(f.dep)) || f.dep) : '',
-    'Mostrar: ' + ({ normal: 'Productos', kits: 'Kits y mayoreo', '': 'Todo' }[f.tipo] ?? 'Todo'), f.inactivos ? 'Con inactivos' : 'Solo activos'].filter(Boolean);
-  descargarArchivo(XLSX_MINI.tabla([`CATÁLOGO DE PRODUCTOS · ${lista.length} productos`, `Exportado: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Merida' })}`, ...filtros],
-    enc, filas, [18, 36, 16, 16, 10, 10, 10, ...ts.map(() => 14), ...ts.map(() => 14), 8], [0]), `catalogo_productos_${fechaArchivo()}.xlsx`);
+  const ts = tiendasVistaCat(), r2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const enc = ['Código', 'Producto', 'Presentación', 'Costo', 'Precio', 'Margen %', ...ts.map(t => 'Existencia ' + t.nombre)];
+  const filas = lista.map(p => [p.codigo, p.nombre + (p.tipo !== 'normal' ? (p.tipo === 'kit' ? ' (KIT)' : ' (MAYOREO)') : '') + (p.activo ? '' : ' (INACTIVO)'),
+    p.presentacion || '', r2(p.costo), r2(p.precio), r2(margen(p.precio, p.costo)),
+    ...ts.map(t => p.tipo === 'normal' ? Number((p.existencias || {})[t.id] || 0) : '')]);
+  const sucursal = f.tienda ? (ts[0] || {}).nombre : 'Todas';
+  const filtros = ['Filtros: ' + [f.q ? 'Búsqueda "' + f.q + '"' : '', 'Departamento: ' + (f.dep ? dep.get(String(f.dep)) || f.dep : 'Todos'),
+    'Sucursal: ' + sucursal, 'Mostrar: ' + ({ normal: 'Productos', kits: 'Kits y mayoreo', '': 'Todo' }[f.tipo] ?? 'Todo'),
+    f.inactivos ? 'con inactivos' : ''].filter(Boolean).join(' · ')];
+  const t = calcularTotalesCat(lista), totales = t.prods.length ? [
+    `Productos ${entero(t.prods.length)} · Piezas en existencia ${entero(t.tot.piezas)} · Valor a costo ${dinero(t.tot.costo)} · Venta a precio normal ${dinero(t.tot.venta)}`
+      + (t.conPromo ? ` · Venta con promociones ${dinero(t.tot.promo)}` : '') + ` · Ganancia estimada ${dinero(t.tot.ganancia)}`,
+    ...(t.ts.length > 1 ? t.porT.map(r => `${r.nombre}: ${entero(r.piezas)} pzas · costo ${dinero(r.costo)} · venta ${dinero(r.venta)}` + (t.conPromo ? ` · con promo ${dinero(r.promo)}` : '')) : []),
+    'No cuenta mayoreo ni existencias en negativo.'] : [];
+  descargarArchivo(XLSX_MINI.tabla([`CATÁLOGO DE PRODUCTOS · ${lista.length} productos`,
+      `Exportado: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Merida' })}`, ...filtros, ...totales],
+    enc, filas, [18, 38, 16, 11, 11, 10, ...ts.map(() => 14)], [0]),
+    `catalogo_productos${f.tienda ? '_' + sucursal.replace(/\s+/g, '_') : ''}_${fechaArchivo()}.xlsx`);
 }
 let EMPRESA_FMT = null;
 async function empresaFormato() {
