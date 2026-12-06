@@ -1196,7 +1196,7 @@ const errorProducto = r => r.motivo === 'codigo_repetido' ? `Ese código ya lo t
   : r.motivo === 'esta_en_kits' ? `No se puede desactivar: está en ${esc(r.kits)}. Primero quítalo de esos kits.` : textoError(r);
 const margen = (precio, costo) => Number(precio) > 0 ? ((precio - costo) / precio * 100) : 0;
 const pct = n => n.toFixed(1) + '%';
-const C = { datos: null, filtro: { q: '', dep: '', tipo: 'normal', inactivos: false }, kitEditar: null, sel: new Set(), kitsInactivos: false };
+const C = { datos: null, filtro: { q: '', dep: '', tipo: 'normal', inactivos: false, tienda: '' }, kitEditar: null, sel: new Set(), kitsInactivos: false };
 
 async function cargarCatalogo() {
   const r = await rpc('cat_productos');
@@ -1696,6 +1696,7 @@ function pintarCatalogo(mensaje) {
       <div class="filtros">
         <div style="flex:2;min-width:220px"><label>Buscar</label><input id="ctQ" value="${esc(f.q)}" placeholder="Nombre o código"></div>
         <div><label>Departamento</label><select id="ctDep"><option value="">Todos</option>${deps.map(x => `<option value="${x.id}" ${String(x.id) === f.dep ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></div>
+        ${d.tiendas.length > 1 ? `<div><label>Sucursal</label><select id="ctTienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${String(t.id) === f.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>` : ''}
         <div><label>Mostrar</label><select id="ctTipo"><option value="normal">Productos</option><option value="kits">Kits y mayoreo</option><option value="">Todo</option></select></div>
         <div><label>&nbsp;</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="ctInact" style="width:auto" ${f.inactivos ? 'checked' : ''}> Ver inactivos</label></div>
         <div><label>&nbsp;</label><button class="verde" id="ctNuevo">+ Nuevo producto</button></div>
@@ -1711,7 +1712,7 @@ function pintarCatalogo(mensaje) {
         <button class="sec chico" id="ctSelNada">Quitar selección</button></div>
       <div id="ctTot"></div>
       <div class="tabla-scroll" style="margin-top:10px"><table><thead><tr><th style="width:34px"><input type="checkbox" id="ctSelTodos" title="Seleccionar todos los que se ven" style="width:auto;transform:scale(1.3)"></th><th>Código</th><th>Producto</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Margen</th>
-        ${d.tiendas.map(t => `<th class="num">${esc(t.nombre)}</th>`).join('')}<th></th></tr></thead><tbody id="ctFilas"></tbody></table></div>
+        ${tiendasVistaCat().map(t => `<th class="num">${esc(t.nombre)}</th>`).join('')}<th></th></tr></thead><tbody id="ctFilas"></tbody></table></div>
     </div>`;
   $('ctTipo').value = f.tipo;
   const pintarFilas = () => {
@@ -1730,10 +1731,10 @@ function pintarCatalogo(mensaje) {
         <td class="num">${dinero(p.costo)}</td>
         <td class="num"><b>${dinero(p.precio)}</b>${pen ? `<br><small class="etq gris">→ ${dinero(pen.precio_nuevo)} pendiente</small>` : ''}${htmlOtrosPrecios(p.id)}</td>
         <td class="num ${m < 0 ? 'neg' : ''}">${pct(m)}</td>
-        ${d.tiendas.map(t => { const n = p.tipo === 'normal' ? Number((p.existencias || {})[t.id] || 0) : null;
+        ${tiendasVistaCat().map(t => { const n = p.tipo === 'normal' ? Number((p.existencias || {})[t.id] || 0) : null;
           return `<td class="num ${n !== null && n < 0 ? 'neg' : ''}">${n === null ? '<span class="suave">—</span>' : entero(n)}</td>`; }).join('')}
         <td><button class="sec chico">Editar</button></td></tr>`;
-    }).join('') || `<tr><td colspan="${7 + d.tiendas.length}" class="suave">No hay productos con esos filtros.</td></tr>`;
+    }).join('') || `<tr><td colspan="${7 + tiendasVistaCat().length}" class="suave">No hay productos con esos filtros.</td></tr>`;
     C.visibles = lista.map(p => p.id);
     pintarTotalesCat(lista);
     $('ctFilas').querySelectorAll('[data-nosel]').forEach(td => td.onclick = e => e.stopPropagation());
@@ -1756,6 +1757,7 @@ function pintarCatalogo(mensaje) {
   $('ctSelHab').onclick = () => activarProductos([...C.sel], true, 'ctMsg');
   $('ctQ').oninput = e => { f.q = e.target.value; pintarFilas(); };
   $('ctDep').onchange = e => { f.dep = e.target.value; pintarFilas(); };
+  if ($('ctTienda')) $('ctTienda').onchange = e => { f.tienda = e.target.value; pintarCatalogo(); };
   $('ctTipo').onchange = e => { f.tipo = e.target.value; pintarFilas(); };
   $('ctInact').onchange = e => { f.inactivos = e.target.checked; pintarFilas(); };
   $('ctNuevo').onclick = () => formProducto(null);
@@ -1769,6 +1771,8 @@ function pintarCatalogo(mensaje) {
 // Totales del catálogo (6 dic): lo que hay en existencia de los productos que se ven con los filtros puestos.
 // Valor a costo, venta a precio normal y venta con promociones (la promo vigente más barata por pieza de cada sucursal;
 // las piezas que no completan la promo van a precio normal). Kits y mayoreo no cuentan: no tienen existencia propia.
+// Filtro Sucursal del catálogo: "Todas" o una; cambia las columnas de existencia y los totales
+const tiendasVistaCat = () => (C.datos.tiendas || []).filter(t => !C.filtro.tienda || String(t.id) === C.filtro.tienda);
 function promoMejor(productoId, tiendaId) {
   let mejor = null;
   (C.promos || []).forEach(pr => {
@@ -1781,7 +1785,7 @@ function promoMejor(productoId, tiendaId) {
 }
 function pintarTotalesCat(lista) {
   const caja = $('ctTot'); if (!caja) return;
-  const prods = lista.filter(p => p.tipo === 'normal'), ts = C.datos.tiendas || [];
+  const prods = lista.filter(p => p.tipo === 'normal'), ts = tiendasVistaCat();
   if (!prods.length) { caja.innerHTML = ''; return; }
   const conPromo = !!C.promos, tot = { piezas: 0, costo: 0, venta: 0, promo: 0 };
   const porT = ts.map(t => {
