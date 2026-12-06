@@ -524,6 +524,9 @@ async function rpc(nombre, args = {}, cliente = sb) {
     if (cliente === sb && !MODO_DUENO && esSesionCerrada(res, error)) { sesionCerrada(); return { ok: false, motivo: 'error_red', red: true, sin_sesion: true }; }
     const red = !error.code || /fetch|network|abort|timeout/i.test(error.message || '');
     if (red && cliente === sb) marcarRed(false);
+    // 1.9.1: si SÍ hubo conexión pero la función de la nube falló, es un error del sistema (no del internet):
+    // se dice claro y le llega un aviso al propietario
+    if (!red) { avisarErrorSistema(nombre, error); return { ok: false, motivo: 'error_sistema', red: false, detalle: error.message }; }
     return { ok: false, motivo: 'error_red', red, detalle: error.message };
   }
   if (cliente === sb) marcarRed(true);
@@ -544,6 +547,26 @@ async function rpc(nombre, args = {}, cliente = sb) {
   return data;
 }
 MENSAJES.error_red = 'No se pudo conectar. Revisa el internet y vuelve a intentar.';
+MENSAJES.error_sistema = 'Error del sistema. Ya se le avisó al propietario. Vuelve a intentar en un momento; si sigue, llámale.';
+// 1.9.1 (paso 58a): aviso al celular del propietario cuando una función de la nube falla. Máximo 1 cada 10 min por operación.
+const avisosError = {};
+function avisarErrorSistema(nombre, error) {
+  if (MODO_DUENO || nombre === 'avisar_error_caja') return;
+  if (avisosError[nombre] && Date.now() - avisosError[nombre] < 600000) return;
+  avisosError[nombre] = Date.now();
+  try { Promise.resolve(sb.rpc('avisar_error_caja', { p_operacion: nombre, p_detalle: String((error && error.message) || '').slice(0, 400) + (error && error.code ? ' [' + error.code + ']' : ''),
+    p_version: typeof VERSION_CAJA === 'string' ? VERSION_CAJA : null })).catch(() => {}); } catch (e) {}
+}
+// 1.9.1 (paso 58a): gasto, entrada, saldo a proveedor y compra de envase CON internet también van por caja_subir con un
+// número fijo por ventana: si la respuesta se pierde y se vuelve a mandar (o se guarda sin internet con ese mismo número),
+// la nube no lo repite. Si la nube todavía no tiene el paso 58a, se usa la función de antes.
+async function subirConNumero(tipo, id, datos, aut, directo) {
+  if (MODO_DUENO || RED.sin22) return directo();
+  const r = await rpc('caja_subir', { p_id_local: id, p_tipo: tipo, p_hecha_en: null,
+    p_datos: { turno_id: S.estado.turno.id, ...datos, autoriza: aut.p_autoriza || null, nip_autoriza: aut.p_nip_autoriza || null } });
+  if (r && (r.motivo === 'operacion_no_valida' || r.motivo === 'sin_funcion')) return directo();
+  return r;
+}
 
 // Cambio 2 (28 nov): en vez de "Falta la autorización" se dice qué pasó con el NIP de quien autoriza
 async function explicarAutorizacion(r, args) {
@@ -869,7 +892,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.9.0';
+const VERSION_CAJA = '1.9.1';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -1608,6 +1631,7 @@ function abrirEntrada() {
     if ($('enTipo').value === 'otro' && !d) { msg('enMsg', 'Escribe la descripción.'); return null; }
     return { tipo: 'entrada', monto: m, descripcion: tipo() + (d ? ': ' + d : ''), enviar: () => $('enOk').click() };
   });
+  const idEntrada = nuevoId();   // 1.9.1: el mismo en esta ventana (nunca se guarda doble)
   $('enOk').onclick = async () => {
     if ($('enOk').disabled) return;
     const m = Math.round(num($('enMonto').value) * 100) / 100, d = $('enDesc').value.trim();
@@ -1615,7 +1639,7 @@ function abrirEntrada() {
       if (!(m > 0)) { msg('enMsg', 'Escribe la cantidad.'); return; }
       if ($('enTipo').value === 'otro' && !d) { msg('enMsg', 'Escribe la descripción.'); return; }
       const quien = $('enaQuien') ? $('enaQuien').value : null;
-      if (!await operacionSinInternet('entrada', { tipo_entrada: $('enTipo').value, monto: m, descripcion: d || null }, 'ena', 'enMsg')) return;
+      if (!await operacionSinInternet('entrada', { tipo_entrada: $('enTipo').value, monto: m, descripcion: d || null }, 'ena', 'enMsg', idEntrada)) return;
       imprimirSalida('ENTRADA DE EFECTIVO (SIN INTERNET)', [['Tipo', tipo() + (d ? ': ' + d : '')], ['Cantidad', dinero(m)],
         ['Cajero', S.yo ? S.yo.nombre : ''], ['Autorizó', nombreDe(quien)]]);
       cerrarModal();
@@ -1623,8 +1647,9 @@ function abrirEntrada() {
     $('enOk').disabled = true;
     try {
       if (await guardarEnComputadora()) { await sinRed(); return; }
-      const r = await rpc('registrar_entrada_efectivo', { p_turno: S.estado.turno.id, p_tipo: $('enTipo').value, p_monto: num($('enMonto').value),
-        p_descripcion: $('enDesc').value, ...leerAutorizacion('ena') });
+      const r = await subirConNumero('entrada', idEntrada, { tipo_entrada: $('enTipo').value, monto: num($('enMonto').value), descripcion: $('enDesc').value },
+        leerAutorizacion('ena'), () => rpc('registrar_entrada_efectivo', { p_turno: S.estado.turno.id, p_tipo: $('enTipo').value, p_monto: num($('enMonto').value),
+        p_descripcion: $('enDesc').value, ...leerAutorizacion('ena') }));
       if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { await sinRed(); return; }
       fin(r);
     } finally { if ($('enOk')) $('enOk').disabled = false; }
@@ -2167,6 +2192,11 @@ function abrirRetiro() {
   activarConteo('rs', t => $('rsOk').disabled = t !== monto);
   const idRetiro = nuevoId();   // el mismo si se reintenta: nunca se registra doble
   $('rsOk').onclick = async () => {
+    if ($('rsOk').disabled || S.guardandoRetiro) return;   // 1.9.1: doble clic / Enter no imprime dos tickets
+    S.guardandoRetiro = true; $('rsOk').disabled = true;
+    try { await guardarRetiroSeguridad(); } finally { S.guardandoRetiro = false; if ($('rsOk')) $('rsOk').disabled = leerConteo('rs').total !== monto; }
+  };
+  async function guardarRetiroSeguridad() {
     const { desglose } = leerConteo('rs');
     const datos = { turno_id: S.estado.turno.id, desglose, motivo: $('rsMotivo').value || null };
     let r = null;
@@ -2187,7 +2217,7 @@ function abrirRetiro() {
     pintarAvisoRetiro(S.estado.turno && S.estado.turno.retiro);
     abrirModal(`<h2>Retiro registrado</h2><div class="msg ok">Guarda ${dinero(r.monto)} con su ticket en la caja fuerte.</div>
       <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
-  };
+  }
 }
 
 // =====================================================================
@@ -2256,6 +2286,7 @@ function abrirGasto() {
     return { tipo: 'gasto', monto: caja + cf, descripcion: `${$('gaCat').selectedOptions[0].text.split(' (')[0]}: ${concepto}`,
       detalle: { renglones: [`De la caja: ${dinero(caja)}`, `De la caja fuerte: ${dinero(cf)}`] }, enviar: () => $('gaOk').click() };
   });
+  const idGasto = nuevoId();   // 1.9.1: el mismo en esta ventana (nunca se guarda doble)
   $('gaOk').onclick = async () => {
     if ($('gaOk').disabled) return;
     const sinRed = async () => {   // sin internet: se guarda aquí y se sube después
@@ -2264,7 +2295,7 @@ function abrirGasto() {
       if (!concepto) { msg('gaMsg', MENSAJES.falta_concepto); return; }
       if (caja < 0 || cf < 0 || !(caja + cf > 0)) { msg('gaMsg', MENSAJES.monto_no_valido); return; }
       const conAut = !(cat === 'insumos' && cf === 0 && caja <= lim);
-      if (!await operacionSinInternet('gasto', { categoria: cat, concepto, monto_caja: caja, monto_caja_fuerte: cf }, conAut ? 'gaa' : null, 'gaMsg')) return;
+      if (!await operacionSinInternet('gasto', { categoria: cat, concepto, monto_caja: caja, monto_caja_fuerte: cf }, conAut ? 'gaa' : null, 'gaMsg', idGasto)) return;
       imprimirSalida('GASTO (SIN INTERNET)', [['Tipo', cat], ['Concepto', concepto], ['De la caja', dinero(caja)], ['De la caja fuerte', dinero(cf)],
         ['Total', dinero(caja + cf)], ...(conAut ? [['Autorizó', nombreDe($('gaaQuien') && $('gaaQuien').value)]] : [])]);
       cerrarModal();
@@ -2273,10 +2304,11 @@ function abrirGasto() {
     let r;
     try {
       if (await guardarEnComputadora()) { await sinRed(); return; }
-      r = await rpc('registrar_gasto', {
+      r = await subirConNumero('gasto', idGasto, { categoria: $('gaCat').value, concepto: $('gaConcepto').value,
+        monto_caja: num($('gaCaja').value), monto_caja_fuerte: num($('gaCF').value) }, leerAutorizacion('gaa'), () => rpc('registrar_gasto', {
         p_turno: S.estado.turno.id, p_categoria: $('gaCat').value, p_concepto: $('gaConcepto').value,
         p_monto_caja: num($('gaCaja').value), p_monto_caja_fuerte: num($('gaCF').value), ...leerAutorizacion('gaa')
-      });
+      }));
       if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { await sinRed(); return; }
     } finally { if ($('gaOk')) $('gaOk').disabled = false; }
     if (!r.ok) { msg('gaMsg', textoError(r)); return; }
@@ -2527,7 +2559,9 @@ async function abrirSaldoProveedor() {
       + ` · de la caja ${dinero(num($('spCaja').value))}, de la caja fuerte ${dinero(num($('spCF').value))}`,
       detalle: $('spNota').value.trim() ? { renglones: [$('spNota').value.trim()] } : null, enviar: () => $('spOk').click() };
   });
+  const idSaldo = nuevoId();   // 1.9.1: el mismo en esta ventana (nunca se guarda doble)
   $('spOk').onclick = async () => {
+    if ($('spOk').disabled) return;
     if (!proveedorElegido('spProv')) { msg('spMsg', faltaProveedor('spProv')); enfocarProveedor('spProv'); return; }
     if (!(total() > 0)) { msg('spMsg', 'Escribe el total del saldo.'); return; }
     if (Math.abs(num($('spCaja').value) + num($('spCF').value) - total()) > 0.005) { msg('spMsg', 'Lo que sale de la caja más lo de la caja fuerte debe ser igual al total.'); return; }
@@ -2536,7 +2570,7 @@ async function abrirSaldoProveedor() {
       const prov = proveedorElegido('spProv'), caja = Math.round(num($('spCaja').value) * 100) / 100, cf = Math.round(num($('spCF').value) * 100) / 100;
       if (caja < 0 || cf < 0) { msg('spMsg', MENSAJES.monto_no_valido); return false; }
       if (!await operacionSinInternet('saldo_proveedor', { proveedor: prov, monto_caja: caja, monto_caja_fuerte: cf,
-        referencia: $('spRef').value.trim() || null, nota: $('spNota').value.trim() || null }, 'spa', 'spMsg')) return false;
+        referencia: $('spRef').value.trim() || null, nota: $('spNota').value.trim() || null }, 'spa', 'spMsg', idSaldo)) return false;
       const nota = [$('spRef').value.trim() ? 'Ref. ' + $('spRef').value.trim() : '', $('spNota').value.trim()].filter(Boolean).join(' · ');
       imprimirSalida('SALDO A PROVEEDOR (SIN INTERNET)', [['Proveedor', prov], ...(nota ? [['Nota', nota]] : []), ['Total', dinero(caja + cf)],
         ['De la caja', dinero(caja)], ['De la caja fuerte', dinero(cf)], ['Autorizó', nombreDe($('spaQuien') && $('spaQuien').value)]]);
@@ -2546,8 +2580,10 @@ async function abrirSaldoProveedor() {
     let r;
     try {
       if (await guardarEnComputadora()) { await sinRed(); return; }
-      r = await rpc('saldo_proveedor', { p_turno: S.estado.turno.id, p_proveedor: proveedorElegido('spProv'), p_monto_caja: num($('spCaja').value),
-        p_monto_caja_fuerte: num($('spCF').value), p_referencia: $('spRef').value, p_nota: $('spNota').value, ...leerAutorizacion('spa') });
+      r = await subirConNumero('saldo_proveedor', idSaldo, { proveedor: proveedorElegido('spProv'), monto_caja: num($('spCaja').value),
+        monto_caja_fuerte: num($('spCF').value), referencia: $('spRef').value, nota: $('spNota').value }, leerAutorizacion('spa'),
+        () => rpc('saldo_proveedor', { p_turno: S.estado.turno.id, p_proveedor: proveedorElegido('spProv'), p_monto_caja: num($('spCaja').value),
+        p_monto_caja_fuerte: num($('spCF').value), p_referencia: $('spRef').value, p_nota: $('spNota').value, ...leerAutorizacion('spa') }));
       if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { await sinRed(); return; }
     } finally { if ($('spOk')) $('spOk').disabled = false; }
     if (!r || r.ok === false) { msg('spMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 41 en Supabase.' : textoError(r)); return; }
@@ -2634,6 +2670,7 @@ function abrirEnvases() {
     $('enFolio').value = '';
     msg('enMsg', `Entrega ${dinero(r.monto)} al cliente y quédate con su ticket.`, 'ok');
   };
+  let idEnvase = nuevoId();   // 1.9.1: el mismo mientras no se complete la compra (nunca se guarda doble)
   $('enComprar').onclick = async () => {
     if ($('enComprar').disabled) return;
     const env = parseInt($('enSueltos').value, 10) || 0, cajas = parseInt($('enCajas').value, 10) || 0;
@@ -2642,12 +2679,13 @@ function abrirEnvases() {
     try {
       let local = await guardarEnComputadora();
       if (!local) {
-        r = await rpc('comprar_envase', { p_turno: S.estado.turno.id, p_envases: env, p_cajas: cajas });
+        r = await subirConNumero('compra_envase', idEnvase, { envases: env, cajas }, {},
+          () => rpc('comprar_envase', { p_turno: S.estado.turno.id, p_envases: env, p_cajas: cajas }));
         local = !!(r && r.motivo === 'error_red' && r.red && !MODO_DUENO);
       }
       if (local) {   // sin internet: mismo precio que en la nube ($6 por envase, $72 por caja)
         if (env < 0 || cajas < 0 || env + cajas === 0) { msg('enMsg', MENSAJES.cantidad_no_valida); return; }
-        if (!await operacionSinInternet('compra_envase', { envases: env, cajas }, null, 'enMsg')) return;
+        if (!await operacionSinInternet('compra_envase', { envases: env, cajas }, null, 'enMsg', idEnvase)) return;
         r = { ok: true, monto: 6 * env + 72 * cajas, sin_internet: true };
       }
     } finally { if ($('enComprar')) $('enComprar').disabled = false; }
@@ -2655,6 +2693,7 @@ function abrirEnvases() {
     imprimirSalida(r.sin_internet ? 'COMPRA DE ENVASE (SIN INTERNET)' : 'COMPRA DE ENVASE', [['Envases sueltos', $('enSueltos').value || '0'], ['Cajas', $('enCajas').value || '0'], ['Se paga', dinero(r.monto)]]);
     msg('enMsg', `Entrega ${dinero(r.monto)} al cliente.`, 'ok');
     $('enSueltos').value = ''; $('enCajas').value = '';
+    idEnvase = nuevoId();   // la siguiente compra es otra
   };
 }
 
@@ -3502,11 +3541,13 @@ async function autorizarSinInternet(prefijo, msgId) {
   return { autoriza: quien.value, nip_autoriza: 'LOCAL' };
 }
 // Guarda la operación para subirla después. aut = prefijo de la autorización (o null si no la necesita).
-async function operacionSinInternet(tipo, datos, aut, msgId) {
+async function operacionSinInternet(tipo, datos, aut, msgId, id) {
   if (!S.estado || !S.estado.turno) { msg(msgId, MENSAJES.turno_no_abierto); return false; }
   let a = {};
   if (aut) { a = await autorizarSinInternet(aut, msgId); if (!a) return false; }
-  encolar(tipo, { turno_id: S.estado.turno.id, ...datos, ...a });
+  // 1.9.1: con el mismo número que se intentó con internet (si la nube sí lo guardó, al subir no se repite)
+  if (id && leerCola().some(o => o.id === id)) return true;
+  encolar(tipo, { turno_id: S.estado.turno.id, ...datos, ...a }, id || undefined);
   return true;
 }
 const nombreDe = id => (S.empleados.find(e => e.id === id) || {}).nombre || '';

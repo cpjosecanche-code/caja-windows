@@ -55,7 +55,7 @@ async def main():
           // 2) La caja avisa versión y pendientes
           await actualizarFolioCaja();
           const inf = NUBE.infos[NUBE.infos.length - 1] || {};
-          ok('2a manda versión 1.9.0 y pendientes 0', inf.version === '1.9.0' && inf.pendientes === 0, inf);
+          ok('2a manda su versión y pendientes 0', inf.version === VERSION_CAJA && inf.pendientes === 0, inf);
           ok('2b guarda reinicio 0 y último 862', folioCaja().reinicio === 0 && folioCaja().ultimo === 862, folioCaja());
 
           // 3) Venta normal antes del reinicio
