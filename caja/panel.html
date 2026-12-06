@@ -1213,6 +1213,9 @@ async function cargarCatalogo() {
   C.pt = pt && pt.ok ? pt.precios || {} : null;
   C.ptSol = pt && pt.ok ? pt.solicitudes || [] : [];
   C.ptPend = new Map(C.ptSol.map(x => [x.producto_id, x]));
+  // Promociones vigentes para el total "Venta con promociones" del catálogo (sin permiso de promociones: no sale ese total)
+  try { const pr = await rpc('admin_promociones'); C.promos = pr && pr.ok ? pr.promociones.filter(x => x.estado === 'vigente') : null; }
+  catch (e) { C.promos = null; }
   const pa = await rpc('productos_por_alta'); C.porAlta = pa && pa.ok ? pa.productos : [];
   S.porAlta = C.porAlta.length;
   S.pendientes = r.es_dueno ? r.solicitudes.length + C.ptSol.length : 0; pintarMenu();
@@ -1706,6 +1709,7 @@ function pintarCatalogo(mensaje) {
         <button class="sec chico" id="ctSelDes">🚫 Deshabilitar</button>
         <button class="sec chico" id="ctSelHab">✅ Habilitar</button>
         <button class="sec chico" id="ctSelNada">Quitar selección</button></div>
+      <div id="ctTot"></div>
       <div class="tabla-scroll" style="margin-top:10px"><table><thead><tr><th style="width:34px"><input type="checkbox" id="ctSelTodos" title="Seleccionar todos los que se ven" style="width:auto;transform:scale(1.3)"></th><th>Código</th><th>Producto</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Margen</th>
         ${d.tiendas.map(t => `<th class="num">${esc(t.nombre)}</th>`).join('')}<th></th></tr></thead><tbody id="ctFilas"></tbody></table></div>
     </div>`;
@@ -1731,6 +1735,7 @@ function pintarCatalogo(mensaje) {
         <td><button class="sec chico">Editar</button></td></tr>`;
     }).join('') || `<tr><td colspan="${7 + d.tiendas.length}" class="suave">No hay productos con esos filtros.</td></tr>`;
     C.visibles = lista.map(p => p.id);
+    pintarTotalesCat(lista);
     $('ctFilas').querySelectorAll('[data-nosel]').forEach(td => td.onclick = e => e.stopPropagation());
     $('ctFilas').querySelectorAll('[data-sel]').forEach(ch => ch.onchange = () => { ch.checked ? C.sel.add(ch.dataset.sel) : C.sel.delete(ch.dataset.sel); pintarSel(); });
     pintarSel();
@@ -1760,6 +1765,42 @@ function pintarCatalogo(mensaje) {
   $('contenido').querySelectorAll('[data-compl]').forEach(b => b.onclick = () => formProducto(C.porId.get(b.dataset.compl), true));
   pintarFilas();
   activarBotonesAlta();
+}
+// Totales del catálogo (6 dic): lo que hay en existencia de los productos que se ven con los filtros puestos.
+// Valor a costo, venta a precio normal y venta con promociones (la promo vigente más barata por pieza de cada sucursal;
+// las piezas que no completan la promo van a precio normal). Kits y mayoreo no cuentan: no tienen existencia propia.
+function promoMejor(productoId, tiendaId) {
+  let mejor = null;
+  (C.promos || []).forEach(pr => {
+    if (pr.producto_id !== productoId || !(pr.cantidad > 0)) return;
+    const t = (pr.por_tienda || []).find(x => Number(x.tienda_id) === Number(tiendaId)); if (!t) return;
+    const unidad = Number(t.precio) / pr.cantidad;
+    if (!mejor || unidad < mejor.unidad) mejor = { n: pr.cantidad, precio: Number(t.precio), unidad };
+  });
+  return mejor;
+}
+function pintarTotalesCat(lista) {
+  const caja = $('ctTot'); if (!caja) return;
+  const prods = lista.filter(p => p.tipo === 'normal'), ts = C.datos.tiendas || [];
+  if (!prods.length) { caja.innerHTML = ''; return; }
+  const conPromo = !!C.promos, tot = { piezas: 0, costo: 0, venta: 0, promo: 0 };
+  const porT = ts.map(t => {
+    const r = { nombre: t.nombre, piezas: 0, costo: 0, venta: 0, promo: 0 };
+    prods.forEach(p => {
+      const n = Math.max(0, Number((p.existencias || {})[t.id] || 0)); if (!n) return;
+      const precio = Number(((C.pt || {})[p.id] || {})[t.id] ?? p.precio ?? 0), pm = conPromo ? promoMejor(p.id, t.id) : null;
+      r.piezas += n; r.costo += n * Number(p.costo || 0); r.venta += n * precio;
+      r.promo += pm ? Math.floor(n / pm.n) * pm.precio + (n % pm.n) * precio : n * precio;
+    });
+    ['piezas', 'costo', 'venta', 'promo'].forEach(k => tot[k] += r[k]);
+    return r;
+  });
+  const linea = r => `${esc(r.nombre)}: ${entero(r.piezas)} pzas · costo <b>${dinero(r.costo)}</b> · venta ${dinero(r.venta)}${conPromo ? ' · con promo ' + dinero(r.promo) : ''}`;
+  caja.innerHTML = `<div class="totales">${totalCaja('Productos', entero(prods.length))}${totalCaja('Piezas en existencia', entero(tot.piezas))}
+      ${totalCaja('Valor a costo', dinero(tot.costo))}${totalCaja('Venta a precio normal', dinero(tot.venta))}
+      ${conPromo ? totalCaja('Venta con promociones', dinero(tot.promo)) : ''}${totalCaja('Ganancia estimada', dinero((conPromo ? tot.promo : tot.venta) - tot.costo))}</div>
+    ${ts.length > 1 ? `<p class="suave" style="margin:-6px 0 4px;font-size:14px">${porT.map(linea).join('<br>')}</p>` : ''}
+    <p class="suave" style="margin:0;font-size:13px">Suma lo que hay en existencia de los productos que se ven con los filtros puestos. No cuenta mayoreo ni existencias en negativo.</p>`;
 }
 function formProducto(p, completar = false) {
   const d = C.datos, nuevo = !p; p = p || { envase: 'Sin envase', activo: true, departamento_id: (d.departamentos[0] || {}).id };
