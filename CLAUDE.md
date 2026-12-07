@@ -132,3 +132,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `avisar_error_caja` (paso 58a: tabla `errores_caja` + aviso al celular del propietario, máx. 1 cada 10 min por operación).
   El panel también dice "Error del sistema en …" en vez de "revisa el internet".
   Pruebas: `pruebas/situaciones_dificiles.py` 54/54 (con la 1.9.0: 45/52), reinicio 19/19, venta_local 22/22, subida_trabada 8/8.
+- Versión 1.9.2 (7 dic, solo caja/panel.html + pasos 62 y 63 en Supabase): Productos → "Hectolitros Grupo Modelo" (`vistaHectos`,
+  `rep_hectos_modelo`): cajas y hectos de lo recibido con proveedor GRUPO MODELO, solo recepciones tipo 'compra' (piezas + rotos);
+  no cuentan reposiciones, traspasos ni otros proveedores. Tablas `presentaciones_modelo` (litros por caja) y `producto_presentacion_modelo`;
+  campo "Presentación Modelo" en el Catálogo y en el alta rápida de Recepción (`PM`, `guardarPresModelo` → `guardar_presentacion_modelo`).
