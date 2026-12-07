@@ -320,6 +320,7 @@ const MENU = [
     { id: 'existencia', nombre: 'Consultar existencia', estado: 'listo', permiso: 'inventarios' },
     { id: 'pedido', nombre: 'Pedido sugerido', estado: 'listo', permiso: 'inventarios' },
     { id: 'recepcion', nombre: 'Recepción de mercancía', estado: 'listo', permiso: 'recepcion' },
+    { id: 'hectos', nombre: 'Hectolitros Grupo Modelo', estado: 'listo', permiso: 'recepcion' },
     { id: 'proveedores', nombre: 'Proveedores', estado: 'listo', permiso: 'proveedores' },
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
     { id: 'promociones', nombre: 'Promociones', estado: 'listo', permiso: 'promociones' },
@@ -356,6 +357,7 @@ const ICONOS = {
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   autorizaciones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M9.5 10l2 2 3.5-4"/>',
+  hectos: '<path d="M7 3h10l-1 18H8z"/><path d="M7.5 8h9"/><path d="M10 12h4"/>',
   pedido: '<path d="M4 4h16v4H4z"/><path d="M5 8v12h14V8"/><path d="M9 12h6M9 16h4"/>',
   inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   catalogo: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
@@ -1213,6 +1215,7 @@ async function cargarCatalogo() {
     if (q.error) q = await sb.from('productos').select('id,foto');
     if (!q.error) q.data.forEach(x => { const p = C.porId.get(x.id); if (p) { p.foto = x.foto; p.provisional = !!x.provisional; } });
   } catch (e) {}
+  await cargarPresModelo();
   C.pendiente = new Map(r.solicitudes.map(s => [s.producto_id, s]));
   // Precios distintos por sucursal (paso 28). Sin el paso 28: C.pt = null y todo funciona como antes
   const pt = await rpc('precios_por_tienda');
@@ -1226,6 +1229,30 @@ async function cargarCatalogo() {
   S.porAlta = C.porAlta.length;
   S.pendientes = r.es_dueno ? r.solicitudes.length + C.ptSol.length : 0; pintarMenu();
   return true;
+}
+// Presentación de Modelo de cada cerveza (paso 62/63): para contar cajas y hectolitros comprados a Grupo Modelo.
+// Sin el paso 62: PM.lista = [] y el campo no aparece.
+const PM = { lista: [], de: new Map() };
+async function cargarPresModelo() {
+  try {
+    const [a, b] = await Promise.all([sb.from('presentaciones_modelo').select('clave,litros_por_caja,piezas_por_caja,ml_por_pieza,orden').order('orden'),
+                                      sb.from('producto_presentacion_modelo').select('producto_id,presentacion')]);
+    if (a.error || b.error) return;
+    PM.lista = a.data; PM.de = new Map(b.data.map(x => [x.producto_id, x.presentacion]));
+  } catch (e) {}
+}
+const textoPresModelo = x => `${x.clave} (${x.piezas_por_caja} × ${x.ml_por_pieza >= 1000 ? x.ml_por_pieza / 1000 + ' L' : x.ml_por_pieza + ' ml'} = ${Number(x.litros_por_caja).toFixed(2)} L)`;
+function htmlPresModelo(id, actual) {
+  if (!PM.lista.length) return '';
+  return `<div><label>Presentación Modelo (hectolitros)</label><select id="${id}"><option value="">— No es cerveza de Modelo —</option>
+    ${PM.lista.map(x => `<option value="${esc(x.clave)}" ${x.clave === actual ? 'selected' : ''}>${esc(textoPresModelo(x))}</option>`).join('')}</select>
+    <small class="suave">Para contar las cajas y hectolitros que le compras a Grupo Modelo.</small></div>`;
+}
+async function guardarPresModelo(productoId, valor) {
+  if (!PM.lista.length || (PM.de.get(productoId) || '') === (valor || '')) return { ok: true };
+  const r = await rpc('guardar_presentacion_modelo', { p_producto: productoId, p_presentacion: valor || '' });
+  if (r && r.ok) { if (valor) PM.de.set(productoId, valor); else PM.de.delete(productoId); }
+  return r || { ok: false };
 }
 // Confirma precio debajo del costo y vuelve a intentar
 async function conConfirmacion(llamar) {
@@ -1841,6 +1868,7 @@ function formProducto(p, completar = false) {
         <div id="pfMargen" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
       <div><label>Envase</label><select id="pf_envase">${['Sin envase', 'Normal', 'Premium'].map(x => `<option ${x === p.envase ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
       <div><label>Piezas por caja (para contar y recibir en cajas)</label><input id="pf_piezas_por_caja" type="number" min="1" value="${p.piezas_por_caja ?? ''}" placeholder="Ej. 12, 24, 20"></div>
+      ${htmlPresModelo('pf_pres_modelo', nuevo ? '' : PM.de.get(p.id))}
       <div><label>Estado</label><select id="pf_activo"><option value="true">Activo (se vende)</option><option value="false" ${p.activo ? '' : 'selected'}>Inactivo (no aparece en la caja)</option></select></div>
     </div>
     ${htmlPreciosTienda('pfPt', nuevo ? null : p)}
@@ -1890,9 +1918,10 @@ function formProducto(p, completar = false) {
     $('pfGuardar').disabled = false;
     if (!r.ok) { if (r.motivo !== 'cancelado') msg('pfMsg', errorProducto(r)); return; }
     const fotoOk = await guardarFotoSiCambio(wFoto, r.id);
+    const pmOk = !$('pf_pres_modelo') || (await guardarPresModelo(r.id, $('pf_pres_modelo').value)).ok;
     if (completar) r.cambio = 'nuevo';
     C.ultimasAltas = r.cambio === 'nuevo' ? [{ ...datos, nombre: datos.nombre.toUpperCase(), codigo: datos.codigo.toUpperCase() }] : null;
-    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
+    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (pmOk ? '' : ' (La presentación Modelo no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
   };
   $('caForm').scrollIntoView({ behavior: 'smooth' });
   setTimeout(() => { const el = $(nuevo ? 'pf_codigo' : 'pf_precio'); if (el) el.focus(); }, 300);
@@ -2608,7 +2637,7 @@ const fechaArchivo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 // =====================================================================
 const EXPORTA = { vendidos: 'productos_vendidos', cortes: 'cortes_caja', dinero: 'entradas_salidas', reimpresion: 'tickets',
   estadisticas: 'estadisticas', recepcion: 'recepciones', traspasos: 'traspasos', inventarios: 'inventarios',
-  bitacora: 'bitacora', nomina: 'asistencia_nomina', catalogo: 'catalogo_productos' };
+  bitacora: 'bitacora', hectos: 'hectolitros_grupo_modelo', nomina: 'asistencia_nomina', catalogo: 'catalogo_productos' };
 document.addEventListener('click', e => { if (e.target.closest('[data-excel]')) { e.preventDefault(); exportarPantalla(); } });
 // En las pantallas que no usan los filtros de fechas, el botón se pone junto al título
 new MutationObserver(() => {
@@ -3507,6 +3536,7 @@ function previaPrecios(filas) {
 // ---------- Alta rápida de un producto nuevo (desde Recepción) ----------
 async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
   if (!C.datos) { caja.innerHTML = '<p class="suave">Un momento…</p>'; const r = await rpc('cat_productos'); if (r && r.ok) C.datos = r; }
+  if (!PM.lista.length) await cargarPresModelo();
   const deps = ((C.datos || {}).departamentos || []).filter(x => x.activo !== false);
   const esCodigo = /^[0-9A-Za-z-]{4,}$/.test(texto) && /[0-9]/.test(texto);
   const cerveza = (deps.find(x => x.nombre === 'Cerveza') || deps[0] || {}).id;
@@ -3521,6 +3551,7 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
       <div><label>Precio de venta</label><input data-ar="precio" inputmode="decimal"></div>
       <div><label>Envase</label><select data-ar="envase">${['Sin envase', 'Normal', 'Premium'].map(x => `<option>${x}</option>`).join('')}</select></div>
       <div><label>Piezas por caja</label><input data-ar="piezas_por_caja" type="number" min="1" placeholder="Ej. 12, 24"></div>
+      ${htmlPresModelo('arPresModelo', '')}
     </div>
     <div data-armsg></div>
     <div class="pie" style="justify-content:flex-start"><button type="button" class="verde" data-arok>Dar de alta y agregar</button><button type="button" class="sec" data-arno>Cancelar</button></div></div>`;
@@ -3541,6 +3572,8 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
     const r = await conConfirmacion(conf => rpc('guardar_producto', { p_id: null, p_datos: datos, p_confirmar_bajo_costo: conf }));
     b.disabled = false;
     if (!r || !r.ok) { if (!r || r.motivo !== 'cancelado') am.innerHTML = `<div class="msg err">${errorProducto(r)}</div>`; return; }
+    const selPm = caja.querySelector('#arPresModelo');
+    if (selPm && selPm.value) await guardarPresModelo(r.id, selPm.value);
     C.datos = null;   // el catálogo se vuelve a leer la próxima vez
     alGuardar({ id: r.id, codigo: datos.codigo.toUpperCase(), nombre: datos.nombre.toUpperCase(), presentacion: datos.presentacion || null,
       piezas_por_caja: datos.piezas_por_caja ? Number(datos.piezas_por_caja) : null, costo: datos.costo, precio: datos.precio,
@@ -5045,7 +5078,43 @@ async function activarAvisosCelular() {
   } catch (e) { aviso('No se pudo activar: ' + esc(e.message || e)); }
 }
 
-Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores() });
+// ---------- Hectolitros comprados a Grupo Modelo (paso 63) ----------
+// Solo lo que entra por Recepción de mercancía (panel o caja) con proveedor GRUPO MODELO, tipo compra (piezas buenas + rotas).
+// No cuentan reposiciones de rotos, traspasos entre sucursales ni cerveza de otros proveedores.
+async function vistaHectos() {
+  if (!(await prepararFiltros())) return;
+  if (F.desde === F.hasta && F.desde === F.hoy) F.desde = F.hoy.slice(0, 8) + '01';   // de entrada: el mes
+  $('contenido').innerHTML = `<h2>Hectolitros comprados a Grupo Modelo</h2>
+    <p class="suave">Cuenta lo que entra por <b>Recepción de mercancía</b> (en el panel o en la caja) con proveedor <b>GRUPO MODELO</b>, incluidas las piezas rotas.
+      No cuentan las reposiciones de rotos, los traspasos entre sucursales ni la cerveza de otros proveedores.</p>` + htmlFiltros();
+  const dec = (n, d = 2) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const cajasTxt = n => Number(n) % 1 === 0 ? entero(n) : dec(n);
+  activarFiltros(async () => {
+    cargando();
+    const r = await rpc('rep_hectos_modelo', argsFiltro());
+    if (!r || !r.ok) { $('resultado').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
+    const ps = r.presentaciones, tc = ps.reduce((s, x) => s + Number(x.cajas), 0), th = ps.reduce((s, x) => s + Number(x.hectos), 0);
+    const sinPres = r.productos.filter(x => !x.presentacion);
+    $('resultado').innerHTML = `
+      <div class="totales">${totalCaja('Recepciones de Modelo', entero(r.recepciones))}${totalCaja('Cajas', cajasTxt(Math.round(tc * 100) / 100))}${totalCaja('Hectolitros', dec(th))}</div>
+      ${sinPres.length ? `<div class="msg aviso"><b>${sinPres.length} producto${sinPres.length === 1 ? '' : 's'} de Grupo Modelo sin presentación</b> (no se cuentan en los hectolitros):
+        ${sinPres.map(x => `${esc(x.producto)} (${entero(x.piezas)} pz)`).join(', ')}. Ponles su presentación en Catálogo de productos → Editar → "Presentación Modelo".</div>` : ''}
+      <div class="tarjeta"><table><thead><tr><th>Presentación</th><th class="num">Litros por caja</th><th class="num">Hectos por caja</th><th class="num">Cantidad de cajas</th><th class="num">Total en hectos</th></tr></thead>
+      <tbody>${ps.map(x => `<tr${Number(x.piezas) ? '' : ' class="suave"'}><td><b>${esc(x.presentacion)}</b></td><td class="num">${dec(x.litros)}</td><td class="num">${dec(x.hectos_caja, 4)}</td>
+        <td class="num">${cajasTxt(x.cajas)}</td><td class="num">${dec(x.hectos)}</td></tr>`).join('')}
+        <tr><td colspan="3"><b>TOTAL CAJAS / HECTOS</b></td><td class="num"><b>${cajasTxt(Math.round(tc * 100) / 100)}</b></td><td class="num"><b>${dec(th)}</b></td></tr></tbody></table>
+      <p class="suave" style="font-size:13px;margin-bottom:0">Si llegan piezas sueltas (no caja completa), las cajas salen con decimales: 6 Megas = 0.50 cajas.</p></div>
+      ${!F.tienda && r.por_tienda.length > 1 ? `<div class="tarjeta"><h3>Por sucursal</h3><table><thead><tr><th>Sucursal</th><th class="num">Cajas</th><th class="num">Hectolitros</th></tr></thead>
+        <tbody>${r.por_tienda.map(x => `<tr><td>${esc(x.tienda)}</td><td class="num">${cajasTxt(x.cajas)}</td><td class="num">${dec(x.hectos)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.productos.length ? `<details class="tarjeta"><summary><b>Detalle por producto (${r.productos.length})</b></summary>
+        <table><thead><tr><th>Producto</th><th>Presentación</th><th class="num">Piezas</th><th class="num">Cajas</th><th class="num">Hectos</th></tr></thead>
+        <tbody>${r.productos.map(x => `<tr><td>${esc(x.producto)}<br><small class="suave">${esc(x.codigo)}</small></td><td>${x.presentacion ? esc(x.presentacion) : '<span class="neg">Sin presentación</span>'}</td>
+          <td class="num">${entero(x.piezas)}</td><td class="num">${x.cajas == null ? '—' : cajasTxt(x.cajas)}</td><td class="num">${x.hectos == null ? '—' : dec(x.hectos, 3)}</td></tr>`).join('')}</tbody></table></details>`
+        : '<p class="suave">No hay recepciones de Grupo Modelo en esas fechas.</p>'}`;
+  });
+}
+
+Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora
