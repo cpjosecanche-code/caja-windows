@@ -1727,7 +1727,8 @@ function pintarCatalogo(mensaje) {
     <div id="caForm"></div>
     <div class="tarjeta">
       <div class="filtros">
-        <div style="flex:2;min-width:220px"><label>Buscar</label><input id="ctQ" value="${esc(f.q)}" placeholder="Nombre o código"></div>
+        <div style="flex:2;min-width:220px"><label>Buscar</label><div style="display:flex;gap:8px"><input id="ctQ" value="${esc(f.q)}" placeholder="Nombre o código" style="flex:1">
+          ${ESCANER.soporta ? '<button type="button" class="verde" id="ctCam" title="Buscar escaneando con la cámara">📷 Cámara</button>' : ''}</div></div>
         <div><label>Departamento</label><select id="ctDep"><option value="">Todos</option>${deps.map(x => `<option value="${x.id}" ${String(x.id) === f.dep ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></div>
         ${d.tiendas.length > 1 ? `<div><label>Sucursal</label><select id="ctTienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${String(t.id) === f.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>` : ''}
         <div><label>Mostrar</label><select id="ctTipo"><option value="normal">Productos</option><option value="kits">Kits y mayoreo</option><option value="">Todo</option></select></div>
@@ -1790,6 +1791,18 @@ function pintarCatalogo(mensaje) {
   $('ctSelDes').onclick = () => activarProductos([...C.sel], false, 'ctMsg');
   $('ctSelHab').onclick = () => activarProductos([...C.sel], true, 'ctMsg');
   $('ctQ').oninput = e => { f.q = e.target.value; pintarFilas(); };
+  if ($('ctCam')) $('ctCam').onclick = () => abrirCamara({ titulo: 'Apunta al código del producto', alLeer: cod => {
+    // Busca el código escaneado; si es de un producto inactivo, prende "Ver inactivos" para que se vea.
+    const exacto = d.productos.filter(p => String(p.codigo || '').trim() === cod);
+    if (exacto.length && !exacto.some(p => p.activo) && !f.inactivos) { f.inactivos = true; $('ctInact').checked = true; }
+    f.q = cod; $('ctQ').value = cod; pintarFilas();
+    if (!exacto.length) {
+      $('ctMsg').innerHTML = `<div class="msg aviso">No hay ningún producto con el código <b>${esc(cod)}</b>.
+        <button class="verde chico" id="ctAltaCod" style="margin-left:8px">+ Darlo de alta</button></div>`;
+      $('ctAltaCod').onclick = () => { formProducto(null); $('pf_codigo').value = cod; $('caForm').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('pf_nombre').focus(), 450); };
+    } else $('ctMsg').innerHTML = '';
+    $('ctQ').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } });
   $('ctDep').onchange = e => { f.dep = e.target.value; pintarFilas(); };
   if ($('ctTienda')) $('ctTienda').onchange = e => { f.tienda = e.target.value; pintarCatalogo(); };
   $('ctTipo').onchange = e => { f.tipo = e.target.value; pintarFilas(); };
