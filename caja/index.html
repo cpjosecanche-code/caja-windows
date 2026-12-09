@@ -449,6 +449,12 @@ const MENSAJES = {
   cliente_no_encontrado: 'Cliente no encontrado.',
   tarjeta_no_valida: 'El monto con tarjeta no es válido.',
   efectivo_insuficiente: 'No alcanza el efectivo.',
+  // Paso 64: Premio Modelo
+  cupon_no_valido: 'El código de cupón no es válido: escribe el código que salió en la app de Modelo (mínimo 4 letras o números).',
+  cupon_repetido: 'Ese cupón YA se usó en otra venta. No entregues la cerveza.',
+  premio_producto_no_modelo: 'Con Premio Modelo solo se pueden dar productos de Grupo Modelo.',
+  premio_mayoreo: 'El Premio Modelo no se puede usar en ventas de mayoreo.',
+  premio_sin_paso: 'Para cobrar con Premio Modelo falta instalar el paso 64.',
   todavia_no_toca: 'Todavía no toca el retiro de seguridad.',
   retiro_mayor: 'No hay tanto efectivo en la caja (sin contar el fondo). Cuenta de nuevo cuánto vas a sacar.',
   desglose_no_cuadra: 'Los billetes no suman exactamente el monto del retiro.',
@@ -892,7 +898,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.9.1';
+const VERSION_CAJA = '1.10.0';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -956,6 +962,12 @@ async function leerCatalogo() {
       const m = new Map(cs.map(x => [x.id, x.categoria]));
       prods.forEach(p => { if (m.has(p.id)) p.categoria = m.get(p.id); });
     } catch (e) {}   // sin el paso 40: el IEPS se reparte entre todos
+    // Paso 64: productos que se pueden dar con Premio Modelo (cupón de puntos de Grupo Modelo)
+    try {
+      const cm = await leer('productos', 'id', q => q.eq('activo', true).eq('canje_modelo', true));
+      const s = new Set(cm.map(x => x.id));
+      prods.forEach(p => { p.canje_modelo = s.has(p.id); });
+    } catch (e) {}   // sin el paso 64: nadie tiene la casilla y el Premio Modelo no se deja usar
     aplicarDatos(emps, prods, kits, clis, promos, emp, tiendas);
     guardarCache();
 }
@@ -1853,7 +1865,12 @@ function abrirCobro(yaConfirmado) {
       <div class="total-grande">${dinero(total)}</div>
     </div>
     <div class="formas">
-      <button data-f="efectivo" class="sel">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button>
+      <button data-f="efectivo" class="sel">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button><button data-f="premio">🎁 Premio Modelo <kbd>P</kbd></button>
+    </div>
+    <div id="cbPremioW" class="oculto">
+      <div class="msg aviso" style="font-weight:400">Lee el QR del celular del cliente con la app de Modelo y escribe aquí el <b>código de cupón</b> que sale.
+        Los productos no se cobran: los paga Modelo con puntos.${S.deposito.monto ? ` <b>El depósito de envase (${dinero(S.deposito.monto)}) sí se cobra en efectivo.</b>` : ''}</div>
+      <label>Código de cupón (obligatorio)</label><input id="cbCupon" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:1px;font-size:20px">
     </div>
     <div id="cbTarjetaW" class="oculto"><label>Monto que se cobra con tarjeta en la Clip</label><input id="cbTarjeta" inputmode="decimal"></div>
     <div id="cbEfectivoW"><label>Efectivo que entrega el cliente</label><input id="cbRecibido" inputmode="decimal" autofocus>
@@ -1865,20 +1882,29 @@ function abrirCobro(yaConfirmado) {
     <div class="pie"><button class="sec" onclick="cerrarModal()">Regresar <kbd>Esc</kbd></button><button id="cbOk" class="verde grande"><span id="cbOkTxt">Cobrar e imprimir</span> <kbd>Enter</kbd></button></div>`);
   const pintarImp = () => $('cbOkTxt').textContent = $('cbImprimir').checked ? 'Cobrar e imprimir' : 'Cobrar sin ticket';
   $('cbImprimir').onchange = () => { S.imprimirSesion = $('cbImprimir').checked; pintarImp(); }; pintarImp();
-  const efectivoACobrar = () => forma === 'tarjeta' ? 0 : forma === 'combinado' ? Math.max(0, total - num($('cbTarjeta').value)) : total;
+  // Paso 64: con Premio Modelo solo se cobra en efectivo el depósito de envase (si hay)
+  const efectivoACobrar = () => forma === 'tarjeta' ? 0 : forma === 'premio' ? S.deposito.monto
+    : forma === 'combinado' ? Math.max(0, total - num($('cbTarjeta').value)) : total;
   const actualizar = () => {
     const ef = efectivoACobrar(), rec = num($('cbRecibido').value);
-    $('cbEfectivoW').classList.toggle('oculto', forma === 'tarjeta');
+    $('cbEfectivoW').classList.toggle('oculto', forma === 'tarjeta' || (forma === 'premio' && !(ef > 0)));
     $('cbTarjetaW').classList.toggle('oculto', forma !== 'combinado');
-    if (forma === 'tarjeta') $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">Cobra ${dinero(total)} en la Clip</span>`;
+    $('cbPremioW').classList.toggle('oculto', forma !== 'premio');
+    if (forma === 'premio' && !(ef > 0)) $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">🎁 Premio Modelo: ${dinero(prod)} · no se cobra</span>`;
+    else if (forma === 'tarjeta') $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">Cobra ${dinero(total)} en la Clip</span>`;
     else if (rec >= ef && ef > 0) $('cbCambio').textContent = 'Cambio: ' + dinero(rec - ef);
     else $('cbCambio').innerHTML = ef > 0 ? `<span style="font-size:20px;color:var(--suave)">Efectivo a cobrar: ${dinero(ef)}</span>` : '';
   };
   const elegirForma = f => {
+    if (f === 'premio') {   // Paso 64: solo productos de Grupo Modelo y nunca mayoreo
+      const no = problemaPremio(esMayoreo);
+      if (no) { msg('cbMsg', no); return; }
+    }
+    msg('cbMsg', '');
     forma = f;
     $('modal').querySelectorAll('.formas button').forEach(x => x.classList.toggle('sel', x.dataset.f === f));
     actualizar();
-    (forma === 'combinado' ? $('cbTarjeta') : forma === 'efectivo' ? $('cbRecibido') : $('cbOk')).focus();
+    (forma === 'combinado' ? $('cbTarjeta') : forma === 'efectivo' ? $('cbRecibido') : forma === 'premio' ? $('cbCupon') : $('cbOk')).focus();
   };
   $('modal').querySelectorAll('.formas button').forEach(b => b.onclick = () => elegirForma(b.dataset.f));
   $('modal').querySelectorAll('.rapidos button').forEach(b => b.onclick = () => {
@@ -1894,7 +1920,12 @@ function abrirCobro(yaConfirmado) {
   // Teclas del cobro: E, T y C eligen la forma de pago; Enter cobra
   $('modal').onkeydown = e => {
     if (e.ctrlKey || e.altKey || e.metaKey || /^(SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado' }[e.key.toLowerCase()];
+    // El código de cupón lleva letras: ahí las teclas E, T, C, P e I se escriben (no cambian la forma de pago)
+    if (e.target.id === 'cbCupon') {
+      if (e.key === 'Enter') { e.preventDefault(); if (S.deposito.monto > 0 && !$('cbRecibido').value.trim()) $('cbRecibido').focus(); else $('cbOk').click(); }
+      return;
+    }
+    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado', p: 'premio' }[e.key.toLowerCase()];
     if (f) { e.preventDefault(); elegirForma(f); return; }
     if (e.key.toLowerCase() === 'i') { e.preventDefault(); $('cbImprimir').checked = !$('cbImprimir').checked; S.imprimirSesion = $('cbImprimir').checked; pintarImp(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
@@ -1906,13 +1937,29 @@ function abrirCobro(yaConfirmado) {
 
   $('cbOk').onclick = async () => {
     if ($('cbOk').disabled || S.cobrando) return;
+    // Paso 64: Premio Modelo → cupón obligatorio, que no se haya usado (aquí y en la nube) y depósito en efectivo
+    let cupon = null;
+    if (forma === 'premio') {
+      const no = problemaPremio(esMayoreo);
+      if (no) { msg('cbMsg', no); return; }
+      cupon = limpiarCupon($('cbCupon').value);
+      if (!cupon) { msg('cbMsg', MENSAJES.cupon_no_valido); $('cbCupon').focus(); return; }
+      if (S.deposito.monto > 0 && !(num($('cbRecibido').value) >= S.deposito.monto)) {
+        msg('cbMsg', `Cobra el depósito de envase en efectivo: ${dinero(S.deposito.monto)}.`); $('cbRecibido').focus(); return;
+      }
+      $('cbOk').disabled = true; msg('cbMsg', 'Revisando el cupón…', 'aviso');
+      const u = cuponUsadoAqui(cupon) || await cuponUsadoNube(cupon);
+      if ($('cbOk')) $('cbOk').disabled = false;
+      if (u) { msg('cbMsg', textoCuponUsado(u)); $('cbCupon').select(); return; }
+      msg('cbMsg', '');
+    }
     $('cbOk').disabled = true;
     S.cobrando = true; S.cobroPend = { id: idCobro, firma };
     const txtBoton = $('cbOkTxt').textContent; $('cbOkTxt').textContent = 'Cobrando… espera';
     const soltar = () => { S.cobrando = false; if ($('cbOkTxt')) $('cbOkTxt').textContent = txtBoton; };
     setTimeout(soltar, 20000);   // por si algo falla: la ventana nunca se queda trabada (la nube espera máximo 12 s)
     const tarjeta = forma === 'tarjeta' ? total : forma === 'combinado' ? num($('cbTarjeta').value) : 0;
-    const recibido = forma === 'tarjeta' ? null : num($('cbRecibido').value);
+    const recibido = forma === 'tarjeta' || (forma === 'premio' && !(S.deposito.monto > 0)) ? null : num($('cbRecibido').value);
     const renglones = S.lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad, sin_envase: l.sin_envase }));
     const aut = esMayoreo ? leerAutorizacion('cba') : {};
     let r = null;
@@ -1922,10 +1969,11 @@ function abrirCobro(yaConfirmado) {
     if (enLinea && !RED.sin22) {
       r = await rpc('caja_subir', { p_id_local: idCobro, p_tipo: 'venta', p_hecha_en: null, p_datos: {
         turno_id: S.estado.turno.id, renglones, cliente: S.cliente ? S.cliente.id : null, tarjeta, recibido,
-        total_caja: total, autoriza: aut.p_autoriza || null, nip_autoriza: aut.p_nip_autoriza || null } });
+        total_caja: total, autoriza: aut.p_autoriza || null, nip_autoriza: aut.p_nip_autoriza || null, ...(cupon ? { cupon_premio: cupon } : {}) } });
       if (r && r.motivo === 'sin_funcion') RED.sin22 = true;   // todavía no está instalado el paso 22
     }
-    if (enLinea && RED.sin22) r = await rpc('cobrar', { p_turno: S.estado.turno.id, p_renglones: renglones,
+    if (enLinea && RED.sin22 && cupon) r = { ok: false, motivo: 'premio_sin_paso' };
+    else if (enLinea && RED.sin22) r = await rpc('cobrar', { p_turno: S.estado.turno.id, p_renglones: renglones,
       p_cliente: S.cliente ? S.cliente.id : null, p_tarjeta: tarjeta, p_recibido: recibido, ...aut });
     soltar();
     // Respuesta segura de la nube (cobrada o rechazada): ese id ya no se reutiliza
@@ -1940,7 +1988,7 @@ function abrirCobro(yaConfirmado) {
         autSI = await autorizarSinInternet('cba', 'cbMsg');
         if (!autSI) { $('cbOk').disabled = false; return; }
       }
-      r = cobrarSinInternet(idCobro, { renglones, tarjeta, recibido, total, prod, cliente: S.cliente ? S.cliente.id : null, local, ...(autSI || {}) });
+      r = cobrarSinInternet(idCobro, { renglones, tarjeta, recibido, total, prod, cliente: S.cliente ? S.cliente.id : null, local, cupon, ...(autSI || {}) });
       if (local && r.ok && !RED.sin) setTimeout(() => subirPendientes(), 50);   // sube por detrás; el ticket ya salió
     }
     $('cbOk').disabled = false;
@@ -1948,7 +1996,8 @@ function abrirCobro(yaConfirmado) {
     if (!r.ok) {
       if (r.motivo === 'retiro_pendiente') { cerrarModal(); pintarAvisoRetiro({ aviso: true, bloqueado: true, monto: r.monto_retiro }); abrirRetiro(); return; }
       if (r.motivo === 'turno_no_abierto') { cerrarModal(); salirAEmpleados(); return; }
-      msg('cbMsg', textoError(r) + (r.falta_efectivo ? ' Debe entregar al menos ' + dinero(r.falta_efectivo) + '.' : ''));
+      msg('cbMsg', r.motivo === 'cupon_repetido' ? textoCuponUsado(r)
+        : textoError(r) + (r.producto ? ' (' + r.producto + ')' : '') + (r.falta_efectivo ? ' Debe entregar al menos ' + dinero(r.falta_efectivo) + '.' : ''));
       return;
     }
     const cliente = S.cliente, conTicket = $('cbImprimir').checked;
@@ -1962,12 +2011,48 @@ function abrirCobro(yaConfirmado) {
     // Se muestra al lado, sin ventana: el cajero puede escanear la siguiente venta de inmediato
     $('ultimaVenta').innerHTML = `<div class="suave">Venta ${esc(verFolio(r.folio))} cobrada${r.sin_internet ? ' · sin internet' : ''}</div>
       ${r.tarjeta > 0 ? `<div>Tarjeta (Clip): <b>${dinero(r.tarjeta)}</b></div>` : ''}
-      <div class="cambio" style="font-size:34px;margin:4px 0">${r.efectivo > 0 ? 'Cambio: ' + dinero(r.cambio) : '✔ Pagado'}</div>
+      ${Number(r.premio) > 0 ? `<div>🎁 Premio Modelo · cupón <b>${esc(r.cupon || cupon || '')}</b></div>` : ''}
+      <div class="cambio" style="font-size:34px;margin:4px 0">${r.efectivo > 0 ? 'Cambio: ' + dinero(r.cambio) : Number(r.premio) > 0 ? '✔ Entrega el premio' : '✔ Pagado'}</div>
       ${r.deposito > 0 ? `<div class="suave">Depósito ${dinero(r.deposito)}: entrega el ticket, tiene 3 días para regresar envases.</div>` : ''}
       <button class="sec" onclick="imprimirUltimo()" style="padding:6px 12px">🧾 Imprimir ticket <kbd>Alt+T</kbd></button>`;
     $('ultimaVenta').classList.remove('oculto');
     $('scan').focus();
   };
+}
+
+// ---------- Paso 64: Premio Modelo (cupón QR de la dinámica de puntos de Grupo Modelo) ----------
+// El código se guarda en mayúsculas y sin espacios (así lo compara la nube).
+function limpiarCupon(t) { const c = String(t || '').toUpperCase().replace(/\s+/g, ''); return c.length >= 4 && c.length <= 40 ? c : null; }
+// ¿Se puede pagar ESTA venta con premio? Devuelve el motivo si no.
+function problemaPremio(esMayoreo) {
+  if (esMayoreo) return MENSAJES.premio_mayoreo;
+  const no = [...new Set(S.lineas.filter(l => !(S.porId.get(l.producto_id) || {}).canje_modelo).map(l => l.nombre))];
+  return no.length ? `Con Premio Modelo solo se pueden dar productos de Grupo Modelo. Quita: ${no.join(', ')}. Cóbralo en otro ticket.` : null;
+}
+// Cupón ya usado en esta caja (ventas de este turno que guardó la caja, sin contar las canceladas completas)
+function cuponUsadoAqui(cupon) {
+  const hechas = leerLS('caja-hechas', []);
+  const canceladas = new Set(hechas.filter(o => o.tipo === 'cancelacion' && o.datos && o.datos.completa).map(o => o.datos.venta_id_local || o.datos.venta_id));
+  const h = hechas.find(o => o.tipo === 'venta' && o.estado !== 'rechazada' && o.datos && o.datos.cupon_premio === cupon
+    && !canceladas.has(o.id) && !(o.venta_id && canceladas.has(o.venta_id)));
+  if (h) return { usado: true, folio: h.folio || h.folio_local, fecha: h.hecha_en, aqui: true };
+  const snap = datosSI(), v = snap && (snap.ventas || []).find(x => String(x.cupon_premio || '').toUpperCase() === cupon && x.estado !== 'cancelada');
+  return v ? { usado: true, folio: v.folio, fecha: v.creado_en, aqui: true } : null;
+}
+// Cupón ya usado en cualquier tienda (pregunta a la nube; sin internet o si tarda más de 4 s, se sigue)
+async function cuponUsadoNube(cupon) {
+  if (RED.sin) return null;
+  try {
+    const q = sb.rpc('cupon_premio_usado', { p_cupon: cupon });
+    const { data, error } = await (q && typeof q.abortSignal === 'function' && window.AbortSignal && AbortSignal.timeout
+      ? q.abortSignal(AbortSignal.timeout(4000)) : q);
+    return !error && data && data.ok && data.usado ? data : null;
+  } catch (e) { return null; }
+}
+function textoCuponUsado(u) {
+  // (msg ya escapa el texto)
+  return `⛔ Ese cupón YA se usó: ticket ${verFolio(u.folio, u.caja_num)}${u.tienda ? ' en ' + u.tienda : u.aqui ? ' en esta caja' : ''}`
+    + `${u.fecha ? ' el ' + fechaHora(u.fecha) : ''}. No entregues la cerveza. Si crees que es un error, avisa al encargado.`;
 }
 
 // =====================================================================
@@ -2146,6 +2231,8 @@ function imprimirVenta(r, lineas, cliente, reimpresion) {
     ${r.deposito > 0 ? `<tr><td>Depósito de envase</td><td class="r">${dinero(r.deposito)}</td></tr>
       <tr><td colspan="2" style="font-size:.9em">&nbsp;(${esc(r.deposito_detalle || '')})</td></tr>` : ''}
     <tr><td class="b gr">TOTAL</td><td class="r b gr">${dinero(r.total)}</td></tr>
+    ${Number(r.premio) > 0 ? `<tr><td>Premio Modelo</td><td class="r">${dinero(r.premio)}</td></tr>
+      <tr><td colspan="2">&nbsp;Cupón: ${esc(r.cupon || '')}</td></tr>` : ''}
     ${r.tarjeta > 0 ? `<tr><td>Tarjeta</td><td class="r">${dinero(r.tarjeta)}</td></tr>` : ''}
     ${r.efectivo > 0 ? `<tr><td>Efectivo</td><td class="r">${dinero(r.recibido)}</td></tr><tr><td>Cambio</td><td class="r">${dinero(r.cambio)}</td></tr>` : ''}
     </table>
@@ -2704,7 +2791,7 @@ async function abrirVentas() {
   // Etapa 3c: sin internet (o con cosas sin subir) se ven las ventas guardadas en esta computadora
   let ventas, renglones, si = await guardarEnComputadora();
   if (!si) try {
-    ventas = await leer('ventas', 'id,folio,creado_en,cliente_id,total,total_productos,total_depositos,pago_efectivo,pago_tarjeta,recibido,cambio,estado,forma_pago',
+    ventas = await leer('ventas', 'id,folio,creado_en,cliente_id,total,total_productos,total_depositos,pago_efectivo,pago_tarjeta,pago_premio,cupon_premio,recibido,cambio,estado,forma_pago',
       q => q.eq('turno_id', S.estado.turno.id).order('folio', { ascending: false }));
     renglones = ventas.length ? await leer('venta_renglones', 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase,piezas_por_unidad',
       q => q.in('venta_id', ventas.map(v => v.id))) : [];
@@ -2740,7 +2827,8 @@ async function abrirVentas() {
     imprimirVenta({ folio: v.folio, fecha: v.creado_en, total_productos: v.total_productos, deposito: v.total_depositos, sin_internet: v.local && !v.id,
       deposito_detalle: v.local ? (v.deposito_detalle || '') : dep ? dep.descripcion.replace('Depósito de envase: ', '') : '',
       deposito_vence: v.deposito && v.deposito.vence_en ? v.deposito.vence_en : new Date(new Date(v.creado_en).getTime() + S.estado.configuracion.dias_devolucion_envase * 864e5),
-      total: v.total, tarjeta: v.pago_tarjeta, efectivo: v.pago_efectivo, recibido: v.recibido, cambio: v.cambio },
+      total: v.total, tarjeta: v.pago_tarjeta, efectivo: v.pago_efectivo, recibido: v.recibido, cambio: v.cambio,
+      premio: v.pago_premio, cupon: v.cupon_premio },
       v.local ? (v.lineas || []) : rs.filter(r => r.tipo === 'producto').map(r => ({ nombre: r.descripcion, cantidad: r.cantidad, precio: r.precio_unitario })),
       S.clientes.find(c => c.id === v.cliente_id && c.id !== S.publicoId), true);
   });
@@ -2760,18 +2848,24 @@ function cantRenglon(r, n = r.cantidad) {
 // Cómo se pagó un ticket
 function textoPago(v) {
   const ef = Number(v.pago_efectivo), tj = Number(v.pago_tarjeta);
+  if (Number(v.pago_premio) > 0) return '🎁 Premio Modelo' + (v.cupon_premio ? `<br><small class="suave">cupón ${esc(v.cupon_premio)}</small>` : '')
+    + (ef > 0 ? `<br><small class="suave">depósito en ef. ${dinero(ef)}</small>` : '');
   return tj <= 0 ? 'Efectivo' : ef <= 0 ? 'Tarjeta (Clip)' : `Combinado<br><small class="suave">ef. ${dinero(ef)} · Clip ${dinero(tj)}</small>`;
 }
 // Cambiar la forma de pago de un ticket del turno (paso 45). No cambia el total ni el inventario.
 function cambiarPago(v) {
-  const total = Number(v.total), actual = Number(v.pago_tarjeta) <= 0 ? 'efectivo' : Number(v.pago_efectivo) <= 0 ? 'tarjeta' : 'combinado';
+  const total = Number(v.total), actual = Number(v.pago_premio) > 0 ? 'premio'
+    : Number(v.pago_tarjeta) <= 0 ? 'efectivo' : Number(v.pago_efectivo) <= 0 ? 'tarjeta' : 'combinado';
+  const prodV = Number(v.total_productos != null ? v.total_productos : total) || 0;   // con premio, el depósito queda en efectivo
   let forma = actual === 'efectivo' ? 'tarjeta' : 'efectivo';
   abrirModal(`<h2>Cambiar pago — folio ${esc(verFolio(v.folio))}</h2>
     <div class="totales"><div><span>Total del ticket</span><b>${dinero(total)}</b></div>
       <div><span>Se registró como</span><b>${textoPago(v).replace(/<br>.*/, '')}</b></div>
       ${actual === 'combinado' ? `<div><span></span><span class="suave">efectivo ${dinero(v.pago_efectivo)} · Clip ${dinero(v.pago_tarjeta)}</span></div>` : ''}</div>
     <label>¿Cómo pagó de verdad el cliente?</label>
-    <div class="formas"><button data-f="efectivo">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button></div>
+    <div class="formas"><button data-f="efectivo">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button><button data-f="premio">🎁 Premio Modelo <kbd>P</kbd></button></div>
+    <div id="cpPrW" class="oculto"><label>Código de cupón que salió en la app de Modelo</label>
+      <input id="cpCupon" autocomplete="off" spellcheck="false" value="${esc(v.cupon_premio || '')}" style="text-transform:uppercase;max-width:320px"></div>
     <div id="cpTjW" class="oculto"><label>Lo que se cobró con la Clip</label><input id="cpTj" inputmode="decimal" placeholder="$" style="max-width:200px">
       <div class="suave" id="cpEf"></div></div>
     <div class="msg aviso" style="font-weight:400" id="cpEfecto"></div>
@@ -2779,38 +2873,50 @@ function cambiarPago(v) {
     ${htmlAutorizacion('cpa', 'el encargado o el propietario')}
     <div id="cpMsg"></div>
     <div class="pie"><button class="sec" onclick="abrirVentas()">Regresar</button><button class="verde" id="cpOk">Cambiar pago e imprimir</button></div>`);
-  const tj = () => forma === 'efectivo' ? 0 : forma === 'tarjeta' ? total : Math.round(num($('cpTj').value) * 100) / 100;
+  const tj = () => forma === 'efectivo' || forma === 'premio' ? 0 : forma === 'tarjeta' ? total : Math.round(num($('cpTj').value) * 100) / 100;
+  const pr = () => forma === 'premio' ? prodV : 0;
+  const r2c = x => Math.round(x * 100) / 100;
   const pintar = () => {
     $('modal').querySelectorAll('.formas button').forEach(b => b.classList.toggle('sel', b.dataset.f === forma));
     $('cpTjW').classList.toggle('oculto', forma !== 'combinado');
-    const t = tj(), ef = Math.round((total - t) * 100) / 100, dEf = Math.round((ef - Number(v.pago_efectivo)) * 100) / 100;
+    $('cpPrW').classList.toggle('oculto', forma !== 'premio');
+    const t = tj(), p = pr(), ef = r2c(total - t - p);
+    const dEf = r2c(ef - Number(v.pago_efectivo)), dTj = r2c(t - Number(v.pago_tarjeta)), dPr = r2c(p - Number(v.pago_premio || 0));
     if (forma === 'combinado') $('cpEf').textContent = t > 0 && t < total ? `Efectivo: ${dinero(ef)}` : `Escribe una cantidad mayor a $0 y menor a ${dinero(total)}.`;
-    $('cpEfecto').innerHTML = forma === actual && forma !== 'combinado' ? 'Es la misma forma de pago con la que ya está registrado.'
-      : dEf === 0 ? 'El efectivo esperado de la caja no cambia.'
-      : `En la caja deberá haber <b>${dinero(Math.abs(dEf))} ${dEf < 0 ? 'MENOS' : 'MÁS'}</b> de efectivo, y en la Clip ${dinero(Math.abs(dEf))} ${dEf < 0 ? 'más' : 'menos'}.`;
+    const cambio = (d, en) => `${en} <b>${dinero(Math.abs(d))} ${d < 0 ? 'MENOS' : 'MÁS'}</b>`;
+    const partes = [dEf ? cambio(dEf, 'en el efectivo de la caja') : '', dTj ? cambio(dTj, 'en la Clip') : '', dPr ? cambio(dPr, 'en Premios Modelo') : ''].filter(Boolean);
+    $('cpEfecto').innerHTML = forma === actual && forma !== 'combinado' && forma !== 'premio' ? 'Es la misma forma de pago con la que ya está registrado.'
+      : !partes.length ? 'El efectivo esperado de la caja no cambia.'
+      : 'Deberá haber ' + partes.join(', y ') + '.' + (forma === 'premio' && Number(v.total_depositos) > 0 ? ' El depósito de envase se queda en efectivo.' : '');
   };
-  $('modal').querySelectorAll('.formas button').forEach(b => b.onclick = () => { forma = b.dataset.f; pintar(); if (forma === 'combinado') $('cpTj').focus(); });
+  const elegir = f => { forma = f; pintar(); if (f === 'combinado') $('cpTj').focus(); if (f === 'premio') $('cpCupon').focus(); };
+  $('modal').querySelectorAll('.formas button').forEach(b => b.onclick = () => elegir(b.dataset.f));
   $('cpTj').oninput = pintar;
   $('modal').onkeydown = e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'INPUT') return;
-    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado' }[e.key.toLowerCase()];
-    if (f) { e.preventDefault(); forma = f; pintar(); if (f === 'combinado') $('cpTj').focus(); }
+    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado', p: 'premio' }[e.key.toLowerCase()];
+    if (f) { e.preventDefault(); elegir(f); }
   };
   pintar();
   $('cpOk').onclick = async () => {
     if (forma === 'combinado' && !(tj() > 0 && tj() < total)) { msg('cpMsg', 'Escribe lo que se cobró con la Clip.'); $('cpTj').focus(); return; }
+    const cupon = forma === 'premio' ? limpiarCupon($('cpCupon').value) : null;
+    if (forma === 'premio' && !cupon) { msg('cpMsg', MENSAJES.cupon_no_valido); $('cpCupon').focus(); return; }
     $('cpOk').disabled = true;
     const r = await rpc('cambiar_forma_pago', { p_turno: S.estado.turno.id, p_venta: v.id, p_forma: forma,
-      p_tarjeta: forma === 'combinado' ? tj() : null, p_motivo: $('cpMotivo').value.trim() || null, ...leerAutorizacion('cpa') });
+      p_tarjeta: forma === 'combinado' ? tj() : null, p_motivo: $('cpMotivo').value.trim() || null, ...leerAutorizacion('cpa'),
+      ...(cupon ? { p_cupon: cupon } : {}) });
     if ($('cpOk')) $('cpOk').disabled = false;
     if (!r || !r.ok) {
       msg('cpMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 45 en Supabase.'
-        : r && r.motivo === 'tarjeta_no_valida' ? `Lo de la Clip debe ser mayor a $0 y menor a ${dinero(total)}.` : textoError(r));
+        : r && r.motivo === 'tarjeta_no_valida' ? `Lo de la Clip debe ser mayor a $0 y menor a ${dinero(total)}.`
+        : r && r.motivo === 'cupon_repetido' ? textoCuponUsado(r) : textoError(r) + (r && r.producto ? ' (' + r.producto + ')' : ''));
       if (!MODO_DUENO && $('cpaNip')) $('cpaNip').value = '';
       return;
     }
     imprimirSalida('CAMBIO DE FORMA DE PAGO', [['Ticket (folio)', verFolio(r.folio)], ['Total', dinero(r.total)],
       ['Antes', r.antes], ['Ahora', r.despues], ['Efectivo', dinero(r.efectivo)], ['Tarjeta (Clip)', dinero(r.tarjeta)],
+      ...(Number(r.premio) > 0 ? [['Premio Modelo', dinero(r.premio)], ['Cupón', r.cupon || '']] : []),
       ['Cajero', r.cajero || ''], ['Autorizó', r.autorizo || ''], ...($('cpMotivo').value.trim() ? [['Motivo', $('cpMotivo').value.trim()]] : [])]);
     abrirModal(`<h2>Pago corregido</h2>
       <div class="msg ok">Ticket ${esc(verFolio(r.folio))}: ${esc(r.antes)} → <b>${esc(r.despues)}</b>. El Corte X y el corte ya lo toman en cuenta.</div>
@@ -2849,7 +2955,8 @@ function cancelarVenta(v, renglones, si) {
     const c = cuentaCancelacion(v, q);
     $('caCuenta').innerHTML = `<div class="msg ok" style="font-weight:400">Se devuelve <b>${dinero(c.total)}</b>`
       + ` (productos ${dinero(c.productos)}${c.deposito ? ` + depósito ${dinero(c.deposito)}` : ''}):`
-      + ` en efectivo <b>${dinero(c.efectivo)}</b>${c.tarjeta ? `, a la tarjeta (Clip) <b>${dinero(c.tarjeta)}</b>` : ''}.</div>`;
+      + ` en efectivo <b>${dinero(c.efectivo)}</b>${c.tarjeta ? `, a la tarjeta (Clip) <b>${dinero(c.tarjeta)}</b>` : ''}`
+      + `${c.premio ? `; lo del Premio Modelo (${dinero(c.premio)}) no se devuelve en dinero` : ''}.</div>`;
   };
   if (!local) {
     $('caTodo').onclick = () => { document.querySelectorAll('.caq').forEach(i => i.value = i.dataset.max); pintarCuenta(); };
@@ -2878,10 +2985,10 @@ function cancelarVenta(v, renglones, si) {
     encolar('cancelacion', { turno_id: S.estado.turno.id, ...(v.id_local ? { venta_id_local: v.id_local } : { venta_id: v.id }),
       ...(q ? { renglones: [...q].map(([renglon_id, cantidad]) => ({ renglon_id, cantidad })) } : {}),
       causa, motivo_rapido: $('caMotivo').value || null, ...a,
-      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, productos: c.productos, deposito: c.deposito,
+      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, devolver_premio: c.premio, productos: c.productos, deposito: c.deposito,
       deposito_nuevo: c.deposito_nuevo, completa: c.completa, folio_caja: String(v.folio) });
     return { ok: true, sin_internet: true, folio: v.folio, tipo: c.completa ? 'completa' : 'parcial', productos: c.productos, deposito: c.deposito,
-      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta };
+      devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, devolver_premio: c.premio };
   };
   $('caOk').onclick = async () => {
     if ($('caOk').disabled) return;
@@ -2901,11 +3008,14 @@ function cancelarVenta(v, renglones, si) {
     if (!r.ok) { msg('caMsg', textoError(r)); return; }
     imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL') + (r.sin_internet ? ' (SIN INTERNET)' : ''),
       [['Venta (folio)', verFolio(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
-       ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)], ['Causa', $('caCausa').value],
+       ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)],
+       ...(Number(r.devolver_premio) > 0 ? [['Premio Modelo (no se devuelve)', dinero(r.devolver_premio)]] : []), ['Causa', $('caCausa').value],
        ...(r.sin_internet ? [['Autorizó', nombreDe($('caaQuien') && $('caaQuien').value)]] : [])]);
     abrirModal(`<h2>Cancelación registrada${r.sin_internet ? ' sin internet' : ''}</h2>
       ${r.devolver_efectivo > 0 ? `<div class="cambio">Devuelve ${dinero(r.devolver_efectivo)}</div>` : ''}
       ${r.devolver_tarjeta > 0 ? `<div class="msg aviso">Haz la devolución de ${dinero(r.devolver_tarjeta)} a la tarjeta desde la Clip.</div>` : ''}
+      ${Number(r.devolver_premio) > 0 ? `<div class="msg aviso" style="font-weight:400">🎁 Lo pagado con Premio Modelo (${dinero(r.devolver_premio)}) <b>no se devuelve en dinero</b>.
+        ${r.tipo === 'completa' ? 'El cupón queda libre para volver a usarse.' : ''}</div>` : ''}
       ${r.sin_internet ? '<div class="msg aviso" style="font-weight:400">Quedó guardada en esta computadora: se sube sola cuando regrese el internet.</div>' : ''}
       <div class="pie"><button autofocus onclick="cerrarModal()">Listo</button></div>`);
   };
@@ -2992,16 +3102,19 @@ function cuentaCorteX(r) {
     ['− Retiros', r.retiros], ['− Gastos de la caja', r.gastos], ['− Pagos a proveedor', r.proveedores]];
   // Resumen de lo vendido (solo informa; la cuenta del efectivo es la de abajo)
   const dsg = desgloseVentas(r);   // productos y depósitos de envase, cada uno en efectivo y con tarjeta (29 nov)
+  const conPr = !!k && k.premio !== undefined, pr = conPr ? v(k.premio) : 0;   // Paso 64: Premio Modelo (no es dinero)
   const resumen = [['Tickets', String(r.ventas || 0)], ['Vendido (productos)', dinero(r.vendido)],
     ...(dsg.exacto ? [['· En efectivo', dinero(dsg.prodEf)], ['· Con tarjeta', dinero(dsg.prodTj)]] : []),
+    ...(conPr ? [['· Con Premio Modelo (cupones)', dinero(pr)]] : []),
     ['Depósitos de envase cobrados', dinero(dsg.dep)],
     ...(dsg.exacto ? [['· En efectivo', dinero(dsg.depEf)], ['· Con tarjeta', dinero(dsg.depTj)]]
                    : [['· Efectivo / tarjeta: falta instalar el paso 46', '—']]),
-    ['Total cobrado (productos + depósitos)', dinero(dsg.efe + dsg.tj)],
-    ['· En efectivo', dinero(dsg.efe)], ['· Con tarjeta', dinero(dsg.tj)],
+    ['Total cobrado (productos + depósitos)', dinero(dsg.efe + dsg.tj + pr)],
+    ['· En efectivo', dinero(dsg.efe)], ['· Con tarjeta', dinero(dsg.tj)], ...(conPr ? [['· Con Premio Modelo (cupones)', dinero(pr)]] : []),
     ...(sep ? [['Devuelto a clientes (efectivo)', dinero(k.devoluciones_clientes)]] : [])];
   return { cuenta: c, resumen, debe: k ? k.debe_haber : r.efectivo_esperado, tarjeta: k ? k.tarjeta : r.tarjeta,
-           cobrosTj: k ? k.cobros_tarjeta : null, cambios: k ? v(k.cambios_pago) : 0, aprox: !k };
+           cobrosTj: k ? k.cobros_tarjeta : null, cambios: k ? v(k.cambios_pago) : 0, aprox: !k,
+           conPr, premio: pr, cobrosPr: conPr ? v(k.cobros_premio) : 0 };
 }
 function abrirCorteX() {
   abrirModal(`<h2>Corte X</h2>
@@ -3056,6 +3169,9 @@ function abrirCorteX() {
         <input id="cxClip" inputmode="decimal" placeholder="$" style="max-width:200px"></div><div id="cxClipMsg" style="flex:2"></div></div>
       <div class="msg aviso" style="font-weight:400">Compáralo con la terminal Clip. Si sobra en uno y falta en el otro, casi siempre es un cobro registrado con la forma de pago equivocada:
         corrígelo en <b>Ventas (Alt+V) → Cambiar pago</b>.${x.cambios ? ` En este turno ya se cambió el pago de ${x.cambios} ticket${x.cambios === 1 ? '' : 's'}.` : ''}</div>
+      ${x.conPr ? `<h3 style="margin:14px 0 4px;font-size:17px">🎁 Premios Modelo (cupones)</h3>
+      <table><tr><td>Entregado con cupón (ya sin cancelaciones)<br><small class="suave">${x.cobrosPr} cupón${x.cobrosPr == 1 ? '' : 'es'} · no es dinero: no cuenta en el efectivo ni en la Clip</small></td>
+        <td class="num"><b>${dinero(x.premio)}</b></td></tr></table>` : ''}
       <details style="margin-top:10px"><summary><b>Solo para información</b> <span class="suave">(no se suma ni se resta)</span></summary>
         <table style="margin-top:6px">${info.map(([t, m, n]) => `<tr><td>${esc(t)}<br><small class="suave">${esc(n)}</small></td><td class="num">${esc(m)}</td></tr>`).join('')}</table>
         ${det.length ? `<table style="margin-top:6px"><thead><tr><th>Hora</th><th>Producto quitado</th><th class="num">Piezas</th><th class="num">Importe</th></tr></thead><tbody>
@@ -3078,6 +3194,7 @@ function abrirCorteX() {
       ['VENTAS', ''], ...x.resumen,
       ['EFECTIVO', ''], ...x.cuenta.map(([t, m]) => [t, dinero(m)]), ['= DEBE HABER', dinero(x.debe)],
       ['TARJETA (Clip)', dinero(x.tarjeta)],
+      ...(x.conPr ? [['PREMIOS MODELO', `${dinero(x.premio)} (${x.cobrosPr} cupones)`]] : []),
       ...($('cxClip') && $('cxClip').value.trim() ? [['Terminal Clip (capturado)', dinero(num($('cxClip').value))],
         ['Diferencia Clip', dinero(Math.round((num($('cxClip').value) - Number(x.tarjeta || 0)) * 100) / 100)]] : []),
       ...(sy.pendientes ? [['OJO: sin subir', sy.pendientes + ' operaciones']] : []),
@@ -3122,6 +3239,8 @@ async function abrirCorte() {
       <div><label>Total del cierre de lote de la terminal (Clip)</label><input id="coClip" inputmode="decimal" placeholder="$" value="${tjSis === 0 ? '0' : ''}"></div>
     </div>
     <div id="coTjAviso"></div>
+    ${tj && tj.ok && Number(tj.cupones) > 0 ? `<div class="msg aviso" style="font-weight:400">🎁 <b>Premios Modelo:</b> ${tj.cupones} cupón${Number(tj.cupones) === 1 ? '' : 'es'} por ${dinero(tj.premio)}.
+      No es dinero: no lo cuentes en el efectivo ni en la Clip.</div>` : ''}
     ${sinRed ? '<label>Nota para el propietario (opcional)</label><input id="coNota" placeholder="Por ejemplo: se fue el internet a las 8 pm">' : ''}
     ${cfg.segundo_conteo_en_corte && !sinRed ? `<details style="margin-top:10px"><summary><b>Segundo conteo (encargado)</b></summary>
       <label>Total que contó el encargado</label><input id="coSeg" inputmode="decimal">
@@ -3650,10 +3769,12 @@ function ventasTurnoSI() {
   for (const o of hechas.filter(x => x.tipo === 'venta')) {
     if (o.venta_id && vs.some(v => v.id === o.venta_id)) continue;
     const d = o.datos, tot = r2(d.total_caja), tj = r2(Math.min(Number(d.tarjeta || 0), tot)), dep = r2(d.deposito_caja);
+    const pr = d.cupon_premio ? r2(d.productos_caja != null ? d.productos_caja : tot - dep) : 0;   // Paso 64
     vs.unshift({ local: true, id_local: o.id, id: o.venta_id || null, folio: o.folio || o.folio_local, folio_local: o.folio_local,
       creado_en: o.hecha_en, cliente_id: d.cliente, total: tot, total_productos: d.productos_caja != null ? r2(d.productos_caja) : r2(tot - dep),
-      total_depositos: dep, pago_tarjeta: tj, pago_efectivo: r2(tot - tj), recibido: d.recibido, estado: 'pagada', ef_devuelto: 0,
-      cambio: d.recibido != null ? r2(Math.max(0, d.recibido - (tot - tj))) : 0,
+      total_depositos: dep, pago_tarjeta: tj, pago_efectivo: r2(tot - tj - pr), recibido: d.recibido, estado: 'pagada', ef_devuelto: 0,
+      pago_premio: pr, cupon_premio: d.cupon_premio || null,
+      cambio: d.recibido != null ? r2(Math.max(0, d.recibido - (tot - tj - pr))) : 0,
       deposito: dep > 0 ? { monto: dep, estado: 'pendiente', vence_en: o.deposito_vence } : null,
       deposito_detalle: o.deposito_detalle || '', lineas: o.lineas || [], renglones: [] });
   }
@@ -3703,7 +3824,10 @@ function cuentaCancelacion(v, quitar /* Map renglon_id → piezas; null = todo *
   const depCancel = r2(Math.max(dep - depNuevo, 0));
   const total = r2(prod + depCancel);
   const ef = r2(Math.min(total, Math.max(Number(v.pago_efectivo) - Number(v.ef_devuelto || 0), 0)));
-  return { productos: r2(prod), deposito: depCancel, deposito_nuevo: depNuevo, total, efectivo: ef, tarjeta: r2(total - ef), completa: v.local || queda === 0 };
+  // Paso 64: en una venta con Premio Modelo, lo que no fue efectivo (ni tarjeta) regresa al premio (no sale dinero)
+  let tj = r2(total - ef), pr = 0;
+  if (Number(v.pago_premio) > 0) { tj = r2(Math.min(tj, Math.max(Number(v.pago_tarjeta || 0), 0))); pr = r2(total - ef - tj); }
+  return { productos: r2(prod), deposito: depCancel, deposito_nuevo: depNuevo, total, efectivo: ef, tarjeta: tj, premio: pr, completa: v.local || queda === 0 };
 }
 
 // Corte X sin internet: la foto del turno + lo hecho aquí desde entonces
@@ -3724,7 +3848,10 @@ function corteXSinInternet() {
   for (const o of hechas) {
     const d = o.datos || {};
     if (o.tipo === 'venta') {
-      const tot = r2(d.total_caja), tj = r2(Math.min(Number(d.tarjeta || 0), tot)), ef = r2(tot - tj), dep = r2(d.deposito_caja), depEf = Math.min(dep, ef);
+      const tot = r2(d.total_caja), tj = r2(Math.min(Number(d.tarjeta || 0), tot)), dep = r2(d.deposito_caja);
+      const pr = d.cupon_premio ? r2(d.productos_caja != null ? d.productos_caja : tot - dep) : 0;   // Paso 64
+      const ef = r2(tot - tj - pr), depEf = Math.min(dep, ef);
+      suma(k, 'premio', pr); if (pr > 0) suma(k, 'cobros_premio', 1);
       suma(k, 'ventas_efectivo', ef); suma(k, 'efectivo_productos', ef - depEf); suma(k, 'depositos_efectivo', depEf); suma(k, 'depositos_en_ventas', dep);
       suma(k, 'tarjeta', tj); if (tj > 0) suma(k, 'cobros_tarjeta', 1); suma(k, 'ventas_n', 1); suma(k, 'ventas_total', tot); suma(k, 'debe_haber', ef);
       suma(r, 'ventas', 1); suma(r, 'vendido', tot - dep); suma(r, 'depositos_cobrados', dep);
@@ -3739,7 +3866,8 @@ function corteXSinInternet() {
     } else if (o.tipo === 'cancelacion') {
       suma(k, 'ventas_efectivo', -Number(d.devolver_efectivo || 0)); suma(k, 'devoluciones_clientes', d.devolver_efectivo);
       suma(k, 'tarjeta', -Number(d.devolver_tarjeta || 0)); suma(k, 'debe_haber', -Number(d.devolver_efectivo || 0));
-      suma(r, 'cancelaciones', 1); suma(r, 'cancelaciones_importe', Number(d.devolver_efectivo || 0) + Number(d.devolver_tarjeta || 0));
+      suma(k, 'premio', -Number(d.devolver_premio || 0)); if (d.completa && Number(d.devolver_premio) > 0) suma(k, 'cobros_premio', -1);
+      suma(r, 'cancelaciones', 1); suma(r, 'cancelaciones_importe', Number(d.devolver_efectivo || 0) + Number(d.devolver_tarjeta || 0) + Number(d.devolver_premio || 0));
       suma(r, 'vendido', -Number(d.productos || 0)); if (d.completa) suma(r, 'ventas', -1);
     } else if (o.tipo === 'devolucion_envase') { suma(k, 'depositos_devueltos', d.monto); suma(k, 'debe_haber', -Number(d.monto || 0));
     } else continue;
@@ -3904,9 +4032,11 @@ function calcularDeposito(n12, n24) {
 
 // ---------- Cobrar, abrir y cortar sin internet ----------
 function cobrarSinInternet(id, d) {
-  const total = d.total, tarjeta = d.tarjeta || 0;
+  const total = d.total, tarjeta = d.cupon ? 0 : (d.tarjeta || 0);
   if (tarjeta < 0 || tarjeta > total) return { ok: false, motivo: 'tarjeta_no_valida' };
-  const efectivo = Math.round((total - tarjeta) * 100) / 100;
+  // Paso 64: con Premio Modelo los productos los paga Modelo; en efectivo solo el depósito de envase
+  const premio = d.cupon ? Math.round(Number(d.prod) * 100) / 100 : 0;
+  const efectivo = Math.round((total - tarjeta - premio) * 100) / 100;
   if (efectivo > 0 && (d.recibido == null || d.recibido < efectivo)) return { ok: false, motivo: 'efectivo_insuficiente', falta_efectivo: efectivo };
   // 1.8.0: venta local = folio definitivo de ESTA caja; si no se puede (aún no se sabe su número), folio provisional SI-n como siempre
   const folioN = d.local ? siguienteFolioLocal() : null;
@@ -3930,12 +4060,12 @@ function cobrarSinInternet(id, d) {
   encolar('venta', { turno_id: S.estado.turno.id, renglones, cliente: d.cliente || null, tarjeta,
     recibido: efectivo > 0 ? d.recibido : null, total_caja: total, deposito_caja: S.deposito.monto, productos_caja: d.prod,
     ...(d.autoriza ? { autoriza: d.autoriza, nip_autoriza: 'LOCAL' } : {}),
-    ...(folioN ? { folio_caja: folioN, modo: 'local' } : {}) }, id,
+    ...(folioN ? { folio_caja: folioN, modo: 'local' } : {}), ...(d.cupon ? { cupon_premio: d.cupon } : {}) }, id,
     { folio_local: folio, lineas: lineasTicket, deposito_vence: S.deposito.monto > 0 ? vence : null, deposito_detalle: S.deposito.detalle });
   return { ok: true, sin_internet: !folioN, local: !!folioN, folio, fecha: ahora.toISOString(),
     total_productos: d.prod, deposito: S.deposito.monto, deposito_detalle: S.deposito.detalle,
     deposito_vence: vence,
-    total, tarjeta, efectivo, recibido: efectivo > 0 ? d.recibido : null,
+    total, tarjeta, efectivo, premio, cupon: d.cupon || null, recibido: efectivo > 0 ? d.recibido : null,
     cambio: efectivo > 0 ? Math.round((d.recibido - efectivo) * 100) / 100 : 0,
     renglones: lineasTicket };
 }

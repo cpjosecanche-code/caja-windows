@@ -136,3 +136,16 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `rep_hectos_modelo`): cajas y hectos de lo recibido con proveedor GRUPO MODELO, solo recepciones tipo 'compra' (piezas + rotos);
   no cuentan reposiciones, traspasos ni otros proveedores. Tablas `presentaciones_modelo` (litros por caja) y `producto_presentacion_modelo`;
   campo "Presentación Modelo" en el Catálogo y en el alta rápida de Recepción (`PM`, `guardarPresModelo` → `guardar_presentacion_modelo`).
+- Versión 1.10.0 (9 dic, caja/index.html + caja/panel.html + paso 64 en Supabase): forma de pago **🎁 Premio Modelo** (tecla P) para el
+  cupón QR de la dinámica de puntos de Grupo Modelo (decisiones del propietario: cupón OBLIGATORIO y que no se repita; solo productos
+  con la casilla `productos.canje_modelo`; nunca mayoreo; si el cliente compra algo más va en OTRO ticket; el depósito de envase sí se
+  cobra en efectivo). La caja manda `cupon_premio` (mayúsculas, sin espacios) en `caja_subir`; la nube lo pasa a `cobrar` con
+  `caja.cupon_premio`: `ventas.pago_premio` = productos, `pago_efectivo` = depósito, `forma_pago` 'premio', índice único del cupón en
+  ventas no canceladas. Antes de cobrar la caja revisa el cupón en lo suyo (`cuponUsadoAqui`: caja-hechas y la foto) y en la nube
+  (`cupon_premio_usado`, máx. 4 s; sin internet se sigue). En el cupón las letras se escriben (no cambian la forma de pago).
+  Cancelar: lo del premio no se devuelve en dinero (`cancelaciones.monto_premio`, `devolver_premio`; si se cancela completa el cupón
+  queda libre). Cambiar pago también a/desde premio (`p_cupon`). Corte X y corte: los premios van aparte (`cuenta.premio`,
+  `cobros_premio`, `tarjeta_mi_turno().premio/cupones`): no cuentan en el efectivo ni en la Clip. Panel: casilla "Se puede dar con
+  Premio Modelo" en Catálogo y Kits (`guardar_canje_modelo`; arrancó marcada en las 70 cervezas con presentación Modelo y 8 kits),
+  ticket, reportes, cortes y Corte X. Pruebas: `pruebas/premio_modelo.py` 31/31 (+ venta_local 22/22, situaciones_dificiles 54/54,
+  subida_trabada 8/8, reinicio 19/19).

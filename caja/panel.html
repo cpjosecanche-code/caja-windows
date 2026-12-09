@@ -803,7 +803,7 @@ const entero = n => Number(n || 0).toLocaleString('es-MX');
 const fechaHora = f => f ? new Date(f).toLocaleString('es-MX', { timeZone: 'America/Merida', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const soloHora = f => f ? new Date(f).toLocaleTimeString('es-MX', { timeZone: 'America/Merida', hour: '2-digit', minute: '2-digit' }) : '';
 const ESTADO_VENTA = { pagada: ['si', 'PAGADA'], cancelada: ['no', 'CANCELADA'], cancelada_parcial: ['gris', 'CANCELACIÓN PARCIAL'] };
-const FORMA_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', combinado: 'Efectivo + tarjeta' };
+const FORMA_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', combinado: 'Efectivo + tarjeta', premio: '🎁 Premio Modelo' };
 
 // Filtros compartidos entre las 4 pantallas (se recuerdan al cambiar de pantalla)
 const F = { desde: null, hasta: null, tienda: '', sucursales: null, hoy: null };
@@ -914,11 +914,11 @@ async function exportarDetalleVentas() {
     'Tarjeta (Clip) del ticket', 'Total del ticket', 'Estado', 'Cancelación / devolución', 'Cantidad devuelta', 'Importe devuelto',
     'Fecha de la devolución', 'Motivo', 'Quién la hizo', 'Autorizó', 'Cantidad neta', 'Venta neta', 'Utilidad neta', 'Cliente'];
   let folioAnt = null;
-  const tot = { venta: 0, costo: 0, utilidad: 0, devuelto: 0, neta: 0, util_neta: 0, piezas: 0, efectivo: 0, tarjeta: 0, tickets: 0, cancelados: 0, con_dev: 0 };
+  const tot = { venta: 0, costo: 0, utilidad: 0, devuelto: 0, neta: 0, util_neta: 0, piezas: 0, efectivo: 0, tarjeta: 0, premio: 0, tickets: 0, cancelados: 0, con_dev: 0 };
   const datos = filas.map(f => {
     const primero = f.folio !== folioAnt; folioAnt = f.folio;
     if (primero) {
-      tot.tickets++; tot.efectivo += Number(f.pago_efectivo || 0); tot.tarjeta += Number(f.pago_tarjeta || 0);
+      tot.tickets++; tot.efectivo += Number(f.pago_efectivo || 0); tot.tarjeta += Number(f.pago_tarjeta || 0); tot.premio += Number(f.pago_premio || 0);
       if (/^CANCELADA/.test(f.estado)) tot.cancelados++; else if (f.tipo_devolucion) tot.con_dev++;
     }
     if (f.se_suma) {
@@ -942,6 +942,7 @@ async function exportarDetalleVentas() {
     ['Devuelto / cancelado', R(tot.devuelto)], ['VENTA NETA', R(tot.neta)], ['UTILIDAD NETA', R(tot.util_neta)],
     ['Piezas netas vendidas', Math.round(tot.piezas)],
     ['Cobrado en efectivo (al cobrar, antes de devoluciones)', R(tot.efectivo)], ['Cobrado con tarjeta Clip (al cobrar)', R(tot.tarjeta)],
+    ['Entregado con Premio Modelo (cupones; no es dinero)', R(tot.premio)],
     [], ['Notas'],
     ['INDIVIDUAL = pieza suelta · PROMOCIÓN = paquete con precio de promoción · KIT / MAYOREO = como se cobró · COMPONENTE = cada producto que lleva el kit, con su parte de la venta (es desglose, no se vuelve a sumar).'],
     ['"Efectivo / Tarjeta / Total del ticket" sale solo en el primer renglón de cada ticket para que se pueda sumar. Esas tres sí incluyen el depósito de envase; los renglones de producto no.'],
@@ -973,6 +974,7 @@ async function vistaCortes() {
         ${totalCaja('Turnos', entero(cs.length))}${totalCaja('Abiertos ahora', entero(cs.length - cerrados.length))}
         ${totalCaja('Venta efectivo', dinero(cs.reduce((a, c) => a + Number(c.ventas_efectivo), 0)))}
         ${totalCaja('Venta tarjeta', dinero(cs.reduce((a, c) => a + Number(c.ventas_tarjeta), 0)))}
+        ${cs.some(c => Number(c.ventas_premio) > 0) ? totalCaja('🎁 Premios Modelo', dinero(cs.reduce((a, c) => a + Number(c.ventas_premio || 0), 0))) : ''}
         <div><small>Diferencias</small><b class="${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}">${dinero(dif)}</b></div></div>
       <div class="tarjeta">${cs.length ? `<table><thead><tr><th>Abrió</th><th>Cerró</th><th>Sucursal · Caja</th><th>Cajero</th>
           <th class="num">Ventas</th><th class="num">Debía haber</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
@@ -1019,6 +1021,7 @@ async function detalleCorte(c) {
       ${c.motivo_diferencia ? `<div class="msg aviso"><b>Motivo de la diferencia:</b> ${esc(c.motivo_diferencia)}</div>` : ''}</div>
       <div><h3>Tarjeta y más</h3><table class="cuentas">
         <tr><td>${entero(c.num_ventas)} ventas · tarjeta según sistema</td><td class="num">${dinero(Number(c.ventas_tarjeta) - Number(c.cancelado_tarjeta))}</td></tr>
+        ${Number(c.ventas_premio) > 0 ? `<tr><td>🎁 Premios Modelo: ${entero(c.cupones_premio)} cupón${c.cupones_premio == 1 ? '' : 'es'} <small class="suave">(no es dinero)</small></td><td class="num">${dinero(c.ventas_premio)}</td></tr>` : ''}
         ${abierto ? '' : `<tr><td>Tarjeta según la terminal</td><td class="num ${difTj ? 'neg' : ''}">${c.tarjeta_clip == null ? '—' : dinero(c.tarjeta_clip)}</td></tr>
         ${difTj ? `<tr class="tot"><td>Diferencia de tarjeta</td><td class="num ${difTj < 0 ? 'neg' : 'pos'}">${dinero(difTj)}</td></tr>` : ''}
         <tr><td>Retiro al cierre (a caja fuerte)</td><td class="num">${dinero(c.retiro_cierre)}</td></tr>`}
@@ -1088,7 +1091,7 @@ async function vistaReimpresion() {
           <th class="num">Total</th><th>Pago</th><th>Estado</th></tr></thead>
         <tbody>${vs.map((v, i) => `<tr class="clic" data-i="${i}"><td><b>${fFolio(v.folio, v.caja_num)}</b></td><td style="white-space:nowrap">${fechaHora(v.creado_en)}</td>
           <td>${esc(v.tienda)} · ${esc(v.caja)}</td><td>${esc(v.cajero || '')}</td><td class="num">${dinero(v.total)}</td>
-          <td>${FORMA_PAGO[v.forma_pago] || ''}</td>
+          <td>${FORMA_PAGO[v.forma_pago] || ''}${v.cupon_premio ? `<br><small class="suave">cupón ${esc(v.cupon_premio)}</small>` : ''}</td>
           <td><span class="etq ${(ESTADO_VENTA[v.estado] || ['gris'])[0]}">${(ESTADO_VENTA[v.estado] || ['', v.estado])[1]}</span></td></tr>`).join('')}
         </tbody></table></div>${vs.length >= 500 ? '<p class="suave">Se muestran las 500 más recientes; acorta las fechas.</p>' : ''}`
         : '<p class="suave">No se encontraron tickets.</p>'}</div>
@@ -1117,6 +1120,7 @@ function htmlTicket(r) {
     ${r.deposito > 0 ? `<tr><td>Depósito de envase</td><td class="r">${dinero(r.deposito)}</td></tr>
       <tr><td colspan="2" style="font-size:11px">&nbsp;(${esc(r.deposito_detalle || '')})</td></tr>` : ''}
     <tr><td class="b gr">TOTAL</td><td class="r b gr">${dinero(r.total)}</td></tr>
+    ${Number(r.premio) > 0 ? `<tr><td>Premio Modelo</td><td class="r">${dinero(r.premio)}</td></tr><tr><td colspan="2">&nbsp;Cupón: ${esc(r.cupon || '')}</td></tr>` : ''}
     ${r.tarjeta > 0 ? `<tr><td>Tarjeta</td><td class="r">${dinero(r.tarjeta)}</td></tr>` : ''}
     ${r.efectivo > 0 ? `<tr><td>Efectivo</td><td class="r">${dinero(r.recibido)}</td></tr><tr><td>Cambio</td><td class="r">${dinero(r.cambio)}</td></tr>` : ''}
     </table>
@@ -1216,6 +1220,7 @@ async function cargarCatalogo() {
     if (!q.error) q.data.forEach(x => { const p = C.porId.get(x.id); if (p) { p.foto = x.foto; p.provisional = !!x.provisional; } });
   } catch (e) {}
   await cargarPresModelo();
+  await cargarCanjeModelo();
   C.pendiente = new Map(r.solicitudes.map(s => [s.producto_id, s]));
   // Precios distintos por sucursal (paso 28). Sin el paso 28: C.pt = null y todo funciona como antes
   const pt = await rpc('precios_por_tienda');
@@ -1233,6 +1238,26 @@ async function cargarCatalogo() {
 // Presentación de Modelo de cada cerveza (paso 62/63): para contar cajas y hectolitros comprados a Grupo Modelo.
 // Sin el paso 62: PM.lista = [] y el campo no aparece.
 const PM = { lista: [], de: new Map() };
+// Paso 64: productos que se pueden dar con Premio Modelo (cupón de la dinámica de puntos). Sin el paso 64: CM.hay = false.
+const CM = { hay: false, si: new Set() };
+async function cargarCanjeModelo() {
+  try {
+    const q = await sb.from('productos').select('id').eq('canje_modelo', true);
+    if (q.error) return;
+    CM.hay = true; CM.si = new Set(q.data.map(x => x.id));
+  } catch (e) {}
+}
+function htmlCanjeModelo(id, productoId) {
+  if (!CM.hay) return '';
+  return `<div><label style="display:flex;gap:8px;align-items:center;margin-top:22px"><input type="checkbox" id="${id}" style="width:auto;transform:scale(1.3)" ${productoId && CM.si.has(productoId) ? 'checked' : ''}>
+    🎁 Se puede dar con Premio Modelo</label><small class="suave">Cupón de puntos de Grupo Modelo: solo productos de Modelo.</small></div>`;
+}
+async function guardarCanjeModelo(productoId, valor) {
+  if (!CM.hay || CM.si.has(productoId) === !!valor) return { ok: true };
+  const r = await rpc('guardar_canje_modelo', { p_producto: productoId, p_canje: !!valor });
+  if (r && r.ok) { if (valor) CM.si.add(productoId); else CM.si.delete(productoId); }
+  return r || { ok: false };
+}
 async function cargarPresModelo() {
   try {
     const [a, b] = await Promise.all([sb.from('presentaciones_modelo').select('clave,litros_por_caja,piezas_por_caja,ml_por_pieza,orden').order('orden'),
@@ -1388,13 +1413,15 @@ async function verCorteX(caja, info) {
     ['+ Entradas de efectivo', r.entradas], ['− Depósitos de envase devueltos', -v(r.depositos_devueltos)], ['− Envases comprados', -v(r.envases_comprados)],
     ['− Retiros', -v(r.retiros)], ['− Gastos de la caja', -v(r.gastos)], ['− Pagos a proveedor', -v(r.proveedores)]];
   const dsg = desgloseVentas(r);   // productos y depósitos de envase, cada uno en efectivo y con tarjeta (29 nov)
+  const conPr = !!k && k.premio !== undefined, pr = conPr ? v(k.premio) : 0;   // Paso 64: Premio Modelo (no es dinero)
   const resumen = [['Tickets', entero(r.ventas || 0)], ['Vendido (productos)', dinero(r.vendido)],
     ...(dsg.exacto ? [['· En efectivo', dinero(dsg.prodEf)], ['· Con tarjeta', dinero(dsg.prodTj)]] : []),
+    ...(conPr ? [['· Con Premio Modelo (cupones)', dinero(pr)]] : []),
     ['Depósitos de envase cobrados', dinero(dsg.dep)],
     ...(dsg.exacto ? [['· En efectivo', dinero(dsg.depEf)], ['· Con tarjeta', dinero(dsg.depTj)]]
                    : [['· Efectivo / tarjeta: falta instalar el paso 46', '—']]),
-    ['Total cobrado (productos + depósitos)', dinero(dsg.efe + dsg.tj)],
-    ['· En efectivo', dinero(dsg.efe)], ['· Con tarjeta', dinero(dsg.tj)],
+    ['Total cobrado (productos + depósitos)', dinero(dsg.efe + dsg.tj + pr)],
+    ['· En efectivo', dinero(dsg.efe)], ['· Con tarjeta', dinero(dsg.tj)], ...(conPr ? [['· Con Premio Modelo (cupones)', dinero(pr)]] : []),
     ...(sep ? [['Devuelto a clientes (efectivo)', dinero(k.devoluciones_clientes)]] : [])];
   const debe = k ? k.debe_haber : r.efectivo_esperado, tj = k ? k.tarjeta : r.tarjeta;
   const det = r.quitados_detalle || [];
@@ -1415,6 +1442,8 @@ async function verCorteX(caja, info) {
     <div class="msg aviso" style="font-weight:400;margin-top:8px">Compáralo con la terminal Clip. Si la Clip y el efectivo no cuadran por lo mismo
       (sobra en uno y falta en el otro), casi siempre es un cobro registrado con la forma de pago equivocada:
       en la caja se corrige en <b>Ventas (Alt+V) → Cambiar pago</b>.${k && v(k.cambios_pago) ? ` En este turno ya se cambió el pago de ${entero(k.cambios_pago)} ticket${k.cambios_pago == 1 ? '' : 's'}.` : ''}</div>
+    ${conPr ? `<h4 style="margin:14px 0 4px">🎁 Premios Modelo (cupones)</h4>
+    <table><tr><td>Entregado con cupón (ya sin cancelaciones)<br><small class="suave">${entero(k.cobros_premio)} cupón${k.cobros_premio == 1 ? '' : 'es'} · no es dinero: no cuenta en el efectivo ni en la Clip</small></td><td class="num"><b>${dinero(pr)}</b></td></tr></table>` : ''}
     <details style="margin-top:12px"><summary><b>Solo para información</b> <span class="suave">(no se suma ni se resta en el Corte X)</span></summary>
       <table style="margin-top:6px"><tr><td>Cancelaciones y devoluciones<br><small class="suave">ya están descontadas de las ventas</small></td><td class="num">${entero(r.cancelaciones)} (${dinero(r.cancelaciones_importe)})</td></tr>
         <tr><td>Productos quitados antes de cobrar<br><small class="suave">nunca se cobraron</small></td><td class="num">${entero(r.quitados)} (${dinero(r.quitados_importe)})</td></tr></table>
@@ -1882,6 +1911,7 @@ function formProducto(p, completar = false) {
       <div><label>Envase</label><select id="pf_envase">${['Sin envase', 'Normal', 'Premium'].map(x => `<option ${x === p.envase ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
       <div><label>Piezas por caja (para contar y recibir en cajas)</label><input id="pf_piezas_por_caja" type="number" min="1" value="${p.piezas_por_caja ?? ''}" placeholder="Ej. 12, 24, 20"></div>
       ${htmlPresModelo('pf_pres_modelo', nuevo ? '' : PM.de.get(p.id))}
+      ${htmlCanjeModelo('pf_canje', nuevo ? null : p.id)}
       <div><label>Estado</label><select id="pf_activo"><option value="true">Activo (se vende)</option><option value="false" ${p.activo ? '' : 'selected'}>Inactivo (no aparece en la caja)</option></select></div>
     </div>
     ${htmlPreciosTienda('pfPt', nuevo ? null : p)}
@@ -1911,6 +1941,7 @@ function formProducto(p, completar = false) {
   $('pf_costo').oninput = () => modo === 'pct' ? desdePct() : calc();
   calc();
   activarPreciosTienda('pfPt', 'pf_precio', 'Precio de venta');
+  if ($('pf_pres_modelo') && $('pf_canje')) $('pf_pres_modelo').addEventListener('change', () => { if ($('pf_pres_modelo').value) $('pf_canje').checked = true; });
   const wFoto = activarFoto('pfFoto', p.foto);
   $('pfCancelar').onclick = () => { $('caForm').innerHTML = ''; };
   if ($('pfBorrar')) $('pfBorrar').onclick = () => eliminarProductos([p.id], 'ctMsg');
@@ -1932,9 +1963,10 @@ function formProducto(p, completar = false) {
     if (!r.ok) { if (r.motivo !== 'cancelado') msg('pfMsg', errorProducto(r)); return; }
     const fotoOk = await guardarFotoSiCambio(wFoto, r.id);
     const pmOk = !$('pf_pres_modelo') || (await guardarPresModelo(r.id, $('pf_pres_modelo').value)).ok;
+    const cmOk = !$('pf_canje') || (await guardarCanjeModelo(r.id, $('pf_canje').checked)).ok;
     if (completar) r.cambio = 'nuevo';
     C.ultimasAltas = r.cambio === 'nuevo' ? [{ ...datos, nombre: datos.nombre.toUpperCase(), codigo: datos.codigo.toUpperCase() }] : null;
-    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (pmOk ? '' : ' (La presentación Modelo no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
+    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (pmOk ? '' : ' (La presentación Modelo no se pudo guardar.)') + (cmOk ? '' : ' (La casilla de Premio Modelo no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
   };
   $('caForm').scrollIntoView({ behavior: 'smooth' });
   setTimeout(() => { const el = $(nuevo ? 'pf_codigo' : 'pf_precio'); if (el) el.focus(); }, 300);
@@ -2011,6 +2043,7 @@ function formKit(k) {
       <div><label>Precio del kit</label><input id="kf_precio" value="${k.precio ?? ''}" inputmode="decimal"></div>
       <div><label>Ganancia</label><div id="kfGanancia" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
       <div><label>Estado</label><select id="kf_activo"><option value="true">Activo (se vende)</option><option value="false" ${k.activo ? '' : 'selected'}>Inactivo</option></select></div>
+      ${htmlCanjeModelo('kf_canje', nuevo ? null : k.id)}
     </div>
     ${htmlPreciosTienda('kfPt', nuevo ? null : k)}
     ${htmlFoto('kfFoto', k.foto)}
@@ -2069,7 +2102,8 @@ function formKit(k) {
     $('kfGuardar').disabled = false;
     if (!r.ok) { if (r.motivo !== 'cancelado') msg('kfMsg', errorProducto(r)); return; }
     const fotoOk = await guardarFotoSiCambio(wFoto, r.id);
-    await cargarCatalogo(); pintarKits(textoCambio(r, nombre) + (fotoOk ? '' : ' (La foto no se pudo guardar.)'));
+    const cmOk = !$('kf_canje') || (await guardarCanjeModelo(r.id, $('kf_canje').checked)).ok;
+    await cargarCatalogo(); pintarKits(textoCambio(r, nombre) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (cmOk ? '' : ' (La casilla de Premio Modelo no se pudo guardar.)'));
   };
   pintarComps();
   $('kiForm').scrollIntoView({ behavior: 'smooth' });
@@ -3999,7 +4033,7 @@ function pintarEstadisticas() {
           ${deCajaFuerte ? `<tr><td>− Pagado de la caja fuerte (gastos y proveedores)</td><td class="num neg">${dinero(-deCajaFuerte)}</td></tr>` : ''}
           <tr class="tot"><td>Disponible para comprar</td><td class="num" style="font-size:20px">${dinero(paraComprar)}</td></tr>
         </table>
-        <p class="suave" style="margin-bottom:0">Efectivo cobrado: ${dinero(d.efectivo)} · Gastos de la caja: ${dinero(d.gastos_caja)} · Compras pagadas en caja: ${dinero(d.compras_caja)}.
+        <p class="suave" style="margin-bottom:0">Efectivo cobrado: ${dinero(d.efectivo)} · Gastos de la caja: ${dinero(d.gastos_caja)} · Compras pagadas en caja: ${dinero(d.compras_caja)}.${Number(d.premio) > 0 ? ` 🎁 Entregado con Premio Modelo: ${dinero(d.premio)} (no es dinero: Modelo lo repone en puntos).` : ''}
           Lo que se queda de fondo en las cajas no cuenta como disponible.</p>
         ${(r.caja_fuerte || []).length ? `<p style="margin-bottom:0"><b>Caja fuerte hoy:</b> ${r.caja_fuerte.map(c => `${esc(c.tienda)} ${dinero(c.saldo)}`).join(' · ')}</p>` : ''}</div>
       <div class="tarjeta"><h3>Efectivo y tarjeta</h3>
