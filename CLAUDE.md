@@ -167,3 +167,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Nube: tabla `recolecciones`, `retiros.recogido_en/recogido_por/recoleccion_id`, salida 'recoleccion' en `caja_fuerte_movimientos`
   (saldo de caja fuerte = lo que falta por recoger); aviso al celular diario 10 am (`aviso_retiros`, pg_cron). Arranque: todo lo de
   antes del 10 dic quedó como recogido. Pruebas: `pruebas/recoger_retiros.py` 22/22.
+- Versión 1.10.1 (10 dic; es la rama prueba-1.9.2 del 6 dic, que no se había publicado; va con el paso 59 en Supabase): CÓDIGO DE BARRAS en los tickets de retiro de seguridad,
+  voluntario y de cierre (con y sin internet), para que el propietario los escanee con el celular al recogerlos de la caja fuerte.
+  `codigoRetiro(id)`: 12 números sacados del id del retiro (el mismo al reintentar). Ticket: SVG Code 128 juego C (`svgCodigo`, barra de
+  0.5 mm en 80 mm y 0.375 mm en 58 mm); ESC/POS: `bytesCodigo` (GS k 73, la impresora lo dibuja). Se manda como `codigo_retiro` en
+  p_datos (caja_subir) o `p_codigo_retiro` (retiro_seguridad, retiro_voluntario, hacer_corte; `rpcConCodigo`: si la nube no tiene el
+  paso 59 lo manda sin código, `RED.sin59`). Pruebas: `pruebas/codigo_retiros.py` 16/16 (incluye leer el ticket con un lector).
