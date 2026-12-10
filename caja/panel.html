@@ -158,6 +158,20 @@
   .cp-modo { display: inline-flex; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
   .cp-modo button { border-radius: 0; background: #fff !important; color: var(--texto) !important; border: 0; padding: 8px 12px; box-shadow: none; }
   .cp-modo button.activo { background: var(--azul) !important; color: #fff !important; font-weight: 700; }
+  /* Recoger retiros (paso 65) */
+  .rg-tiendas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .rg-tiendas button { background: #fff; color: var(--azul); border: 2px solid #d5deee; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px; }
+  .rg-tiendas button.sel { border-color: var(--azul2); background: #eaf1fd; }
+  .rg-tiendas button.tarde small { color: var(--rojo); font-weight: 700; }
+  .rg-tiendas button b { font-size: 18px; } .rg-tiendas button span { font-size: 15px; color: #333; }
+  .rg-avance { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rg-avance div { display: flex; flex-direction: column; } .rg-avance b { font-size: 26px; }
+  .rg-botones { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+  .rg-botones .grande { font-size: 20px; padding: 16px; }
+  .rg-lista { padding: 4px 10px; }
+  .rg-fila { display: flex; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid #eee; }
+  .rg-fila:last-child { border-bottom: 0; } .rg-fila.rg-ok { background: #f1faf3; } .rg-fila.rg-espera { background: #fff8e1; }
+  .rg-ic { font-size: 22px; } .rg-det { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-det b { font-size: 18px; }
   #camCapa { position: fixed; inset: 0; background: #000; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   #camCapa video { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
   #camCapa .cam-marco { position: relative; width: 78%; max-width: 420px; height: 150px; border: 3px solid #fff; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
@@ -313,7 +327,8 @@ async function rpc(nombre, args = {}) {
 // estado: 'listo' | 'pronto'; permiso: clave necesaria (el propietario tiene todas)
 const MENU = [
   { grupo: 'Propietario', items: [
-    { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' } ] },
+    { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
+    { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
   { grupo: 'Productos', items: [
     { id: 'catalogo', nombre: 'Catálogo de productos', estado: 'listo', permiso: 'productos' },
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
@@ -356,6 +371,7 @@ const ICONOS = {
   existencia: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 11h6M11 8v6"/>',
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  recoger: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="12" r="3"/><path d="M14 9v1M14 14v1M7 9v6"/>',
   autorizaciones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M9.5 10l2 2 3.5-4"/>',
   hectos: '<path d="M7 3h10l-1 18H8z"/><path d="M7.5 8h9"/><path d="M10 12h4"/>',
   pedido: '<path d="M4 4h16v4H4z"/><path d="M5 8v12h14V8"/><path d="M9 12h6M9 16h4"/>',
@@ -391,6 +407,8 @@ const icono = k => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curr
 
 const S = { yo: null, permisos: [], datos: null, vista: 'inicio' };
 const puedo = p => S.permisos.includes(p);
+// Paso 65: algunas pantallas son solo del propietario aunque otro puesto tenga el permiso
+const veo = i => puedo(i.permiso) && (!i.soloDueno || (S.yo && S.yo.rol === 'dueno'));
 function guardarAvisos(pe) {
   pe = pe || {};
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
@@ -402,7 +420,7 @@ const avisosInventario = () => (S.avisoInv || []).filter(r => r.toca).length + (
 function pintarMenu() {
   $('menu').innerHTML = `<a href="#" data-v="inicio" class="${S.vista === 'inicio' ? 'sel' : ''}"><span class="nom">${icono('inicio')}Inicio</span></a>` +
     MENU.map(g => {
-      const items = g.items.filter(i => puedo(i.permiso));
+      const items = g.items.filter(veo);
       if (!items.length) return '';
       return `<div class="grupo">${g.grupo}</div>` + items.map(i =>
         `<a href="#" data-v="${i.id}" class="${S.vista === i.id ? 'sel' : ''}"><span class="nom">${icono(i.id)}${i.nombre}</span>${i.estado === 'pronto' ? '<small>Próximamente</small>' : ''}${i.id === 'catalogo' && (S.pendientes + (S.porAlta || 0)) ? `<small class="aviso-num">${S.pendientes + (S.porAlta || 0)}</small>` : ''}${i.id === 'inventarios' && avisosInventario() ? `<small class="aviso-num">${avisosInventario()}</small>` : ''}</a>`).join('');
@@ -465,7 +483,7 @@ function cerrarAccesos() { const a = $('accesos'); if (a) a.querySelectorAll('.a
 // Arriba: Productos, Ventas, Empresa y Usuarios; cada uno abre la lista de sus apartados
 const GRUPOS_ARRIBA = { Productos: 'catalogo', Ventas: 'pos', Empresa: 'empresa', Usuarios: 'usuarios' };
 function pintarAccesos() {
-  const grupos = MENU.filter(g => GRUPOS_ARRIBA[g.grupo]).map(g => ({ ...g, items: g.items.filter(i => i.estado !== 'pronto' && puedo(i.permiso)) })).filter(g => g.items.length);
+  const grupos = MENU.filter(g => GRUPOS_ARRIBA[g.grupo]).map(g => ({ ...g, items: g.items.filter(i => i.estado !== 'pronto' && veo(i)) })).filter(g => g.items.length);
   $('accesos').innerHTML = grupos.map((g, n) => `<div class="acc-grupo">
       <button data-gr="${n}" class="${g.items.some(i => i.id === S.vista) ? 'sel' : ''}">${icono(GRUPOS_ARRIBA[g.grupo])}${esc(g.grupo)} ▾</button>
       <div class="acc-lista oculto" data-lista="${n}">${g.items.map(i => `<a href="#" data-acc="${i.id}" class="${S.vista === i.id ? 'sel' : ''}">${icono(i.id)}${esc(i.nombre)}</a>`).join('')}</div></div>`).join('');
@@ -492,7 +510,7 @@ async function entrarAlPanel(nuevaEntrada) {
   $('accesos').classList.remove('oculto'); pintarAccesos(); altoCabecera();
   $('quien').textContent = `${r.nombre} · ${({ dueno: 'Propietario', encargado: 'Encargado', cajero: 'Cajero' })[r.rol]}`;
   const pedido = location.hash.slice(1);
-  ir(pedido && buscarItem(pedido) && puedo(buscarItem(pedido).permiso) ? pedido : 'inicio');
+  ir(pedido && buscarItem(pedido) && veo(buscarItem(pedido)) ? pedido : 'inicio');
 }
 
 // ---------- Vistas generales ----------
@@ -523,9 +541,9 @@ function vistaInicio() {
     ${S.yo.rol === 'dueno' && diasSinRespaldo() >= 7 ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>💾 ${diasSinRespaldo() === Infinity ? 'Todavía no has descargado ningún <b>respaldo</b>' : `Hace <b>${diasSinRespaldo()} días</b> que no descargas un respaldo`} en esta computadora.</span>
       <button class="chico" onclick="ir('respaldos')">Descargar</button></div>` : ''}
-    <div id="opsCaja"></div><div id="auInicio"></div><div id="baseInicio"></div>` +
+    <div id="opsCaja"></div><div id="rgInicio"></div><div id="auInicio"></div><div id="baseInicio"></div>` +
     MENU.map(g => {
-      const items = g.items.filter(i => puedo(i.permiso));
+      const items = g.items.filter(veo);
       if (!items.length) return '';
       return `<h3 style="margin-top:20px">${g.grupo}</h3><div class="tarjetas">` + items.map(i => `
         <div class="modulo" data-v="${i.id}"><b>${icono(i.id)}${i.nombre}</b>
@@ -533,7 +551,7 @@ function vistaInicio() {
     }).join('');
   $('contenido').querySelectorAll('.modulo').forEach(m => m.onclick = () => ir(m.dataset.v));
   if (S.yo.rol === 'dueno' || S.yo.rol === 'encargado') avisoOpsCaja();
-  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); }
+  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); }
 }
 
 // Espacio que usa la base de datos (paso 30)
@@ -4997,7 +5015,7 @@ const AU = { timer: null, firma: '', instalar: null };
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); AU.instalar = e; if (S.vista === 'autorizaciones') pintarAvisosCelular(); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Al tocar una notificación con el panel abierto, cambia la dirección (#autorizaciones)
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (S.yo && v && v !== S.vista && buscarItem(v) && puedo(buscarItem(v).permiso)) ir(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (S.yo && v && v !== S.vista && buscarItem(v) && veo(buscarItem(v))) ir(v); });
 const haceCuanto = f => { const m = Math.max(0, Math.round((Date.now() - new Date(f)) / 60000)); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : fechaHora(f); };
 
 async function avisoAutorizaciones() {
@@ -5162,6 +5180,209 @@ async function vistaHectos() {
 }
 
 Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
+
+// =====================================================================
+//  RECOGER RETIROS DE LA CAJA FUERTE (paso 65) — solo el propietario
+//  Escanea con la cámara del celular el código de cada sobre. Sin internet los escaneos se guardan
+//  en el teléfono (cola) y se suben solos al regresar la conexión.
+// =====================================================================
+const RG = { tienda: null, datos: null, timer: null, ultimoMsg: '', subiendo: false };
+const RG_DATOS = 'recoger-datos', RG_COLA = 'recoger-cola', RG_TIENDA = 'recoger-tienda';
+const TIPO_RETIRO = { seguridad: 'Retiro de seguridad', voluntario: 'Retiro voluntario', cierre: 'Retiro de cierre' };
+const rgLeer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const rgGuardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const rgCola = () => rgLeer(RG_COLA, []);
+const rgDias = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 86400000));
+const rgCodigo = t => String(t || '').replace(/\D/g, '');
+
+async function vistaRecoger() {
+  clearInterval(RG.timer);
+  RG.datos = rgLeer(RG_DATOS, null);
+  RG.tienda = rgLeer(RG_TIENDA, null) ?? RG.tienda;
+  $('contenido').innerHTML = `<h2>Recoger retiros</h2>
+    <p class="suave" style="margin-top:-6px">Abre la caja fuerte y escanea el código de barras de cada sobre. No hace falta contar el dinero.</p>
+    <div id="rgTiendas"></div><div id="rgCuerpo"><p class="suave">Cargando…</p></div>
+    <h3 style="margin-top:26px">Recolecciones de los últimos 30 días</h3><div id="rgHist"><p class="suave">Cargando…</p></div>`;
+  pintarRecoger();
+  await subirColaRecoger();
+  await cargarRecoger();
+  cargarHistorialRecoger();
+  RG.timer = setInterval(async () => {
+    if (S.vista !== 'recoger' || !$('rgCuerpo')) { clearInterval(RG.timer); return; }
+    if (document.getElementById('camCapa')) return;   // con la cámara abierta no se repinta
+    await subirColaRecoger(); await cargarRecoger();
+  }, 20000);
+}
+window.addEventListener('online', () => { if (S.vista === 'recoger') subirColaRecoger().then(cargarRecoger); });
+
+async function cargarRecoger() {
+  const r = await rpc('retiros_por_recoger');
+  if (r && r.ok) { RG.datos = r; rgGuardar(RG_DATOS, r); RG.sinRed = false; }
+  else if (r && r.motivo === 'sin_permiso') { $('rgCuerpo').innerHTML = '<div class="msg err">Solo el propietario puede recoger los retiros.</div>'; return; }
+  else RG.sinRed = true;
+  if (!RG.tienda && RG.datos && RG.datos.tiendas.length) RG.tienda = RG.datos.tiendas[0].id;
+  pintarRecoger();
+}
+
+// Lo que se ve: la lista de la nube + lo escaneado sin internet que todavía no sube
+function rgVista() {
+  const d = RG.datos; if (!d) return null;
+  const cola = rgCola(), enCola = new Set(cola.map(x => x.codigo));
+  const t = d.tiendas.find(x => x.id === RG.tienda) || d.tiendas[0]; if (!t) return null;
+  const ab = t.abierta;
+  const deTienda = d.retiros.filter(x => x.tienda_id === t.id);
+  const recogidos = deTienda.filter(x => x.recogido_en && ab && x.recoleccion_id === ab.id);
+  const enEspera = deTienda.filter(x => !x.recogido_en && enCola.has(x.codigo));
+  const pendientes = deTienda.filter(x => !x.recogido_en && !enCola.has(x.codigo));
+  return { t, recogidos, enEspera, pendientes, cola };
+}
+
+function pintarRecoger() {
+  if (!$('rgCuerpo')) return;
+  const d = RG.datos;
+  if (!d) { $('rgCuerpo').innerHTML = RG.sinRed ? '<div class="msg err">Sin internet y este teléfono todavía no tiene la lista de retiros. Ábrelo una vez con internet.</div>' : '<p class="suave">Cargando…</p>'; return; }
+  const cola = rgCola();
+  $('rgTiendas').innerHTML = `<div class="rg-tiendas">${d.tiendas.map(t => {
+      const viejo = t.mas_viejo ? rgDias(t.mas_viejo) : 0, tarde = t.sobres > 0 && viejo >= t.dias_aviso;
+      return `<button class="${t.id === RG.tienda ? 'sel' : ''} ${tarde ? 'tarde' : ''}" data-rgt="${t.id}">
+        <b>${esc(t.nombre)}</b><span>${t.sobres ? `${t.sobres} sobre${t.sobres === 1 ? '' : 's'} · ${dinero(t.total)}` : 'Nada por recoger'}</span>
+        ${t.sobres ? `<small>${tarde ? '⚠ ' : ''}El más viejo: ${viejo === 0 ? 'de hoy' : viejo === 1 ? 'de ayer' : `de hace ${viejo} días`}</small>` : ''}</button>`; }).join('')}</div>`;
+  $('rgTiendas').querySelectorAll('[data-rgt]').forEach(b => b.onclick = () => { RG.tienda = Number(b.dataset.rgt); rgGuardar(RG_TIENDA, RG.tienda); RG.ultimoMsg = ''; pintarRecoger(); });
+
+  const v = rgVista(); if (!v) return;
+  const nRec = v.recogidos.length + v.enEspera.length, totRec = [...v.recogidos, ...v.enEspera].reduce((s, x) => s + Number(x.monto), 0);
+  const nTodos = nRec + v.pendientes.length;
+  const fila = (x, estado) => `<div class="rg-fila rg-${estado}"><span class="rg-ic">${estado === 'ok' ? '✅' : estado === 'espera' ? '⏳' : '⬜'}</span>
+      <div class="rg-det"><b>${dinero(x.monto)}</b> <small class="suave">${esc(TIPO_RETIRO[x.tipo] || x.tipo)}</small>
+        <small class="suave">${fechaHora(x.creado_en)} · ${esc(x.cajero || '')} · sobre …${esc(String(x.codigo).slice(-4))}</small>
+        ${estado === 'pend' && rgDias(x.creado_en) >= v.t.dias_aviso ? `<small style="color:var(--rojo);font-weight:700">⚠ hace ${rgDias(x.creado_en)} días</small>` : ''}
+        ${estado === 'espera' ? '<small style="color:#9a6b00">Guardado en el teléfono, falta subirlo</small>' : ''}</div>
+      ${estado === 'ok' ? `<button class="sec chico" data-rgq="${esc(x.codigo)}">Quitar</button>` : ''}</div>`;
+  $('rgCuerpo').innerHTML = `
+    ${RG.sinRed ? `<div class="msg aviso">📵 Sin internet: puedes seguir escaneando. Los sobres se guardan en el teléfono${cola.length ? ` (<b>${cola.length}</b> por subir)` : ''} y se suben solos.</div>` : cola.length ? `<div class="msg aviso">⏳ Subiendo ${cola.length} escaneo${cola.length === 1 ? '' : 's'}…</div>` : ''}
+    <div class="tarjeta rg-avance">
+      <div><span class="suave">Recogidos en ${esc(v.t.nombre)}</span><b>${nRec} de ${nTodos}</b></div>
+      <div><span class="suave">Dinero recogido</span><b>${dinero(totRec)}</b></div>
+    </div>
+    <div id="rgMsg">${RG.ultimoMsg}</div>
+    ${nTodos || nRec ? '' : `<div class="msg ok">No hay sobres por recoger en ${esc(v.t.nombre)}.${v.t.ultima ? ` Última recolección: ${fechaHora(v.t.ultima.cerrada_en)} (${v.t.ultima.sobres} sobres, ${dinero(v.t.ultima.total)}).` : ''}</div>`}
+    <div class="rg-botones">
+      ${ESCANER.soporta ? '<button class="grande" id="rgCam">📷 Escanear sobres</button>' : ''}
+      <input id="rgCod" inputmode="numeric" placeholder="${ESCANER.soporta ? 'O escribe el código' : 'Escanea o escribe el código del sobre'}" autocomplete="off">
+    </div>
+    ${v.pendientes.length ? `<h3>Por recoger (${v.pendientes.length})</h3><div class="tarjeta rg-lista">${v.pendientes.map(x => fila(x, 'pend')).join('')}</div>` : ''}
+    ${nRec ? `<h3>Ya escaneados (${nRec})</h3><div class="tarjeta rg-lista">${v.enEspera.map(x => fila(x, 'espera')).join('')}${v.recogidos.map(x => fila(x, 'ok')).join('')}</div>` : ''}
+    ${nRec ? `<label style="margin-top:14px">Nota (opcional)</label><input id="rgNota" placeholder="Ej. el sobre de $4,000 venía abierto">
+      <button class="verde grande" id="rgTerminar" style="width:100%;margin-top:10px">✔ Terminar recolección de ${esc(v.t.nombre)}</button>` : ''}`;
+  if ($('rgCam')) $('rgCam').onclick = () => abrirCamara({ continuo: true, titulo: `${v.t.nombre}: escanea cada sobre`, alLeer: (cod, info) => { escanearSobre(cod, info); return 'seguir'; } });
+  $('rgCod').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = $('rgCod').value; $('rgCod').value = ''; escanearSobre(c); };
+  $('rgCuerpo').querySelectorAll('[data-rgq]').forEach(b => b.onclick = () => quitarSobre(b.dataset.rgq));
+  if ($('rgTerminar')) $('rgTerminar').onclick = terminarRecoleccion;
+}
+
+function rgAviso(texto, tipo, info) {
+  RG.ultimoMsg = `<div class="msg ${tipo}">${texto}</div>`;
+  if ($('rgMsg')) $('rgMsg').innerHTML = RG.ultimoMsg;
+  if (info) { info.innerHTML = texto; info.style.background = tipo === 'ok' ? 'rgba(27,127,59,.9)' : tipo === 'aviso' ? 'rgba(180,120,0,.92)' : 'rgba(198,40,40,.92)'; }
+  if (tipo === 'err' && navigator.vibrate) navigator.vibrate([250, 120, 250]);
+}
+
+async function escanearSobre(texto, info) {
+  const cod = rgCodigo(texto), v = rgVista();
+  if (!v) return;
+  if (cod.length !== 12) { rgAviso(`❌ Ese código no es de un retiro (${esc(texto)}). Los sobres traen 12 números.`, 'err', info); return; }
+  // Revisión con la lista del teléfono (sirve sin internet y es instantánea)
+  const local = RG.datos.retiros.find(x => x.codigo === cod);
+  if (local && local.tienda_id !== v.t.id) {
+    const otra = (RG.datos.tiendas.find(t => t.id === local.tienda_id) || {}).nombre || 'otra tienda';
+    rgAviso(`❌ Ese sobre (${dinero(local.monto)}) es de <b>${esc(otra)}</b>, no de ${esc(v.t.nombre)}. No se recogió.`, 'err', info); return;
+  }
+  if (rgCola().some(x => x.codigo === cod) || (local && local.recogido_en)) {
+    rgAviso(`✔ Ese sobre ya está escaneado (${dinero(local ? local.monto : 0)}).`, 'aviso', info); return;
+  }
+  const cuando = new Date().toISOString();
+  const r = await rpc('recoger_retiro', { p_codigo: cod, p_tienda: v.t.id, p_cuando: cuando });
+  if (r && r.ok) {
+    const i = RG.datos.retiros.findIndex(x => x.codigo === cod);
+    if (i >= 0) RG.datos.retiros[i] = r.retiro; else RG.datos.retiros.push(r.retiro);
+    v.t.abierta = { id: r.recoleccion.id, sobres: r.recoleccion.sobres, total: r.recoleccion.total };
+    rgGuardar(RG_DATOS, RG.datos); RG.sinRed = false;
+    const falta = rgVista().pendientes.length;
+    rgAviso(`✅ ${dinero(r.retiro.monto)} · ${esc(TIPO_RETIRO[r.retiro.tipo] || r.retiro.tipo)} (${fechaHora(r.retiro.creado_en)}). ${falta ? `Faltan <b>${falta}</b>.` : '<b>¡Ya están todos!</b>'}`, 'ok', info);
+  } else if (r && r.motivo === 'error_red') {
+    if (!local) { rgAviso('⚠ Sin internet y ese código no está en la lista del teléfono. Guárdalo aparte y escanéalo cuando haya internet.', 'err', info); return; }
+    const cola = rgCola(); cola.push({ codigo: cod, tienda: v.t.id, cuando }); rgGuardar(RG_COLA, cola); RG.sinRed = true;
+    rgAviso(`⏳ ${dinero(local.monto)} guardado en el teléfono (sin internet). Se sube solo.`, 'aviso', info);
+  } else {
+    const m = r && r.motivo;
+    rgAviso(m === 'ya_recogido' ? `❌ Ese sobre (${dinero(r.retiro.monto)}) ya se había recogido el ${fechaHora(r.retiro.recogido_en)}${r.por ? ' por ' + esc(r.por) : ''}.`
+      : m === 'otra_tienda' ? `❌ Ese sobre (${dinero(r.retiro.monto)}) es de <b>${esc(r.tienda)}</b>. No se recogió.`
+      : m === 'no_existe' ? `❌ El código ${esc(cod)} no es de ningún retiro registrado. Revisa el ticket del sobre.`
+      : textoError(r), 'err', info);
+  }
+  pintarRecoger();
+}
+
+async function subirColaRecoger() {
+  if (RG.subiendo) return; const cola = rgCola(); if (!cola.length) return;
+  RG.subiendo = true;
+  const quedan = [], problemas = [];
+  for (const x of cola) {
+    const r = await rpc('recoger_retiro', { p_codigo: x.codigo, p_tienda: x.tienda, p_cuando: x.cuando });
+    if (r && r.motivo === 'error_red') { quedan.push(x); continue; }
+    if (!(r && r.ok)) problemas.push(`…${x.codigo.slice(-4)}: ${r && r.motivo === 'ya_recogido' ? 'ya se había recogido' : r && r.motivo === 'otra_tienda' ? 'es de ' + r.tienda : 'no se pudo (' + ((r && r.motivo) || 'error') + ')'}`);
+  }
+  rgGuardar(RG_COLA, quedan); RG.subiendo = false;
+  if (problemas.length) RG.ultimoMsg = `<div class="msg err">Al subir lo escaneado sin internet: ${problemas.map(esc).join('; ')}.</div>`;
+}
+
+async function quitarSobre(cod) {
+  const r = await rpc('quitar_recogido', { p_codigo: cod });
+  if (!r || !r.ok) { rgAviso(r && r.motivo === 'recoleccion_cerrada' ? 'Esa recolección ya se terminó: no se puede quitar.' : textoError(r), 'err'); return; }
+  rgAviso('Sobre quitado: vuelve a quedar por recoger.', 'aviso');
+  await cargarRecoger();
+}
+
+async function terminarRecoleccion() {
+  const v = rgVista(); if (!v) return;
+  if (v.cola.length) { await subirColaRecoger(); if (rgCola().length) { rgAviso('Hay escaneos sin subir: espera a tener internet para terminar.', 'err'); return; } }
+  const faltan = rgVista().pendientes.filter(x => !v.t.abierta || new Date(x.creado_en) <= new Date(v.t.abierta.iniciada_en || Date.now()));
+  if (faltan.length && !confirm(`Faltan ${faltan.length} sobre${faltan.length === 1 ? '' : 's'} por escanear (${dinero(faltan.reduce((s, x) => s + Number(x.monto), 0))}). ¿Terminar de todos modos?`)) return;
+  $('rgTerminar').disabled = true;
+  const r = await rpc('cerrar_recoleccion', { p_tienda: v.t.id, p_nota: $('rgNota') ? $('rgNota').value : null });
+  if (!r || !r.ok) { $('rgTerminar').disabled = false; rgAviso(r && r.motivo === 'sin_recoleccion' ? 'No hay nada escaneado en esta tienda.' : textoError(r), 'err'); return; }
+  RG.ultimoMsg = r.vacia ? '' : `<div class="msg ${r.faltaron ? 'aviso' : 'ok'}" style="font-size:18px">
+      ${r.faltaron ? '⚠' : '✅'} <b>${esc(r.tienda)}: recogiste ${r.sobres} sobre${r.sobres === 1 ? '' : 's'} por ${dinero(r.total)}.</b>
+      ${r.faltaron ? `<br>Faltaron <b>${r.faltaron}</b> (${dinero(r.faltaron_monto)}):<ul style="margin:6px 0 0">${r.faltantes.map(x => `<li>${dinero(x.monto)} · ${esc(TIPO_RETIRO[x.tipo] || x.tipo)} · ${fechaHora(x.creado_en)} · ${esc(x.cajero || '')}</li>`).join('')}</ul>
+        Siguen por recoger.` : '<br>No faltó ninguno.'}</div>`;
+  await cargarRecoger(); cargarHistorialRecoger();
+}
+
+async function cargarHistorialRecoger() {
+  if (!$('rgHist')) return;
+  const hoy = new Date(), desde = new Date(hoy.getTime() - 30 * 86400000), f = x => x.toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  const r = await rpc('recolecciones_historial', { p_desde: f(desde), p_hasta: f(hoy) });
+  if (!$('rgHist')) return;
+  if (!r || !r.ok) { $('rgHist').innerHTML = `<p class="suave">${r && r.motivo === 'error_red' ? 'Sin internet.' : textoError(r)}</p>`; return; }
+  const lista = r.recolecciones.filter(x => x.estado === 'cerrada');
+  $('rgHist').innerHTML = lista.length ? `<div class="tarjeta"><table><thead><tr><th>Fecha</th><th>Sucursal</th><th class="num">Sobres</th><th class="num">Dinero</th><th>Faltaron</th></tr></thead><tbody>
+    ${lista.map(x => `<tr><td style="font-size:14px">${fechaHora(x.cerrada_en)}${x.arranque ? '<br><small class="suave">Arranque (dados por recogidos)</small>' : ''}${x.nota && !x.arranque ? `<br><small class="suave">${esc(x.nota)}</small>` : ''}</td>
+      <td>${esc(x.tienda)}</td><td class="num">${x.sobres}</td><td class="num">${dinero(x.total)}</td>
+      <td>${x.faltaron ? `<span style="color:var(--rojo)">${x.faltaron} (${dinero(x.faltaron_monto)})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="suave">Todavía no hay recolecciones.</p>';
+}
+
+// Aviso en Inicio: sobres con más días de los permitidos
+async function avisoRecoger() {
+  const r = await rpc('retiros_por_recoger'), caja = $('rgInicio');
+  if (!caja || !r || !r.ok) return;
+  const tarde = r.tiendas.filter(t => t.sobres > 0 && t.mas_viejo && rgDias(t.mas_viejo) >= t.dias_aviso);
+  caja.innerHTML = tarde.map(t => `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
+      <span>💰 En <b>${esc(t.nombre)}</b> hay <b>${t.sobres}</b> sobre${t.sobres === 1 ? '' : 's'} (${dinero(t.total)}) en la caja fuerte; el más viejo es de hace <b>${rgDias(t.mas_viejo)} días</b>.</span>
+      <button class="chico" onclick="rgGuardar(RG_TIENDA, ${t.id});ir('recoger')">Recoger</button></div>`).join('');
+}
+
+Object.assign(VISTAS_VENTAS, { recoger: () => vistaRecoger() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora

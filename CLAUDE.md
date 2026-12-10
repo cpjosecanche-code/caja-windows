@@ -158,3 +158,12 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Premio Modelo" en Catálogo y Kits (`guardar_canje_modelo`; arrancó marcada en las 70 cervezas con presentación Modelo y 8 kits),
   ticket, reportes, cortes y Corte X. Pruebas: `pruebas/premio_modelo.py` 31/31 (+ venta_local 22/22, situaciones_dificiles 54/54,
   subida_trabada 8/8, reinicio 19/19).
+- Recoger retiros (10 dic, solo caja/panel.html + paso 65 en Supabase; sin versión nueva del programa: se usa en el celular, en el panel web):
+  Propietario → "Recoger retiros" (`vistaRecoger`, `soloDueno` en el MENÚ: `veo(i)` = permiso + solo propietario). Escanea el código de
+  12 números de cada sobre con la cámara (`abrirCamara` continuo) o escrito/lector + Enter → `recoger_retiro(codigo, tienda, cuando)`.
+  Sin internet: revisa contra la lista guardada (`recoger-datos`) y guarda en `recoger-cola`; se sube sola (`subirColaRecoger`, al volver
+  el internet y cada 20 s). "Quitar" (`quitar_recogido`) mientras la recolección esté abierta; "Terminar" (`cerrar_recoleccion`) dice cuántos
+  sobres, cuánto y cuáles faltaron. Historial 30 días (`recolecciones_historial`). Inicio: aviso de sobres con más de `dias_aviso` (3) días.
+  Nube: tabla `recolecciones`, `retiros.recogido_en/recogido_por/recoleccion_id`, salida 'recoleccion' en `caja_fuerte_movimientos`
+  (saldo de caja fuerte = lo que falta por recoger); aviso al celular diario 10 am (`aviso_retiros`, pg_cron). Arranque: todo lo de
+  antes del 10 dic quedó como recogido. Pruebas: `pruebas/recoger_retiros.py` 22/22.
