@@ -151,8 +151,15 @@
   .tarj .precio b { font-family: var(--titulo); font-style: italic; font-weight: 900; font-size: 52px; line-height: .85; padding: 0 4px;
                     background: linear-gradient(transparent 58%, var(--oro) 58%, var(--oro) 92%, transparent 92%); }
   .tarj .precio.dia b { font-size: 30px; line-height: 1; }
-  .tarj .vig { font-size: 12.5px; color: var(--suave); margin: 4px 0 12px; }
-  .tarj .btn.wa { margin-top: auto; width: 100%; }
+  .tarj .vig { font-size: 12.5px; color: var(--suave); margin: 4px 0 2px; }
+  /* WhatsApp: un solo botón flotante en la esquina */
+  .wa-flot { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 10px;
+             background: var(--wa); color: #fff; text-decoration: none; border-radius: 99px; padding: 12px; font-weight: 700; font-size: 16px;
+             box-shadow: 0 8px 22px rgba(0,0,0,.32); transition: transform .15s; }
+  .wa-flot svg { width: 34px; height: 34px; flex-shrink: 0; }
+  .wa-flot span { padding-right: 8px; }
+  .wa-flot:hover { transform: scale(1.05); background: #1c9c4e; }
+  .legal { padding-bottom: 90px !important; }
 
   .fila-promos { display: grid; grid-template-columns: 3fr 1fr; gap: 16px; }
   .carr { position: relative; min-width: 0; }
@@ -234,6 +241,8 @@
     .pista-p > .tarj { flex-basis: 84%; }
     .rejilla { grid-template-columns: 1fr; }
     .fl { display: none !important; }
+    .wa-flot span { display: none; }
+    .wa-flot { padding: 13px; }
     .banda h2 { font-size: 32px; padding: 6px 20px 6px 16px; } .banda h2 svg { width: 30px; height: 30px; }
     .visita .t1 { font-size: 40px; }
     footer .cont { grid-template-columns: 1fr; text-align: center; } footer .hor { justify-content: center; text-align: left; }
@@ -309,6 +318,8 @@
   <div class="legal"><strong>Venta de bebidas alcohólicas solo a mayores de 18 años. Evita el exceso.</strong><br>
     Promociones sujetas a disponibilidad en cada tienda y válidas en las fechas indicadas. © <span id="anio"></span> Modelorama San José y Pioneros</div>
 </footer>
+
+<a class="wa-flot oculto" id="waFlot" target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp"></a>
 
 <script>
 'use strict';
@@ -404,6 +415,18 @@ const nombreBonito = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (
 const ligaMapa = t => ligaSegura(t.mapa_url) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Modelorama ${t.nombre}, ${t.direccion || ''}, ${t.municipio}, Campeche`);
 const ligaWa = (t, texto) => { const n = soloDigitos(t && t.whatsapp); return n.length === 10 ? `https://wa.me/52${n}?text=${encodeURIComponent(texto)}` : ''; };
 
+// Un solo WhatsApp para toda la página: el de la tienda elegida arriba (o el de la primera)
+function ligaWhats() {
+  const t = (E.tienda !== 'todas' && tiendaPor(E.tienda)) || tiendas().find(x => soloDigitos(x.whatsapp).length === 10);
+  if (!t) return '';
+  return ligaWa(t, E.tienda === 'todas' ? 'Hola, Modelorama. Quisiera información.' : `Hola, Modelorama ${t.nombre} (${t.municipio}). Quisiera información.`);
+}
+function pintarWhats() {
+  const l = ligaWhats();
+  $('waFlot').classList.toggle('oculto', !l);
+  if (l) { $('waFlot').href = l; $('waFlot').innerHTML = `${ICON.wa}<span>¿Dudas? Escríbenos</span>`; }
+}
+
 function pintarMarca() {
   const emp = E.datos.empresa || {}, logo = urlFoto('web', emp.logo), fb = ligaSegura(emp.facebook);
   const marca = logo ? `<img src="${logo}" alt="Modelorama">` : '<span class="nom">Modelorama</span><span class="lem">San José · Pioneros</span>';
@@ -412,7 +435,7 @@ function pintarMarca() {
   $('fbCab').classList.toggle('oculto', !fb);
   if (fb) { $('fbCab').href = fb; $('fbCab').innerHTML = ICON.fb; }
   $('redesPie').innerHTML = fb ? `Síguenos en:<br><a href="${esc(fb)}" target="_blank" rel="noopener" aria-label="Facebook">${ICON.fb}</a>`
-    : `Escríbenos:<br><a href="#sucursales" aria-label="WhatsApp" style="background:#22b35b;color:#fff">${ICON.wa}</a>`;
+    : (ligaWhats() ? `Escríbenos:<br><a href="${esc(ligaWhats())}" target="_blank" rel="noopener" aria-label="WhatsApp" style="background:#22b35b;color:#fff">${ICON.wa}</a>` : '');
   $('sucCab').innerHTML = tiendas().map(t => `<a href="#suc${t.id}">Modelorama<br>${esc(t.nombre)}</a>`).join('');
   const h = tiendas().map(t => t.horario).filter(Boolean);
   if (h.length) $('horPie').innerHTML = [...new Set(h)].map(esc).join('<br>');
@@ -486,7 +509,6 @@ function abiertoAhora(h) {
 function pintarTiendas() {
   $('sucs').innerHTML = tiendasVisibles().map(t => {
     const ab = abiertoAhora(t.horario), foto = urlFoto('web', t.foto);
-    const wa = ligaWa(t, `Hola, Modelorama ${t.nombre} (${t.municipio}). ¿Tienen disponible `);
     return `<article class="suc" id="suc${t.id}">
       <div class="foto">${foto ? `<img src="${foto}" alt="Fachada de Modelorama ${esc(t.nombre)}" loading="lazy">` : FACHADA}</div>
       <div class="datos"><h3 class="t"><small>Modelorama</small><span class="oro">${esc(t.nombre)}</span></h3>
@@ -494,7 +516,6 @@ function pintarTiendas() {
         <div class="dato">${ICON.pin}<span><b>${esc(t.municipio)}, Campeche</b>${esc(t.direccion || '')}</span></div>
         ${t.horario ? `<div class="dato">${ICON.reloj}<span>${esc(t.horario)}</span></div>` : ''}
         <div class="acciones">
-          ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ICON.wa}Preguntar por WhatsApp</a>` : ''}
           <a class="btn oro" href="${esc(ligaMapa(t))}" target="_blank" rel="noopener">📍 Cómo llegar</a>
         </div>
       </div></article>`;
@@ -517,22 +538,13 @@ function tarjeta(p) {
   // Si la imagen de promos/ no existe, se quita sola y queda la foto del producto (o la "M")
   const respaldo = f ? `<span class="prod"><img src="${f}" alt="${esc(nombre)}" loading="lazy"></span>` : '<div class="sinfoto" aria-hidden="true">M</div>';
   const imagen = ip ? `${respaldo}<img class="completa" src="${ip}" alt="${esc(nombre)}" loading="lazy" decoding="async" width="960" height="640" onerror="this.remove()">` : respaldo;
-  // WhatsApp de la tienda donde aplica (o la elegida arriba, o la primera)
-  const idT = p.ambas ? (E.tienda !== 'todas' ? E.tienda : p.tiendas[0]) : p.tiendas[0];
-  const t = tiendaPor(idT) || tiendas()[0];
-  const precioTxt = p.precio ? `${p.cantidad > 1 ? p.cantidad + ' por ' : ''}${dinero(p.precio)}` : '';
-  const msj = p.fija
-    ? `Hola, Modelorama ${t.nombre} (${t.municipio}). ¿Qué precio tiene hoy ${nombre}? Quisiera apartar.`
-    : `Hola, Modelorama ${t.nombre} (${t.municipio}). Quiero apartar la promoción "${nombre}" (${precioTxt}). ¿La tienen disponible?`;
-  const wa = ligaWa(t, msj);
   return `<article class="tarj">
     <div class="im">${imagen}<span class="tag-suc">📍 ${esc(etiquetaSucursal(p))}</span>${p.ahorro > 0 ? `<span class="tag-ah">Ahorras ${dinero(p.ahorro)}</span>` : ''}</div>
     <div class="cuerpo">
       <div class="nom">${esc(nombre)}</div>${sub ? `<div class="pres">${esc(sub)}</div>` : ''}
       ${p.precio ? `<div class="precio">${p.cantidad > 1 ? `<span>${p.cantidad} por</span>` : ''}<b>${dinero(p.precio)}</b></div>
         <div class="vig">Válida hasta el ${fechaCorta(p.fin)}</div>`
-        : `<div class="precio dia"><b>Precio del día en tienda</b></div><div class="vig">Pregunta por la promoción vigente</div>`}
-      ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ICON.wa}${p.fija ? 'Preguntar por WhatsApp' : 'Apartar por WhatsApp'}</a>` : ''}
+        : `<div class="precio dia"><b>Precio del día en tienda</b></div><div class="vig">Pregúntanos por WhatsApp</div>`}
     </div></article>`;
 }
 // Carrusel de promociones: se mueve solo cada 3.5 s, con flechas y con el dedo
@@ -582,7 +594,7 @@ function pintarPromos() {
 $('verMas').onclick = () => { E.mostrar += 24; pintarPromos(); };
 $('buscar').oninput = e => { E.filtro = e.target.value; E.mostrar = 12; pintarPromos(); };
 
-function pintarTodo() { pintarMarca(); pintarHoy(); pintarLlegar(); pintarSelector(); pintarVitrina(); pintarTiendas(); pintarPromos(); }
+function pintarTodo() { pintarWhats(); pintarMarca(); pintarHoy(); pintarLlegar(); pintarSelector(); pintarVitrina(); pintarTiendas(); pintarPromos(); }
 
 // Pone en pantalla un juego de datos (del POS, de la copia guardada o del respaldo fijo)
 function usar(d) {
