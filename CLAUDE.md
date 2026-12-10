@@ -9,8 +9,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (Base directory `caja`) y publica solo cuando cambia algo en `caja/`. Ya no se arrastran archivos a Netlify ni se usa
   Escritorio\caja como original: los cambios a la caja o al panel se hacen AQUÍ.
 - `pagina-web/` (9 dic) es la página pública de las tiendas (Netlify: modelorama-jogua.netlify.app, Base directory `pagina-web`).
-  Solo lee `web_publica` de Supabase. Los cambios se preparan en ramas `web-*` y el dueño los revisa en la vista previa
-  (Deploy Preview) antes de unirlos a `main`. `promos/` tiene las 50 fotos de promociones (nombre = slug del título de la
+  Solo lee `web_publica` de Supabase. Los cambios se preparan en ramas `web-*`; el dueño abre el pull request desde
+  github.com/cpjosecanche-code/caja-windows/compare/main...RAMA (desde aquí no se pueden abrir) y revisa la vista previa
+  deploy-preview-N--modelorama-jogua.netlify.app; con su "publícala" se une a `main`. Branch deploys NO están prendidos.
+  Cada publicación gasta créditos de Netlify (plan gratis de 1,000): juntar cambios. Tipografía en variables CSS:
+  --f-texto Montserrat, --f-cifra Oswald, --f-deco Lobster (archivos propios en fuentes/, la CSP solo permite font-src 'self').
+  Portada con foto de fondo img/hero-modelorama-fondo-{desktop,movil}.{webp,jpg}. Ubicaciones (UBICACION) y Facebook
+  (FACEBOOK) de cada tienda están fijos en index.html; WhatsApp es un solo botón flotante (#waFlot). `promos/` tiene las 50 fotos de promociones (nombre = slug del título de la
   promoción, lista IMAGENES en index.html); si falta una, la tarjeta usa la foto del producto o la "M".
 - `scripts/preparar-caja.js` arma `app/caja/` (no se sube a git): pone supabase-js y la letra Inter dentro
   del programa y agrega `src/app-puente.js` (cambia `window.print()` por impresión directa).
