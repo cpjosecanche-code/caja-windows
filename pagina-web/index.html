@@ -124,6 +124,8 @@
   .btn svg { width: 19px; height: 19px; flex-shrink: 0; }
   .btn.oro { background: var(--oro); color: var(--marino); }
   .btn.wa { background: var(--wa); color: #fff; }
+  .btn.fbk { background: #1877f2; color: #fff; }
+  .btn.fbk:hover { background: #0f63d6; }
   .btn.wa:hover { background: #1c9c4e; }
 
   /* ---------- Promociones (catálogo) ---------- */
@@ -206,6 +208,9 @@
   footer .redes { text-align: center; font-weight: 700; }
   footer .redes a { display: inline-flex; margin-top: 8px; width: 44px; height: 44px; border-radius: 50%; background: #fff; color: var(--marino); align-items: center; justify-content: center; }
   footer .redes a svg { width: 26px; height: 26px; }
+  footer .redes .fbs { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  footer .redes .fbs a { flex-direction: column; width: auto; height: auto; background: none; color: #fff; font-size: 13px; gap: 4px; text-decoration: none; }
+  footer .redes .fbs a i { display: flex; width: 44px; height: 44px; border-radius: 50%; background: #1877f2; align-items: center; justify-content: center; }
   footer .firma { font-family: var(--titulo); font-style: italic; font-weight: 800; font-size: 30px; line-height: 1; transform: rotate(-4deg); text-align: center; }
   footer .firma b { color: var(--oro); }
   .legal { background: var(--noche); color: #c7d3f2; text-align: center; font-size: 13.5px; padding: 12px 16px 18px; line-height: 1.5; }
@@ -415,6 +420,9 @@ const nombreBonito = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (
 // Ubicación exacta de cada tienda (de su ficha de Google Maps, 9 dic 2026)
 const UBICACION = { 'tenabo': '20.0417497,-90.2247727', 'hecelchakan': '20.1757095,-90.1353507' };
 // "Cómo llegar": abre Google Maps con la ruta ya trazada desde donde está el cliente (botón "Iniciar")
+// Página de Facebook de cada tienda
+const FACEBOOK = { 'tenabo': 'https://www.facebook.com/SanJoseMs' };
+const ligaFb = t => FACEBOOK[sinAcentos(t.municipio)] || '';
 const ligaMapa = t => {
   const u = UBICACION[sinAcentos(t.municipio)];
   if (u) return `https://www.google.com/maps/dir/?api=1&destination=${u}&travelmode=driving`;
@@ -435,13 +443,16 @@ function pintarWhats() {
 }
 
 function pintarMarca() {
-  const emp = E.datos.empresa || {}, logo = urlFoto('web', emp.logo), fb = ligaSegura(emp.facebook);
+  const emp = E.datos.empresa || {}, logo = urlFoto('web', emp.logo);
+  const fbTiendas = tiendas().map(t => ({ t, l: ligaFb(t) })).filter(x => x.l);
+  const fb = ligaSegura(emp.facebook) || (fbTiendas[0] && fbTiendas[0].l) || '';
   const marca = logo ? `<img src="${logo}" alt="Modelorama">` : '<span class="nom">Modelorama</span><span class="lem">San José · Pioneros</span>';
   $('logo').innerHTML = marca;
   $('logoPie').innerHTML = `<div class="logo">${marca}</div>`;
   $('fbCab').classList.toggle('oculto', !fb);
   if (fb) { $('fbCab').href = fb; $('fbCab').innerHTML = ICON.fb; }
-  $('redesPie').innerHTML = fb ? `Síguenos en:<br><a href="${esc(fb)}" target="_blank" rel="noopener" aria-label="Facebook">${ICON.fb}</a>`
+  $('redesPie').innerHTML = fbTiendas.length ? `Síguenos en Facebook:<div class="fbs">${fbTiendas.map(x => `<a href="${esc(x.l)}" target="_blank" rel="noopener" aria-label="Facebook de Modelorama ${esc(x.t.nombre)}"><i>${ICON.fb}</i>${esc(x.t.nombre)}</a>`).join('')}</div>`
+    : fb ? `Síguenos en:<br><a href="${esc(fb)}" target="_blank" rel="noopener" aria-label="Facebook">${ICON.fb}</a>`
     : (ligaWhats() ? `Escríbenos:<br><a href="${esc(ligaWhats())}" target="_blank" rel="noopener" aria-label="WhatsApp" style="background:#22b35b;color:#fff">${ICON.wa}</a>` : '');
   $('sucCab').innerHTML = tiendas().map(t => `<a href="#suc${t.id}">Modelorama<br>${esc(t.nombre)}</a>`).join('');
   const h = tiendas().map(t => t.horario).filter(Boolean);
@@ -524,6 +535,7 @@ function pintarTiendas() {
         ${t.horario ? `<div class="dato">${ICON.reloj}<span>${esc(t.horario)}</span></div>` : ''}
         <div class="acciones">
           <a class="btn oro" href="${esc(ligaMapa(t))}" target="_blank" rel="noopener">📍 Cómo llegar</a>
+          ${ligaFb(t) ? `<a class="btn fbk" href="${esc(ligaFb(t))}" target="_blank" rel="noopener">${ICON.fb}Síguenos en Facebook</a>` : ''}
         </div>
       </div></article>`;
   }).join('');
