@@ -8,6 +8,10 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   promociones.html, sw.js, manifiestos, íconos, _redirects y netlify.toml. Netlify está ligado a este repositorio
   (Base directory `caja`) y publica solo cuando cambia algo en `caja/`. Ya no se arrastran archivos a Netlify ni se usa
   Escritorio\caja como original: los cambios a la caja o al panel se hacen AQUÍ.
+- `pagina-web/` (9 dic) es la página pública de las tiendas (Netlify: modelorama-jogua.netlify.app, Base directory `pagina-web`).
+  Solo lee `web_publica` de Supabase. Los cambios se preparan en ramas `web-*` y el dueño los revisa en la vista previa
+  (Deploy Preview) antes de unirlos a `main`. Falta la carpeta `promos/` (fotos de promociones): si no está, la tarjeta usa
+  la foto del producto o la "M".
 - `scripts/preparar-caja.js` arma `app/caja/` (no se sube a git): pone supabase-js y la letra Inter dentro
   del programa y agrega `src/app-puente.js` (cambia `window.print()` por impresión directa).
 - `src/main.js`: ventana, servidor interno `app://caja` (ahí vive el localStorage de la caja: NO cambiar
