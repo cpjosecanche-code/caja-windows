@@ -190,8 +190,15 @@
         font-size: 26px; font-weight: 900; line-height: 1; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.3); z-index: 2; display: flex; align-items: center; justify-content: center; padding-bottom: 3px; }
   .fl.izq { left: -16px; } .fl.der { right: -16px; }
   .todas { margin-top: 22px; }
-  .buscar { width: 100%; padding: 13px 16px; border: 2px solid #d5dbea; border-radius: 14px; font: inherit; font-size: 16px; margin-bottom: 14px; }
-  .buscar:focus { outline: none; border-color: var(--rey); }
+  /* Rubros de la lista de promociones (Megas, Latas, Latones, 710, Medias, Cuartitos) */
+  .rubros { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px;
+            position: sticky; top: 78px; z-index: 10; background: #fff; padding: 10px 0; }   /* se queda pegada abajo del encabezado */
+  #todas { scroll-margin-top: 84px; }
+  .rubro { border: 2px solid var(--marino); background: #fff; color: var(--marino); border-radius: 99px; padding: 8px 16px; cursor: pointer;
+           font-family: var(--f-cifra); font-weight: 700; font-size: 17px; text-transform: uppercase; letter-spacing: .02em; display: inline-flex; align-items: center; gap: 7px; }
+  .rubro small { font-family: var(--f-texto); font-size: 12px; font-weight: 700; background: var(--gris); color: var(--marino); border-radius: 99px; padding: 1px 7px; }
+  .rubro.sel { background: var(--marino); color: var(--oro); }
+  .rubro.sel small { background: var(--oro); color: var(--marino); }
   .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
   .vacio { grid-column: 1 / -1; background: var(--gris); border-radius: 14px; padding: 26px; text-align: center; color: var(--suave); }
   .vermas { display: block; margin: 16px auto 0; background: #fff; border: 2px solid var(--marino); color: var(--marino); font: inherit; font-weight: 700; padding: 11px 24px; border-radius: 99px; cursor: pointer; }
@@ -256,6 +263,11 @@
     .suc { grid-template-columns: 1fr; } .suc .foto { height: 180px; }
     .pista-p > .tarj { flex-basis: 84%; }
     .rejilla { grid-template-columns: 1fr; }
+    .rubros { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; padding-bottom: 4px; }
+    .rubros::-webkit-scrollbar { display: none; }
+    .rubro { flex-shrink: 0; font-size: 16px; padding: 7px 14px; }
+    .rubros { top: 66px; }
+    #todas { scroll-margin-top: 70px; }
     .fl { display: none !important; }
     .wa-flot span { display: none; }
     .wa-flot { padding: 13px; }
@@ -342,7 +354,7 @@
       <div id="masCaja"></div>
     </div>
     <div class="todas oculto" id="todas">
-      <input class="buscar" id="buscar" type="search" placeholder="Buscar: corona, victoria, ultra…" aria-label="Buscar promoción">
+      <div class="rubros" id="rubros" role="group" aria-label="Tipo de presentación"></div>
       <div class="rejilla" id="rejilla"></div>
       <button class="vermas oculto" id="verMas">Ver más promociones</button>
     </div>
@@ -410,7 +422,7 @@ const PROMOS_FIJAS = [
 ];
 const RESPALDO = { empresa: {}, tiendas: TIENDAS_FIJAS, promos: [], anuncios: [] };
 
-const E = { datos: null, promos: [], tienda: 'todas', mostrar: 12, filtro: '', abiertas: false, ultimo: '' };
+const E = { datos: null, promos: [], tienda: 'todas', mostrar: 12, rubro: '', abiertas: false, ultimo: '' };
 (function () {
   const q = new URLSearchParams(location.search).get('t') || '';
   let guardada = ''; try { guardada = localStorage.getItem('modelorama-tienda') || ''; } catch (e) {}
@@ -641,20 +653,38 @@ function pintarPromos() {
   $('pistaP').scrollTo({ left: 0, behavior: 'instant' });
   $('masCaja').innerHTML = !sonFijas && vis.length > 3
     ? `<button class="loseta mas" id="btnMas" aria-expanded="${E.abiertas}"><div class="grande">¡Y muchas<b>promociones</b>más!</div><small>${E.abiertas ? 'Ocultar la lista' : `Ver las ${vis.length}`}</small></button>` : '';
-  if ($('btnMas')) $('btnMas').onclick = () => { E.abiertas = !E.abiertas; pintarPromos(); if (E.abiertas) $('todas').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  if ($('btnMas')) $('btnMas').onclick = () => { E.abiertas = !E.abiertas; E.rubro = ''; E.mostrar = 12; pintarPromos(); if (E.abiertas) $('todas').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const pocas = $('pistaP').children.length <= 1;
   $('pAnt').classList.toggle('oculto', pocas); $('pSig').classList.toggle('oculto', pocas);
   requestAnimationFrame(arrancarP);
   const abrir = E.abiertas && !sonFijas;
   $('todas').classList.toggle('oculto', !abrir);
   if (!abrir) return;
-  const f = sinAcentos(E.filtro).trim();
-  const lista = vis.filter(p => !f || sinAcentos(`${p.titulo} ${p.producto} ${p.presentacion || ''}`).includes(f));
-  $('rejilla').innerHTML = lista.length ? lista.slice(0, E.mostrar).map(tarjeta).join('') : `<div class="vacio">${f ? 'No encontramos promociones con esa palabra.' : 'Por ahora no hay promociones en esta tienda.'}</div>`;
+  // Botones por rubro: solo salen los que tienen promociones; arranca en Megas
+  const cuenta = {}; vis.forEach(p => { const r = rubroDe(p); cuenta[r] = (cuenta[r] || 0) + 1; });
+  const hay = RUBROS.filter(r => cuenta[r.id]);
+  if (!cuenta[E.rubro]) E.rubro = hay.length ? hay[0].id : '';
+  $('rubros').innerHTML = hay.map(r => `<button class="rubro ${E.rubro === r.id ? 'sel' : ''}" data-r="${r.id}" aria-pressed="${E.rubro === r.id}">${r.txt}<small>${cuenta[r.id]}</small></button>`).join('');
+  $('rubros').querySelectorAll('button').forEach(b => b.onclick = () => { E.rubro = b.dataset.r; E.mostrar = 12; pintarPromos();
+    if ($('todas').getBoundingClientRect().top < 0) $('todas').scrollIntoView({ block: 'start' }); });   // al cambiar de rubro, regresa al inicio de la lista
+  const sel = $('rubros').querySelector('.sel'); if (sel && sel.scrollIntoView && $('rubros').scrollWidth > $('rubros').clientWidth) $('rubros').scrollLeft = sel.offsetLeft - 20;
+  const lista = vis.filter(p => rubroDe(p) === E.rubro);
+  $('rejilla').innerHTML = lista.length ? lista.slice(0, E.mostrar).map(tarjeta).join('') : '<div class="vacio">Por ahora no hay promociones en esta tienda.</div>';
   $('verMas').classList.toggle('oculto', lista.length <= E.mostrar);
 }
 $('verMas').onclick = () => { E.mostrar += 24; pintarPromos(); };
-$('buscar').oninput = e => { E.filtro = e.target.value; E.mostrar = 12; pintarPromos(); };
+// Rubros: sale de la "presentación" del producto en la caja (Mega, Lata, Latón, Media, Cuartito…); los latones de 710 van aparte
+const RUBROS = [{ id: 'megas', txt: 'Megas' }, { id: 'latas', txt: 'Latas' }, { id: 'latones', txt: 'Latones' }, { id: '710', txt: '710' },
+  { id: 'medias', txt: 'Medias' }, { id: 'cuartitos', txt: 'Cuartitos' }, { id: 'otras', txt: 'Otras' }];
+function rubroDe(p) {
+  const pr = sinAcentos(p.presentacion || ''), nom = sinAcentos(`${p.titulo || ''} ${p.producto || ''}`);
+  if (pr === 'mega') return 'megas';
+  if (pr === 'lata') return 'latas';
+  if (pr === 'laton') return /\b710\b/.test(nom) ? '710' : 'latones';
+  if (pr === 'media') return 'medias';
+  if (pr === 'cuartito' || pr === 'modelito') return 'cuartitos';
+  return 'otras';
+}
 
 function pintarTodo() { pintarWhats(); pintarMarca(); pintarHoy(); pintarLlegar(); pintarSelector(); pintarVitrina(); pintarTiendas(); pintarPromos(); }
 
