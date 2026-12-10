@@ -269,8 +269,8 @@
       <svg class="rayon" viewBox="0 0 330 24" fill="none" aria-hidden="true"><path d="M4 18C80 6 190 2 326 10" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>
       <div><div class="hoy" id="hoy" role="status" aria-live="polite">Lunes a domingo · 10:00 am a 10:00 pm</div></div>
       <div class="llegar" id="llegar">
-        <a href="https://www.google.com/maps/search/?api=1&amp;query=Modelorama%20San%20Jos%C3%A9%2C%20Calle%2010%2043%2C%20Centro%2C%20Tenabo%2C%20Campeche" target="_blank" rel="noopener"><span>📍 Cómo llegar:</span><b>San José (Tenabo)</b></a>
-        <a href="https://www.google.com/maps/search/?api=1&amp;query=Modelorama%20Pioneros%2C%20Calle%2020%2C%20Centro%2C%20Hecelchak%C3%A1n%2C%20Campeche" target="_blank" rel="noopener"><span>📍 Cómo llegar:</span><b>Pioneros (Hecelchakán)</b></a>
+        <a href="https://www.google.com/maps/dir/?api=1&amp;destination=20.0417497,-90.2247727&amp;travelmode=driving" target="_blank" rel="noopener"><span>📍 Cómo llegar:</span><b>San José (Tenabo)</b></a>
+        <a href="https://www.google.com/maps/dir/?api=1&amp;destination=20.1757095,-90.1353507&amp;travelmode=driving" target="_blank" rel="noopener"><span>📍 Cómo llegar:</span><b>Pioneros (Hecelchakán)</b></a>
       </div>
       <div class="chips" id="selTienda" role="group" aria-label="Elige tu tienda"></div>
     </div>
@@ -412,7 +412,14 @@ const visible = p => E.tienda === 'todas' || p.tiendas.includes(E.tienda);
 const anuncioVisible = a => E.tienda === 'todas' || a.tienda_id == null || a.tienda_id === E.tienda;
 const tiendasVisibles = () => tiendas().filter(t => E.tienda === 'todas' || t.id === E.tienda);
 const nombreBonito = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
-const ligaMapa = t => ligaSegura(t.mapa_url) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Modelorama ${t.nombre}, ${t.direccion || ''}, ${t.municipio}, Campeche`);
+// Ubicación exacta de cada tienda (de su ficha de Google Maps, 9 dic 2026)
+const UBICACION = { 'tenabo': '20.0417497,-90.2247727', 'hecelchakan': '20.1757095,-90.1353507' };
+// "Cómo llegar": abre Google Maps con la ruta ya trazada desde donde está el cliente (botón "Iniciar")
+const ligaMapa = t => {
+  const u = UBICACION[sinAcentos(t.municipio)];
+  if (u) return `https://www.google.com/maps/dir/?api=1&destination=${u}&travelmode=driving`;
+  return ligaSegura(t.mapa_url) || 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(`Modelorama ${t.nombre}, ${t.direccion || ''}, ${t.municipio}, Campeche`);
+};
 const ligaWa = (t, texto) => { const n = soloDigitos(t && t.whatsapp); return n.length === 10 ? `https://wa.me/52${n}?text=${encodeURIComponent(texto)}` : ''; };
 
 // Un solo WhatsApp para toda la página: el de la tienda elegida arriba (o el de la primera)
