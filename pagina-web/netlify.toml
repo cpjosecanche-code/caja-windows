@@ -1,0 +1,8 @@
+# Netlify publica esta carpeta tal cual (sin compilar nada). Sitio: modelorama-jogua.
+# En Netlify: Base directory = pagina-web, Publish directory = pagina-web (o "."), Build command vacío.
+# Solo se publica cuando cambió algo dentro de pagina-web/: los cambios de la caja no gastan créditos.
+# Los cambios se preparan en ramas web-* y se revisan en la vista previa (Deploy Preview) antes de publicar.
+[build]
+  publish = "."
+  command = ""
+  ignore = "[ \"$CACHED_COMMIT_REF\" = \"$COMMIT_REF\" ] && exit 1 || git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
