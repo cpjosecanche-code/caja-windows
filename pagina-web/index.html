@@ -421,7 +421,7 @@ const nombreBonito = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (
 const UBICACION = { 'tenabo': '20.0417497,-90.2247727', 'hecelchakan': '20.1757095,-90.1353507' };
 // "Cómo llegar": abre Google Maps con la ruta ya trazada desde donde está el cliente (botón "Iniciar")
 // Página de Facebook de cada tienda
-const FACEBOOK = { 'tenabo': 'https://www.facebook.com/SanJoseMs' };
+const FACEBOOK = { 'tenabo': 'https://www.facebook.com/SanJoseMs', 'hecelchakan': 'https://www.facebook.com/profile.php?id=61587646763885' };
 const ligaFb = t => FACEBOOK[sinAcentos(t.municipio)] || '';
 const ligaMapa = t => {
   const u = UBICACION[sinAcentos(t.municipio)];
