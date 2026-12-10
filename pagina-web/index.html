@@ -274,7 +274,7 @@
     background-size: cover; background-position: right center; background-repeat: no-repeat; }
   .portada::before, .portada::after { display: none; }
   .portada .cont { max-width: none; padding-left: max(18px, 4vw); padding-right: max(18px, 4vw); grid-template-columns: minmax(0, 480px) 1fr;
-                   min-height: 440px; padding-top: 30px; padding-bottom: 40px; }
+                   min-height: max(440px, calc(100vw / 3));   /* la foto mide 3 de ancho por 1 de alto: así no se cortan las tapas */ padding-top: 30px; padding-bottom: 40px; }
   .lema { font-size: clamp(34px, 3.4vw, 46px); }
   .rayon { width: min(300px, 70%); }
   .hoy { margin-top: 16px; }
