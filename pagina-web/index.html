@@ -152,8 +152,9 @@
   .tarj .im .prod { background: #fff; border-radius: 14px; padding: 6px; box-shadow: 0 8px 18px rgba(0,0,0,.35); display: flex; height: 78%; max-width: 55%; }
   .tarj .im .prod img { max-width: 100%; max-height: 100%; object-fit: contain; margin: auto; }
   .tarj .im .sinfoto { width: 76px; height: 76px; border-radius: 50%; background: var(--oro); color: var(--marino); display: flex; align-items: center; justify-content: center; font-family: var(--f-cifra); font-weight: 700; font-size: 42px; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
-  .tag-suc { position: absolute; top: 10px; left: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; background: var(--marino); color: #fff; border: 2px solid var(--oro);
-             font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 99px; box-shadow: 0 3px 8px rgba(0,0,0,.3); max-width: calc(100% - 20px); }
+  /* Sucursal donde aplica: abajo de la vigencia (ya no encima de la foto, porque tapaba el nombre del producto) */
+  .tag-suc { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; background: var(--marino); color: #fff; border: 2px solid var(--oro);
+             font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 99px; max-width: 100%; margin-top: 8px; }
   .tag-ah { position: absolute; bottom: 10px; right: 10px; z-index: 1; background: var(--verde); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
   .tarj .cuerpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
   .tarj .nom { font-family: var(--f-cifra); font-weight: 500; font-size: 22px; text-transform: uppercase; letter-spacing: .01em; line-height: 1.05; color: var(--marino); }
@@ -613,12 +614,13 @@ function tarjeta(p) {
   const respaldo = f ? `<span class="prod"><img src="${f}" alt="${esc(nombre)}" loading="lazy"></span>` : '<div class="sinfoto" aria-hidden="true">M</div>';
   const imagen = ip ? `${respaldo}<img class="completa" src="${ip}" alt="${esc(nombre)}" loading="lazy" decoding="async" width="960" height="640" onerror="this.remove()">` : respaldo;
   return `<article class="tarj">
-    <div class="im">${imagen}<span class="tag-suc">📍 ${esc(etiquetaSucursal(p))}</span>${p.ahorro > 0 ? `<span class="tag-ah">Ahorras ${dinero(p.ahorro)}</span>` : ''}</div>
+    <div class="im">${imagen}${p.ahorro > 0 ? `<span class="tag-ah">Ahorras ${dinero(p.ahorro)}</span>` : ''}</div>
     <div class="cuerpo">
       <div class="nom">${esc(nombre)}</div>${sub ? `<div class="pres">${esc(sub)}</div>` : ''}
       ${p.precio ? `<div class="precio">${p.cantidad > 1 ? `<span>${p.cantidad} por</span>` : ''}<b>${dinero(p.precio)}</b></div>
         <div class="vig">Válida hasta el ${fechaCorta(p.fin)}</div>`
         : `<div class="precio dia"><b>Precio del día en tienda</b></div><div class="vig">Pregúntanos por WhatsApp</div>`}
+      <span class="tag-suc">📍 ${esc(etiquetaSucursal(p))}</span>
     </div></article>`;
 }
 // Carrusel de promociones: se mueve solo cada 3.5 s, con flechas y con el dedo
