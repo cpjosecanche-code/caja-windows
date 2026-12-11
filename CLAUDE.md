@@ -173,3 +173,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   0.5 mm en 80 mm y 0.375 mm en 58 mm); ESC/POS: `bytesCodigo` (GS k 73, la impresora lo dibuja). Se manda como `codigo_retiro` en
   p_datos (caja_subir) o `p_codigo_retiro` (retiro_seguridad, retiro_voluntario, hacer_corte; `rpcConCodigo`: si la nube no tiene el
   paso 59 lo manda sin código, `RED.sin59`). Pruebas: `pruebas/codigo_retiros.py` 16/16 (incluye leer el ticket con un lector).
+- Fotos de productos (10 dic, solo caja/panel.html; sin versión nueva ni SQL): en el alta/edición de productos y kits (`htmlFoto`/`activarFoto`)
+  hay "📷 Tomar foto" (input con `capture="environment"`, solo en pantallas táctiles: `esCelular()`) y "🖼️ De la galería". Casilla
+  "Quitar el fondo" (marcada): `fotoSinFondo` usa @imgly/background-removal 1.7.0 desde jsDelivr (modelo `isnet_quint8`, en el navegador;
+  la primera vez descarga ~40 MB de staticimgly.com), centra el producto en un cuadro blanco de 480 px y deja elegir "Usar sin fondo" o
+  "Dejar la original". Si falla (sin internet, no encuentra el producto) sube la original. La subida de fotos en grupo no cambió.
+  Licencia de la librería: AGPL-3.0 (uso interno del propietario, sin modificarla).

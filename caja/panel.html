@@ -2140,40 +2140,140 @@ async function achicarFoto(archivo) {
   cx.drawImage(img, 0, 0, cv.width, cv.height);
   return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82));
 }
+// ---- Quitar el fondo (paso 67) ----
+// Usa @imgly/background-removal desde el CDN; corre en el mismo navegador (no se manda la foto a nadie).
+// La primera vez descarga el modelo (~40 MB) y el navegador lo guarda.
+const QUITAR_FONDO_URL = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
+let _quitaFondo = null;
+function cargarQuitaFondo() {
+  if (!_quitaFondo) _quitaFondo = import(QUITAR_FONDO_URL).catch(e => { _quitaFondo = null; throw e; });
+  return _quitaFondo;
+}
+// Devuelve un PNG cuadrado de 480 px: el producto centrado sobre fondo blanco
+async function fotoSinFondo(archivo, avance) {
+  const lib = await cargarQuitaFondo();
+  // Se achica antes a 1024 px para que sea rápido en el celular
+  const bmp = await createImageBitmap(archivo);
+  const f0 = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+  const c0 = document.createElement('canvas');
+  c0.width = Math.round(bmp.width * f0); c0.height = Math.round(bmp.height * f0);
+  c0.getContext('2d').drawImage(bmp, 0, 0, c0.width, c0.height);
+  const entrada = await new Promise(r => c0.toBlob(r, 'image/jpeg', 0.92));
+  const recorte = await lib.removeBackground(entrada, {
+    model: 'isnet_quint8', device: 'cpu', output: { format: 'image/png' },
+    progress: (k, hecho, total) => { if (avance && String(k).includes('fetch') && total) avance(Math.round(hecho / total * 100)); }
+  });
+  const img = await createImageBitmap(recorte);
+  // Busca dónde quedó el producto (pixeles no transparentes) para centrarlo
+  const ca = document.createElement('canvas'); ca.width = img.width; ca.height = img.height;
+  const xa = ca.getContext('2d'); xa.drawImage(img, 0, 0);
+  const d = xa.getImageData(0, 0, ca.width, ca.height).data;
+  let x1 = ca.width, y1 = ca.height, x2 = -1, y2 = -1;
+  for (let y = 0; y < ca.height; y++) for (let x = 0; x < ca.width; x++) {
+    if (d[(y * ca.width + x) * 4 + 3] > 24) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
+  }
+  if (x2 < 0 || (x2 - x1) * (y2 - y1) < ca.width * ca.height * 0.01) throw new Error('sin_producto');
+  const w = x2 - x1 + 1, h = y2 - y1 + 1, lado = 480, margen = 0.08;
+  const esc = Math.min(lado * (1 - 2 * margen) / w, lado * (1 - 2 * margen) / h);
+  const cv = document.createElement('canvas'); cv.width = lado; cv.height = lado;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, lado, lado);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(ca, x1, y1, w, h, (lado - w * esc) / 2, (lado - h * esc) / 2, w * esc, h * esc);
+  return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+}
+const esCelular = () => matchMedia('(pointer: coarse)').matches;
 function htmlFoto(pre, foto) {
-  return `<div style="display:flex;gap:14px;align-items:center;margin-top:12px">
-    <img id="${pre}Img" src="${urlFoto(foto)}" alt="" style="width:110px;height:110px;object-fit:contain;border:2px dashed var(--borde);border-radius:10px;background:#fff;${foto ? '' : 'display:none'}">
-    <div id="${pre}Vacia" style="width:110px;height:110px;border:2px dashed var(--borde);border-radius:10px;display:${foto ? 'none' : 'flex'};align-items:center;justify-content:center;color:var(--suave);font-size:13px;text-align:center">Sin foto</div>
-    <div><input type="file" id="${pre}Arch" accept="image/*" class="oculto">
-      <button type="button" class="sec chico" id="${pre}Elegir">📷 Elegir o tomar foto</button>
-      <button type="button" class="rojo chico ${foto ? '' : 'oculto'}" id="${pre}Quitar">Quitar foto</button>
-      <div class="suave" id="${pre}Msg" style="margin-top:6px">Desde el celular puedes tomarla con la cámara. Se ve en la caja al buscar y al escanear.</div></div></div>`;
+  const caja = 'width:110px;height:110px;border:2px dashed var(--borde);border-radius:10px';
+  return `<div style="display:flex;gap:14px;align-items:center;margin-top:12px;flex-wrap:wrap">
+    <img id="${pre}Img" src="${urlFoto(foto)}" alt="" style="${caja};object-fit:contain;background:#fff;${foto ? '' : 'display:none'}">
+    <div id="${pre}Vacia" style="${caja};display:${foto ? 'none' : 'flex'};align-items:center;justify-content:center;color:var(--suave);font-size:13px;text-align:center">Sin foto</div>
+    <div><input type="file" id="${pre}Cam" accept="image/*" capture="environment" class="oculto">
+      <input type="file" id="${pre}Arch" accept="image/*" class="oculto">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="sec chico ${esCelular() ? '' : 'oculto'}" id="${pre}Tomar">📷 Tomar foto</button>
+        <button type="button" class="sec chico" id="${pre}Elegir">🖼️ ${esCelular() ? 'De la galería' : 'Elegir foto'}</button>
+        <button type="button" class="rojo chico ${foto ? '' : 'oculto'}" id="${pre}Quitar">Quitar foto</button></div>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="${pre}SinFondo" checked style="width:auto"> Quitar el fondo (dejarlo blanco)</label>
+      <div class="suave" id="${pre}Msg" style="margin-top:6px">Tómala de frente, sobre una mesa lisa y con buena luz. Se ve en la caja al buscar y al escanear.</div></div>
+    <div id="${pre}Elige" class="oculto" style="flex-basis:100%;border:1px solid var(--borde);border-radius:10px;padding:12px;background:#fff">
+      <div style="font-weight:600;margin-bottom:8px">¿Cuál foto guardo?</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">
+        <div style="text-align:center"><img id="${pre}VSin" alt="Sin fondo" style="${caja};object-fit:contain;background:#fff"><br>
+          <button type="button" class="verde chico" id="${pre}UsarSin" style="margin-top:6px">Usar sin fondo</button></div>
+        <div style="text-align:center"><img id="${pre}VOrig" alt="Original" style="${caja};object-fit:contain;background:#fff"><br>
+          <button type="button" class="sec chico" id="${pre}UsarOrig" style="margin-top:6px">Dejar la original</button></div>
+      </div></div></div>`;
 }
 // Devuelve { cambio(), foto() } para guardar después del producto
 function activarFoto(pre, fotoInicial) {
-  const est = { foto: fotoInicial || null, cambio: false };
+  const est = { foto: fotoInicial || null, cambio: false, ocupado: false, urls: [] };
+  const msg = t => { $(pre + 'Msg').textContent = t; };
   const pintar = () => {
     $(pre + 'Img').src = urlFoto(est.foto); $(pre + 'Img').style.display = est.foto ? '' : 'none';
     $(pre + 'Vacia').style.display = est.foto ? 'none' : 'flex'; $(pre + 'Quitar').classList.toggle('oculto', !est.foto);
   };
-  $(pre + 'Elegir').onclick = () => $(pre + 'Arch').click();
-  $(pre + 'Quitar').onclick = () => { est.foto = null; est.cambio = true; pintar(); };
-  $(pre + 'Arch').onchange = async () => {
-    const a = $(pre + 'Arch').files[0]; if (!a) return;
-    $(pre + 'Msg').textContent = 'Subiendo foto…';
+  const botones = des => ['Tomar', 'Elegir', 'Quitar'].forEach(b => { $(pre + b).disabled = des; });
+  const limpiarUrls = () => { est.urls.forEach(u => URL.revokeObjectURL(u)); est.urls = []; };
+  const subir = async blob => {
+    msg('Subiendo foto…');
     try {
-      const blob = await achicarFoto(a);
       const nombre = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g, '') + '.jpg';
       const { error } = await sb.storage.from('productos').upload(nombre, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
       if (error) throw error;
       est.foto = nombre; est.cambio = true; pintar();
-      $(pre + 'Msg').textContent = 'Foto lista. Se guarda al presionar Guardar.';
+      msg('Foto lista. Se guarda al presionar Guardar.');
     } catch (e) {
       console.error(e);
       $(pre + 'Msg').innerHTML = '<span class="neg">No se pudo subir la foto. Revisa el internet (y que ya esté instalado el paso 12).</span>';
     }
-    $(pre + 'Arch').value = '';
   };
+  const procesar = async a => {
+    if (!a || est.ocupado) return;
+    est.ocupado = true; botones(true); $(pre + 'Elige').classList.add('oculto'); limpiarUrls();
+    try {
+      const original = await achicarFoto(a);
+      if (!$(pre + 'SinFondo').checked) { await subir(original); return; }
+      msg('Quitando el fondo… (la primera vez tarda más porque descarga el recortador)');
+      let sin = null;
+      try {
+        sin = await fotoSinFondo(a, p => msg(`Descargando el recortador… ${p}% (solo la primera vez)`));
+      } catch (e) {
+        console.error(e);
+        msg(e && e.message === 'sin_producto'
+          ? 'No se encontró el producto en la foto. Se guarda la original.'
+          : 'No se pudo quitar el fondo (revisa el internet). Se guarda la original.');
+        await new Promise(r => setTimeout(r, 1500));
+        await subir(original); return;
+      }
+      const uSin = URL.createObjectURL(sin), uOrig = URL.createObjectURL(original);
+      est.urls.push(uSin, uOrig);
+      $(pre + 'VSin').src = uSin; $(pre + 'VOrig').src = uOrig;
+      $(pre + 'Elige').classList.remove('oculto');
+      msg('Revisa cómo quedó y elige una.');
+      $(pre + 'Elige').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const usar = async blob => {
+        $(pre + 'Elige').classList.add('oculto');
+        await subir(blob); limpiarUrls(); botones(false);
+      };
+      $(pre + 'UsarSin').onclick = () => usar(sin);
+      $(pre + 'UsarOrig').onclick = () => usar(original);
+      return 'esperando';
+    } catch (e) {
+      console.error(e);
+      $(pre + 'Msg').innerHTML = '<span class="neg">No se pudo leer la foto. Intenta con otra.</span>';
+    } finally {
+      est.ocupado = false;
+      if ($(pre + 'Elige').classList.contains('oculto')) botones(false);
+    }
+  };
+  $(pre + 'Tomar').onclick = () => $(pre + 'Cam').click();
+  $(pre + 'Elegir').onclick = () => $(pre + 'Arch').click();
+  $(pre + 'Quitar').onclick = () => { est.foto = null; est.cambio = true; pintar(); };
+  ['Cam', 'Arch'].forEach(k => {
+    $(pre + k).onchange = async () => { const a = $(pre + k).files[0]; $(pre + k).value = ''; await procesar(a); };
+  });
+  // Mientras precarga el recortador en segundo plano para que la primera foto sea más rápida
+  if (esCelular() && navigator.connection && navigator.connection.type === 'wifi') cargarQuitaFondo().catch(() => {});
   return { cambio: () => est.cambio, foto: () => est.foto };
 }
 async function guardarFotoSiCambio(w, id) {
