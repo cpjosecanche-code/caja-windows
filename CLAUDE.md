@@ -173,3 +173,19 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   0.5 mm en 80 mm y 0.375 mm en 58 mm); ESC/POS: `bytesCodigo` (GS k 73, la impresora lo dibuja). Se manda como `codigo_retiro` en
   p_datos (caja_subir) o `p_codigo_retiro` (retiro_seguridad, retiro_voluntario, hacer_corte; `rpcConCodigo`: si la nube no tiene el
   paso 59 lo manda sin código, `RED.sin59`). Pruebas: `pruebas/codigo_retiros.py` 16/16 (incluye leer el ticket con un lector).
+- Versión 1.11.0 (12 dic, rama prueba-fotos-camara; NO publicada todavía, va con el paso 67 en Supabase): FOTO DE LA CÁMARA de la caja
+  (DVR Dahua DH-XVR1B08-I en las dos tiendas, cámara 1). Decisiones del propietario: foto al abrir turno, cancelar venta (completa),
+  devolución de productos (cancelación parcial), Premio Modelo, retiro voluntario, retiro de seguridad, mayoreo y cerrar turno; NO al
+  quitar un artículo antes de cobrar; las fotos se borran a los 10 días; **el DVR NUNCA debe afectar el cobro**.
+  Caja: `fotoCaja(tipo, ref, turno)` solo hace `cajaApp.dvrFoto(meta)` (ipcRenderer.send, sin esperar; con try/catch) DESPUÉS de que
+  la operación salió bien. `subirFotosCaja` (cada 45 s, una por una, solo si la cola de la caja está vacía y hay internet) sube a Storage
+  `fotos-caja/{tienda}/{AAAA-MM-DD}/{nombre}.jpg`, llama `registrar_foto_caja` y borra la foto de la computadora; sin el paso 67 deja de
+  intentar (`fotosSinPaso`). `limpiarFotosNube` (1 vez al día) borra de Storage las de su tienda con más de 10 días (Supabase no deja borrar
+  archivos desde SQL; la regla solo le deja ver/borrar las viejas). Programa: `src/dvr.js` (`CamaraDvr`): snapshot.cgi con Digest/Basic,
+  máximo 5 s, una foto a la vez (máx. 5 en fila), achicada a 960 px (nativeImage), en `%APPDATA%\Caja Modelorama\fotos-camara\`
+  (.jpg + .json), borra lo de más de 10 días. Ctrl+Shift+C: IP, puerto, cámara, usuario y contraseña del DVR (cifrada con safeStorage en
+  config.json → `camara`); "Probar foto" la enseña; Guardar/Quitar piden correo y contraseña del PROPIETARIO. Ctrl+Shift+U muestra el
+  estado de la cámara. Panel: Propietario → "Fotos de la caja" (`vistaFotosCaja`, `fotos_caja_lista`, URLs firmadas 1 h, descargar) y
+  botón "Ver cámaras en vivo (DMSS)" (intent de Android `com.mm.android.DMSS`). Pruebas: `pruebas/fotos_camara.py` 18/18,
+  `scripts/probar-dvr.js` 13/13 (DVR simulado con Digest), venta_local 22/22, premio_modelo 31/31, situaciones_dificiles 47/47 (--rapido),
+  subida_trabada 8/8, reinicio 19/19, codigo_retiros 16/16, recoger_retiros 22/22.

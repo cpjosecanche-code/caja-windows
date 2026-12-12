@@ -907,7 +907,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.10.1';
+const VERSION_CAJA = '1.11.0';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -1224,6 +1224,7 @@ $('btnAbrir').onclick = async () => {
     return;
   }
   if (!MODO_DUENO) guardarNipLocal(S.yo.id, nip);
+  fotoCaja('abrir_turno', null, r.turno_id || r.turno || null);
   pantallaVenta();
 };
 
@@ -2010,6 +2011,7 @@ function abrirCobro(yaConfirmado) {
       return;
     }
     const cliente = S.cliente, conTicket = $('cbImprimir').checked;
+    if (esMayoreo) fotoCaja('mayoreo', r.folio); else if (cupon) fotoCaja('premio', r.folio);
     S.ultimoCobro = { firma: firmaVenta(), cuando: Date.now(), folio: r.folio, total: r.total };   // para el aviso de venta repetida
     alCerrarModal = null; cerrarModal();
     S.ultimoTicket = { r, renglones: r.renglones || [], cliente, impreso: conTicket };
@@ -2355,6 +2357,7 @@ function abrirRetiro() {
       r = { ok: true, monto, motivo: datos.motivo, desglose, sin_internet: true };
     }
     if (!r.ok) { msg('rsMsg', textoError(r)); return; }
+    fotoCaja('retiro_seguridad', Number(r.monto) || monto);
     imprimirSalida('RETIRO DE SEGURIDAD' + (r.sin_internet ? ' (SIN INTERNET)' : ''), [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro de seguridad'], ['Destino', 'Caja fuerte'], ['Motivo', r.motivo || '—']], r.desglose, r.codigo || codigo);
     cerrarModal();
     S.retiroLocal = null;
@@ -2394,6 +2397,7 @@ function abrirRetiroVoluntario() {
       p_motivo: $('rvMotivo').value.trim() || null, ...leerAutorizacion('rva') }, codigo);
     $('rvOk').disabled = false;
     if (!r || !r.ok) { msg('rvMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 46 en Supabase.' : textoError(r)); return; }
+    fotoCaja('retiro_voluntario', Number(r.monto) || total);
     imprimirSalida('RETIRO VOLUNTARIO', [['Cantidad', dinero(r.monto)], ['Concepto', 'Retiro voluntario'], ['Destino', 'Caja fuerte'],
       ['Autorizó', r.autorizo || ''], ['Motivo', r.motivo || '—']], r.desglose, r.codigo || codigo);
     cerrarModal();
@@ -3065,6 +3069,7 @@ function cancelarVenta(v, renglones, si) {
     } finally { if ($('caOk')) $('caOk').disabled = false; }
     if (!r) return;
     if (!r.ok) { msg('caMsg', textoError(r)); return; }
+    fotoCaja(r.tipo === 'completa' ? 'cancelar_venta' : 'devolucion', r.folio);
     imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL') + (r.sin_internet ? ' (SIN INTERNET)' : ''),
       [['Venta (folio)', verFolio(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
        ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)],
@@ -3391,6 +3396,7 @@ async function abrirCorte() {
 }
 
 function terminarCorte(r, conteo, desgloseRetiro, codigo) {
+  fotoCaja('cerrar_turno');
   const dif = Number(r.diferencia);
   const difTj = r.tarjeta_clip == null ? 0 : Math.round((Number(r.tarjeta_clip) - Number(r.tarjeta_sistema)) * 100) / 100;
   const seCompensan = dif !== 0 && difTj !== 0 && Math.abs(dif + difTj) < 1;
@@ -3972,6 +3978,79 @@ function buscarDepositoSI(texto) {
 // ---------- Lo que falta subir (en orden) ----------
 const leerCola = () => MODO_DUENO ? [] : leerLS('caja-cola', []);
 const turnoEnCola = id => leerCola().some(o => o.tipo === 'abrir' && o.datos.turno_id === id);
+// =====================================================================
+//  1.11.0: foto de la cámara de la caja (DVR Dahua) en 8 momentos: abrir turno, cancelar venta, devolución,
+//  premio Modelo, retiro voluntario, retiro de seguridad, mayoreo y cerrar turno.
+//  REGLA del propietario: el DVR NUNCA afecta el cobro. fotoCaja solo avisa al programa de Windows (no espera nada,
+//  no puede fallar); el programa toma la foto por su cuenta. Las fotos suben a la nube por detrás, una por una,
+//  solo cuando no hay nada de la caja por subir, y en la nube se borran a los 10 días.
+// =====================================================================
+const FOTOS_DIAS = 10;
+function fotoCaja(tipo, ref, turnoId) {
+  try {
+    if (MODO_DUENO || !window.cajaApp || typeof window.cajaApp.dvrFoto !== 'function') return;
+    const t = (S.estado && S.estado.turno) || {};
+    window.cajaApp.dvrFoto({ tipo, ref: ref == null ? null : String(ref), turno_id: turnoId || t.id || null,
+      empleado_id: (S.yo && S.yo.id) || t.empleado_id || null, empleado: (S.yo && S.yo.nombre) || t.empleado || null,
+      cuando: new Date().toISOString() });
+  } catch (e) { /* nunca detiene nada */ }
+}
+let subiendoFotos = false, fotosSinPaso = false;
+async function subirFotosCaja() {
+  if (subiendoFotos || fotosSinPaso || MODO_DUENO || RED.sin || !S.estado || !S.estado.tienda_id) return;
+  if (!window.cajaApp || typeof window.cajaApp.dvrPendientes !== 'function') return;
+  if (leerCola().length || subiendo) return;   // primero lo de la caja (ventas, retiros…)
+  subiendoFotos = true;
+  try {
+    const lista = await window.cajaApp.dvrPendientes();
+    for (const f of (lista || []).slice(0, 5)) {
+      if (RED.sin || leerCola().length) break;
+      const m = f.meta || {};
+      const bytes = await window.cajaApp.dvrLeer(f.nombre);
+      if (!bytes) { await window.cajaApp.dvrSubida(f.nombre); continue; }
+      const dia = new Date(m.cuando || Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+      const ruta = `${S.estado.tienda_id}/${dia}/${f.nombre}.jpg`;
+      const sub = await esperarMax(sb.storage.from('fotos-caja').upload(ruta, new Blob([bytes], { type: 'image/jpeg' }),
+        { contentType: 'image/jpeg', upsert: false }), 20000);
+      if (!sub) break;   // tardó demasiado: luego
+      if (sub.error && !/exists|duplicate/i.test(sub.error.message || '')) {
+        if (/bucket not found/i.test(sub.error.message || '')) fotosSinPaso = true;   // falta el paso 67 en Supabase
+        break;
+      }
+      const r = await rpc('registrar_foto_caja', { p_ruta: ruta, p_tipo: m.tipo || 'otro', p_ref: m.ref || null,
+        p_turno: /^[0-9a-f-]{36}$/i.test(m.turno_id || '') ? m.turno_id : null,
+        p_empleado: /^[0-9a-f-]{36}$/i.test(m.empleado_id || '') ? m.empleado_id : null, p_tomada: m.cuando || null });
+      if (r && r.motivo === 'sin_funcion') { fotosSinPaso = true; break; }
+      if (!r || r.ok === false) break;   // se vuelve a intentar después (la nube no la registra doble)
+      await window.cajaApp.dvrSubida(f.nombre);   // ya está en la nube: se borra de esta computadora
+    }
+  } catch (e) { console.error('fotos', e); }
+  finally { subiendoFotos = false; }
+}
+// Una vez al día cada caja borra de la nube las fotos de su tienda con más de 10 días
+// (Supabase no deja borrar archivos desde SQL; la regla de la nube solo le deja borrar las viejas).
+async function limpiarFotosNube() {
+  if (MODO_DUENO || RED.sin || !S.estado || !S.estado.tienda_id || !window.cajaApp || !window.cajaApp.dvrFoto) return;
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  if (leerLS('caja-fotos-limpieza', '') === hoy) return;
+  try {
+    const corte = new Date(Date.now() - (FOTOS_DIAS + 1) * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+    const t = String(S.estado.tienda_id);
+    const { data: dias, error } = await sb.storage.from('fotos-caja').list(t, { limit: 100 });
+    if (error) return;
+    for (const d of dias || []) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.name) || d.name > corte) continue;
+      const { data: arch } = await sb.storage.from('fotos-caja').list(t + '/' + d.name, { limit: 1000 });
+      const rutas = (arch || []).map(a => `${t}/${d.name}/${a.name}`);
+      if (rutas.length) await sb.storage.from('fotos-caja').remove(rutas);
+    }
+    guardarLS('caja-fotos-limpieza', hoy);
+  } catch (e) { console.error('limpiar fotos', e); }
+}
+setInterval(() => { subirFotosCaja(); }, 45 * 1000);
+setInterval(() => { limpiarFotosNube(); }, 30 * 60 * 1000);
+setTimeout(() => { limpiarFotosNube(); }, 2 * 60 * 1000);
+
 function encolar(tipo, datos, id = nuevoId(), extra = {}) {
   const c = leerCola();
   const op = { id, tipo, datos, hecha_en: new Date().toISOString(), ...extra };
@@ -4140,6 +4219,7 @@ async function abrirSinInternet(fondo, nip) {
   if (!v) { msg('aperMsg', MENSAJES.nip_incorrecto); return; }
   const id = nuevoId();
   encolar('abrir', { turno_id: id, empleado_id: S.yo.id, fondo });
+  fotoCaja('abrir_turno', null, id);
   S.estado.turno = { id, empleado_id: S.yo.id, empleado: S.yo.nombre, abierto_en: new Date().toISOString(), ventas: 0, sin_conexion: true };
   guardarCache();
   pantallaVenta();
@@ -4155,6 +4235,7 @@ async function corteSinInternet(c, desgloseRetiro) {
   const nota = $('coNota') ? $('coNota').value.trim() : '';
   const codigo = ret > 0 ? S.codigoCierre : null;
   encolar('corte', { turno_id: t.id, desglose: c.desglose, tarjeta_clip: clip, desglose_retiro: desgloseRetiro, nota: nota || null, codigo_retiro: codigo });
+  fotoCaja('cerrar_turno');
   imprimirSalida('CORTE DE CAJA (SIN INTERNET)', [
     ['Cajero', t.empleado], ['Abrió', t.abierto_en ? new Date(t.abierto_en).toLocaleString('es-MX') : '—'], ['Cerró', new Date().toLocaleString('es-MX')],
     ['Efectivo contado', dinero(c.total)], ['Tarjeta (terminal)', dinero(clip)],

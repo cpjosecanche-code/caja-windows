@@ -12,11 +12,13 @@
 //   Ctrl+Shift+R  recargar la caja
 //   Ctrl+Shift+I  herramientas de desarrollo (para revisar fallas): SOLO con el correo y la contraseña del PROPIETARIO
 //                 (versión 1.4.1: así un cajero no puede ver lo que la caja guarda, como el efectivo que debe haber)
+//   Ctrl+Shift+C  cámara de la caja (DVR Dahua, versión 1.11.0): IP, usuario y contraseña. Guardar pide al PROPIETARIO.
 // =====================================================================
-const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor, nativeImage, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { BaseLocal } = require('./base-local');
+const { CamaraDvr, tomarFoto } = require('./dvr');
 
 const ORIGEN = 'app://caja';                       // la caja siempre vive en esta dirección (ahí guarda sus datos)
 const CARPETA_CAJA = path.join(__dirname, '..', 'app', 'caja');
@@ -40,6 +42,7 @@ let ventana = null;        // la caja
 let ventanaPanel = null;   // el panel (versión 1.7.0)
 let ventanaInicio = null;  // pantalla para elegir Caja o Panel (versión 1.7.0)
 let base = null;   // base de datos local (src/base-local.js)
+let camara = null; // foto de la cámara de la caja (src/dvr.js, versión 1.11.0)
 let saliendo = false;
 const actualizacion = { estado: 'Todavía no se revisa', version: null, lista: false, updater: null };
 
@@ -85,8 +88,51 @@ ipcMain.on('db-borrar', (e, k) => {
 });
 app.on('will-quit', () => { if (base) base.cerrar(); });
 
+// ---------- Cámara de la caja (versión 1.11.0) ----------
+// La caja manda 'dvr-foto' SIN esperar respuesta (ipcRenderer.send): nunca detiene el cobro.
+ipcMain.on('dvr-foto', (e, meta) => { try { if (camara) camara.pedir(meta); } catch (x) {} });
+ipcMain.handle('dvr-pendientes', () => { try { return camara ? camara.pendientes(10) : []; } catch (x) { return []; } });
+ipcMain.handle('dvr-leer', (e, nombre) => { try { return camara ? camara.leer(nombre) : null; } catch (x) { return null; } });
+ipcMain.handle('dvr-subida', (e, nombre) => { try { return camara ? camara.borrar(nombre) : false; } catch (x) { return false; } });
+
+// Datos del DVR en config.json → "camara": {ip, puerto, usuario, canal, clave (cifrada con Windows)}
+function configCamara() {
+  const c = leerConfig().camara;
+  if (!c || !c.ip) return null;
+  let clave = '';
+  try {
+    if (c.clave_cifrada && safeStorage.isEncryptionAvailable()) clave = safeStorage.decryptString(Buffer.from(c.clave_cifrada, 'base64'));
+    else if (c.clave_b64) clave = Buffer.from(c.clave_b64, 'base64').toString('utf8');
+  } catch (e) { clave = ''; }
+  return { ip: c.ip, puerto: c.puerto || 80, usuario: c.usuario || '', clave, canal: c.canal || 1 };
+}
+function guardarCamara(d) {
+  const c = leerConfig();
+  if (!d || !d.ip) { delete c.camara; guardarConfig(c); return; }
+  const cam = { ip: d.ip, puerto: Number(d.puerto) || 80, usuario: d.usuario || '', canal: Number(d.canal) || 1 };
+  try {
+    if (safeStorage.isEncryptionAvailable()) cam.clave_cifrada = safeStorage.encryptString(d.clave || '').toString('base64');
+    else cam.clave_b64 = Buffer.from(d.clave || '', 'utf8').toString('base64');
+  } catch (e) { cam.clave_b64 = Buffer.from(d.clave || '', 'utf8').toString('base64'); }
+  c.camara = cam;
+  guardarConfig(c);
+}
+// Foto a 960 px de ancho (≈ 40-80 KB): sube rápido y cabe de sobra
+function achicarFoto(buf) {
+  const img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty()) return buf;
+  const { width } = img.getSize();
+  return (width > 960 ? img.resize({ width: 960, quality: 'good' }) : img).toJPEG(72);
+}
+
 function arrancar() {
   base = new BaseLocal(app.getPath('userData'));
+  // 1.11.0: cámara de la caja. Si algo falla aquí, la caja sigue igual (sin fotos).
+  try {
+    camara = new CamaraDvr(app.getPath('userData'), configCamara, { achicar: achicarFoto });
+    camara.limpiar();
+    setInterval(() => { try { camara.limpiar(); } catch (e) {} }, 60 * 60 * 1000);
+  } catch (e) { console.error('Cámara:', e); camara = null; }
   if (base.ok) {
     base.respaldarHoy();
     setInterval(() => base.respaldarHoy(), 60 * 60 * 1000);   // revisa cada hora si ya toca la copia del día
@@ -262,6 +308,7 @@ function crearVentana() {
     else if (k === 'u') { e.preventDefault(); verVersion(); }
     else if (k === 'r') { e.preventDefault(); ventana.webContents.reload(); }
     else if (k === 'i') { e.preventDefault(); herramientasConClave(); }
+    else if (k === 'c') { e.preventDefault(); ventanaCamara(); }
   });
   // Herramientas de desarrollo: si se abren por cualquier otro camino sin la clave del propietario, se cierran
   ventana.webContents.on('devtools-opened', () => { if (!herramientasPermitidas) ventana.webContents.closeDevTools(); });
@@ -671,7 +718,7 @@ async function verVersion() {
     detail: `Actualizaciones: ${actualizacion.estado}\n`
       + `Impresora de tickets: ${c.impresora || 'la predeterminada de Windows'} (Ctrl+Shift+P para cambiarla)\n`
       + `Arranque automático: ${c.arranqueAutomatico === false ? 'apagado' : 'prendido'}\n\n`
-      + textoBase()
+      + textoBase() + '\n\n' + (camara ? camara.resumen() : 'Cámara (DVR): no disponible')
   });
   if (response === 1) { shell.openPath(app.getPath('userData')); return; }
   if (response !== 0) return;
@@ -702,4 +749,88 @@ function textoBase() {
     + (r.rechazadas_7d ? `· Rechazadas por la nube en 7 días: ${r.rechazadas_7d} (revísalas en el Panel → Inicio)\n` : '')
     + `· Catálogo y precios guardados: ${fecha(r.catalogo)}\n`
     + `· Último respaldo diario: ${r.ultimo_respaldo ? r.ultimo_respaldo.replace(/^caja-|\.db$/g, '') : 'todavía no'}`;
+}
+
+// ---------- Ctrl+Shift+C: cámara de la caja (versión 1.11.0) ----------
+// "Probar foto" lo puede hacer cualquiera (no guarda nada). "Guardar" y "Quitar la cámara" piden el correo y la
+// contraseña del PROPIETARIO (así un cajero no puede apagar las fotos). La contraseña del DVR se guarda cifrada con Windows.
+let ventanaCam = null;
+function ventanaCamara() {
+  if (!ventana) return;
+  if (ventanaCam && !ventanaCam.isDestroyed()) { ventanaCam.focus(); return; }
+  const c = configCamara() || {};
+  const w = ventanaCam = new BrowserWindow({ parent: ventana, modal: true, width: 560, height: 720, resizable: true, minimizable: false, maximizable: false,
+    title: 'Cámara de la caja', icon: ICONO, autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+  w.setMenu(null);
+  const v = x => String(x == null ? '' : x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>-</title><style>
+    body{font:14px 'Segoe UI',sans-serif;margin:16px;color:#1B1F1D} h3{margin:0 0 4px} p{color:#5A625E;margin:0 0 10px;font-size:13px}
+    label{font-size:13px;color:#5A625E} input{width:100%;box-sizing:border-box;padding:7px;margin:2px 0 8px;border:1px solid #BDB9AE;border-radius:8px;font:inherit}
+    .fila{display:flex;gap:8px} .fila>div{flex:1} button{padding:8px 14px;border:0;border-radius:8px;background:#1B5FC1;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+    .sec{background:#fff;color:#1B1F1D;border:1px solid #BDB9AE} .rojo{background:#fff;color:#B3261E;border:1px solid #B3261E}
+    .pie{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px} #msg{margin:8px 0;font-weight:600}
+    .ok{color:#1E7B3A} .err{color:#B3261E} img{max-width:100%;border-radius:8px;margin-top:6px} fieldset{border:1px solid #DDD;border-radius:8px;margin:8px 0}
+  </style></head><body>
+    <h3>📷 Cámara de la caja (DVR)</h3>
+    <p>La caja toma una foto de esta cámara al abrir turno, cancelar una venta, canjear premio Modelo, hacer un retiro voluntario o de seguridad,
+       vender a mayoreo, devolver productos y cerrar turno. <b>Si el DVR falla, la caja cobra igual.</b></p>
+    <div class="fila"><div><label>IP del DVR</label><input id="ip" value="${v(c.ip)}" placeholder="192.168.1.108"></div>
+      <div style="flex:.45"><label>Puerto</label><input id="puerto" value="${v(c.puerto || 80)}"></div>
+      <div style="flex:.45"><label>Cámara</label><input id="canal" value="${v(c.canal || 1)}"></div></div>
+    <div class="fila"><div><label>Usuario del DVR (solo ver)</label><input id="usuario" value="${v(c.usuario)}" placeholder="caja"></div>
+      <div><label>Contraseña del DVR</label><input id="clave" type="password" placeholder="${c.ip ? '(guardada: déjala vacía para no cambiarla)' : ''}"></div></div>
+    <div class="pie"><button type="button" class="sec" id="probar">Probar foto</button></div>
+    <div id="msg"></div><img id="foto" alt="" style="display:none">
+    <fieldset><legend>Para guardar: propietario</legend>
+      <label>Correo</label><input id="pc" type="email"><label>Contraseña</label><input id="pp" type="password"></fieldset>
+    <div class="pie"><button type="button" class="rojo" id="quitar">Quitar la cámara</button><button type="button" class="sec" id="no">Cerrar</button><button type="button" id="guardar">Guardar</button></div>
+    <script>
+      const $ = id => document.getElementById(id);
+      const datos = () => ({ ip: $('ip').value.trim(), puerto: $('puerto').value.trim(), canal: $('canal').value.trim(),
+        usuario: $('usuario').value.trim(), clave: $('clave').value, pc: $('pc').value.trim(), pp: $('pp').value });
+      const enviar = (accion) => { $('msg').className = ''; $('msg').textContent = 'Un momento…'; document.title = accion + ':' + Date.now() + ':' + JSON.stringify(datos()); };
+      window.resultado = (ok, texto, foto) => { $('msg').className = ok ? 'ok' : 'err'; $('msg').textContent = texto;
+        if (foto) { $('foto').src = foto; $('foto').style.display = 'block'; } };
+      $('probar').onclick = () => enviar('PROBAR');
+      $('guardar').onclick = () => enviar('GUARDAR');
+      $('quitar').onclick = () => { if (confirm('¿Quitar la cámara? La caja dejará de tomar fotos.')) enviar('QUITAR'); };
+      $('no').onclick = () => { document.title = 'CERRAR'; };
+      document.onkeydown = e => { if (e.key === 'Escape') document.title = 'CERRAR'; };
+    </script></body></html>`;
+  const responder = (ok, texto, foto) => {
+    if (w.isDestroyed()) return;
+    w.webContents.executeJavaScript(`resultado(${ok ? 'true' : 'false'}, ${JSON.stringify(texto)}, ${foto ? JSON.stringify(foto) : 'null'})`).catch(() => {});
+  };
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.on('page-title-updated', async (e, t) => {
+    e.preventDefault();
+    if (t === 'CERRAR') { w.close(); return; }
+    const m = /^(PROBAR|GUARDAR|QUITAR):\d+:(.*)$/s.exec(t);
+    if (!m) return;
+    let d = {}; try { d = JSON.parse(m[2]); } catch (x) { return; }
+    if (!d.clave) { const g = configCamara(); if (g) d.clave = g.clave; }   // la contraseña guardada no se muestra
+    if (m[1] === 'PROBAR') {
+      try {
+        const f = achicarFoto(await tomarFoto(d, 6000));
+        responder(true, '✔ Funciona: así se verá la foto.', 'data:image/jpeg;base64,' + f.toString('base64'));
+      } catch (x) { responder(false, 'No se pudo tomar la foto: ' + String(x && x.message || x)); }
+      return;
+    }
+    if (m[1] === 'GUARDAR' && !d.ip) { responder(false, 'Escribe la IP del DVR.'); return; }
+    let r;
+    try { r = d.pc && d.pp ? await esPropietario(d.pc, d.pp) : 'Escribe el correo y la contraseña del propietario.'; }
+    catch (x) { r = 'No se pudo revisar al propietario: se necesita internet.'; }
+    if (r !== true) { responder(false, r); return; }
+    if (m[1] === 'QUITAR') { guardarCamara(null); responder(true, 'Listo: la caja ya no toma fotos.'); return; }
+    guardarCamara(d);
+    try {
+      const f = achicarFoto(await tomarFoto(d, 6000));
+      responder(true, '✔ Guardado. La foto de prueba salió bien.', 'data:image/jpeg;base64,' + f.toString('base64'));
+    } catch (x) { responder(true, 'Guardado, pero la foto de prueba falló: ' + String(x && x.message || x) + '. Revisa los datos.'); }
+  });
+  w.on('closed', () => { ventanaCam = null; });
+  w.once('ready-to-show', () => w.show());
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }

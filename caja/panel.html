@@ -328,7 +328,8 @@ async function rpc(nombre, args = {}) {
 const MENU = [
   { grupo: 'Propietario', items: [
     { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
-    { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
+    { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
   { grupo: 'Productos', items: [
     { id: 'catalogo', nombre: 'Catálogo de productos', estado: 'listo', permiso: 'productos' },
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
@@ -372,6 +373,7 @@ const ICONOS = {
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   recoger: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="12" r="3"/><path d="M14 9v1M14 14v1M7 9v6"/>',
+  fotoscaja: '<path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/>',
   autorizaciones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M9.5 10l2 2 3.5-4"/>',
   hectos: '<path d="M7 3h10l-1 18H8z"/><path d="M7.5 8h9"/><path d="M10 12h4"/>',
   pedido: '<path d="M4 4h16v4H4z"/><path d="M5 8v12h14V8"/><path d="M9 12h6M9 16h4"/>',
@@ -5383,6 +5385,73 @@ async function avisoRecoger() {
 }
 
 Object.assign(VISTAS_VENTAS, { recoger: () => vistaRecoger() });
+
+// =====================================================================
+//  Fotos de la caja (paso 67, caja 1.11.0): la caja toma una foto de la cámara 1 del DVR al abrir turno,
+//  cancelar venta, devolver productos, canjear premio Modelo, retiro voluntario, retiro de seguridad,
+//  mayoreo y cerrar turno. Solo el propietario las ve. Se borran solas a los 10 días.
+// =====================================================================
+const TIPOS_FOTO = { abrir_turno: '🔓 Abrir turno', cancelar_venta: '❌ Cancelar venta', devolucion: '↩️ Devolución de productos',
+  premio: '🎁 Premio Modelo', retiro_voluntario: '💵 Retiro voluntario', retiro_seguridad: '🔒 Retiro de seguridad',
+  mayoreo: '📦 Venta de mayoreo', cerrar_turno: '🧾 Cerrar turno', otro: 'Otro' };
+const FT = { fecha: null, tienda: '', tipo: '', tiendas: [] };
+// Abre la app DMSS en el celular Android (si no está, la tienda de Google Play)
+const DMSS_URL = 'intent://#Intent;package=com.mm.android.DMSS;S.browser_fallback_url=' +
+  encodeURIComponent('https://play.google.com/store/apps/details?id=com.mm.android.DMSS') + ';end';
+async function vistaFotosCaja() {
+  FT.fecha = FT.fecha || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  if (!FT.tiendas.length) { try { const { data } = await sb.from('tiendas').select('id,nombre').order('id'); FT.tiendas = data || []; } catch (e) {} }
+  const android = /Android/i.test(navigator.userAgent);
+  $('contenido').innerHTML = `<h2>Fotos de la caja</h2>
+    <p class="suave" style="margin-top:-6px">Foto de la cámara de la caja en cada apertura y cierre de turno, cancelación, devolución,
+      premio Modelo, retiro y venta de mayoreo. <b>Se borran solas a los 10 días</b>: si una te sirve de prueba, descárgala.</p>
+    <p>${android ? `<button type="button" onclick="location.href=DMSS_URL">📹 Ver cámaras en vivo (DMSS)</button>`
+      : '<span class="suave">📹 Para ver las cámaras en vivo abre este panel en tu celular Android: aquí sale el botón que abre DMSS.</span>'}</p>
+    <div class="fila" style="gap:8px;flex-wrap:wrap;align-items:end">
+      <div><label>Día</label><input type="date" id="ftFecha" value="${FT.fecha}"></div>
+      <div><label>Tienda</label><select id="ftTienda"><option value="">Las dos</option>
+        ${FT.tiendas.map(t => `<option value="${t.id}" ${String(t.id) === FT.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Momento</label><select id="ftTipo"><option value="">Todos</option>
+        ${Object.entries(TIPOS_FOTO).filter(([k]) => k !== 'otro').map(([k, v]) => `<option value="${k}" ${k === FT.tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <div id="ftLista" style="margin-top:12px"><p class="suave">Cargando…</p></div>`;
+  ['ftFecha', 'ftTienda', 'ftTipo'].forEach(id => $(id).onchange = () => {
+    FT.fecha = $('ftFecha').value; FT.tienda = $('ftTienda').value; FT.tipo = $('ftTipo').value; cargarFotosCaja(); });
+  cargarFotosCaja();
+}
+async function cargarFotosCaja() {
+  const caja = $('ftLista'); if (!caja) return;
+  caja.innerHTML = '<p class="suave">Cargando…</p>';
+  const r = await rpc('fotos_caja_lista', { p_desde: FT.fecha, p_hasta: FT.fecha, p_tienda: FT.tienda ? Number(FT.tienda) : null, p_tipo: FT.tipo || null });
+  if (!r || !r.ok) { caja.innerHTML = `<div class="msg err">${r && r.motivo === 'error_sistema' && /fotos_caja_lista/.test(r.texto || '') && /find|exist/i.test(r.texto || '')
+    ? 'Falta instalar el paso 67 en Supabase.' : esc(textoError(r))}</div>`; return; }
+  const f = r.fotos || [];
+  if (!f.length) { caja.innerHTML = '<p class="suave">No hay fotos ese día.</p>'; return; }
+  let urls = {};
+  try {
+    const { data } = await sb.storage.from('fotos-caja').createSignedUrls(f.map(x => x.ruta), 3600);
+    (data || []).forEach(d => { if (d && d.signedUrl) urls[d.path] = d.signedUrl; });
+  } catch (e) { console.error(e); }
+  caja.innerHTML = `<p class="suave">${f.length} foto${f.length === 1 ? '' : 's'}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">${f.map(x => {
+      const u = urls[x.ruta], hora = new Date(x.tomada_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Merida' });
+      return `<div class="tarjeta" style="padding:8px;border:1px solid #DDD;border-radius:10px">
+        ${u ? `<img src="${u}" alt="" loading="lazy" style="width:100%;border-radius:8px;cursor:zoom-in" onclick="verFotoCaja('${encodeURIComponent(u)}')">`
+            : '<div class="suave" style="padding:30px 0;text-align:center">Foto no disponible</div>'}
+        <div style="font-weight:600;margin-top:6px">${TIPOS_FOTO[x.tipo] || esc(x.tipo)}</div>
+        <div class="suave">${hora} · ${esc(x.tienda)} · ${esc(x.caja)}</div>
+        <div class="suave">${esc(x.empleado || '—')}${x.referencia ? ' · ' + esc(/^\d+(\.\d+)?$/.test(x.referencia) && /retiro/.test(x.tipo) ? '$' + x.referencia : x.referencia) : ''}</div>
+        ${u ? `<a class="suave" href="${u}&download=${encodeURIComponent('foto-' + x.tipo + '-' + x.tomada_en.slice(0, 16).replace(/[:T]/g, '-') + '.jpg')}">⬇ Descargar</a>` : ''}
+      </div>`; }).join('')}</div>`;
+}
+function verFotoCaja(u) {
+  const capa = document.createElement('div');
+  capa.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  capa.innerHTML = `<img src="${decodeURIComponent(u)}" alt="" style="max-width:96vw;max-height:94vh;border-radius:8px">`;
+  capa.onclick = () => capa.remove();
+  document.body.appendChild(capa);
+}
+Object.assign(VISTAS_VENTAS, { fotoscaja: () => vistaFotosCaja() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora

@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('cajaApp', {
   impresoras: () => ipcRenderer.invoke('impresoras'),
   impresoraGuardar: (nombre, forma) => llamar('impresora-guardar', String(nombre || ''), String(forma || '')),
   impresoraPrueba: (nombre, papel, forma) => ipcRenderer.invoke('impresora-prueba', String(nombre || ''), Number(papel) || 58, String(forma || '')),
+  // Cámara de la caja (versión 1.11.0). dvrFoto NO espera respuesta: nunca detiene el cobro.
+  dvrFoto: meta => { try { ipcRenderer.send('dvr-foto', meta || {}); } catch (e) {} },
+  dvrPendientes: () => ipcRenderer.invoke('dvr-pendientes'),
+  dvrLeer: nombre => ipcRenderer.invoke('dvr-leer', String(nombre || '')),
+  dvrSubida: nombre => ipcRenderer.invoke('dvr-subida', String(nombre || '')),
   db: {
     estado: () => llamar('db-estado'),          // { ok, motor, error }
     todo: () => llamar('db-todo'),              // { ok, datos: {clave: valor} }
