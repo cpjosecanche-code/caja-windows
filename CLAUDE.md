@@ -187,5 +187,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   config.json → `camara`); "Probar foto" la enseña; Guardar/Quitar piden correo y contraseña del PROPIETARIO. Ctrl+Shift+U muestra el
   estado de la cámara. Panel: Propietario → "Fotos de la caja" (`vistaFotosCaja`, `fotos_caja_lista`, URLs firmadas 1 h, descargar) y
   botón "Ver cámaras en vivo (DMSS)" (intent de Android `com.mm.android.DMSS`). Pruebas: `pruebas/fotos_camara.py` 18/18,
-  `scripts/probar-dvr.js` 13/13 (DVR simulado con Digest), venta_local 22/22, premio_modelo 31/31, situaciones_dificiles 47/47 (--rapido),
+  `scripts/probar-dvr.js` 14/14 (DVR simulado con Digest; también el que rechaza el 1er intento, como Pioneros), venta_local 22/22, premio_modelo 31/31, situaciones_dificiles 47/47 (--rapido),
   subida_trabada 8/8, reinicio 19/19, codigo_retiros 16/16, recoger_retiros 22/22.
+  DVRs reales (12 dic): Pioneros = 192.168.1.207, puerto web 80 (37777 es el de DMSS), cámara de la caja = **3**; usuario `caja`
+  (grupo user, En directo + Buscar solo cámara 3, Sistema solo CONTROL MANUAL). snapshot.cgi con `caja` funciona; Chrome pide la
+  contraseña 2 veces (el DVR rechaza el primer intento con nonce nuevo): `tomarFoto` reintenta hasta 2 veces. San José: pendiente.

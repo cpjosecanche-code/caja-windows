@@ -174,13 +174,15 @@ async function tomarFoto(cfg, esperaMs = ESPERA_MS) {
   const uri = `/cgi-bin/snapshot.cgi?channel=${canal}`;
   const base = { host, port, path: uri, headers: { Connection: 'close' } };
   let r = await pedirHttp(base, limite);
-  if (r.status === 401) {
+  // Algunos Dahua rechazan el primer intento con contraseña y mandan un código (nonce) nuevo:
+  // se intenta hasta 2 veces con el código que mande (en Chrome pasa lo mismo: pide la contraseña dos veces)
+  for (let i = 0; i < 2 && r.status === 401; i++) {
     const h = String(r.headers['www-authenticate'] || '');
     const auth = /^digest/i.test(h) ? digest(h, cfg.usuario || '', cfg.clave || '', 'GET', uri)
       : 'Basic ' + Buffer.from(`${cfg.usuario || ''}:${cfg.clave || ''}`).toString('base64');
     r = await pedirHttp({ ...base, headers: { ...base.headers, Authorization: auth } }, limite);
-    if (r.status === 401) throw new Error('usuario o contraseña del DVR incorrectos');
   }
+  if (r.status === 401) throw new Error('usuario o contraseña del DVR incorrectos');
   if (r.status === 403) throw new Error('ese usuario del DVR no tiene permiso para ver la cámara');
   if (r.status !== 200) throw new Error('el DVR contestó ' + r.status);
   if (!(r.body.length > 1000 && r.body[0] === 0xFF && r.body[1] === 0xD8)) throw new Error('el DVR no mandó una foto');

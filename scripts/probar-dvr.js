@@ -6,9 +6,10 @@ const JPG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), crypto.randomB
 let modo = 'ok';
 const srv = http.createServer((req, res) => {
   if (modo === 'lento') return;   // nunca contesta
-  const realm = 'Login to 9L082F6PAZC7A12', nonce = 'abc123';
+  const realm = 'Login to 9L082F6PAZC7A12', nonce = (req.headers.authorization || '').includes('otro999') ? 'otro999' : 'abc123';
   const a = req.headers.authorization || '';
   if (!a.startsWith('Digest')) { res.writeHead(401, { 'WWW-Authenticate': `Digest realm="${realm}", qop="auth", nonce="${nonce}", opaque="xyz"` }); return res.end(); }
+  if (modo === 'dosVeces' && !srv.yaRechazo) { srv.yaRechazo = true; res.writeHead(401, { 'WWW-Authenticate': `Digest realm="${realm}", qop="auth", nonce="otro999", opaque="xyz"` }); return res.end(); }
   const p = {}; a.replace(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g, (_, k, v1, v2) => { p[k] = v1 ?? v2; });
   const esp = md5(`${md5(`caja:${realm}:secreta`)}:${nonce}:${p.nc}:${p.cnonce}:${p.qop}:${md5('GET:' + p.uri)}`);
   if (p.response !== esp) { res.writeHead(401, { 'WWW-Authenticate': `Digest realm="${realm}", qop="auth", nonce="${nonce}"` }); return res.end(); }
@@ -20,6 +21,8 @@ const ver = (c, t) => { if (c) { ok++; console.log('✔', t); } else { mal++; co
 srv.listen(0, '127.0.0.1', async () => {
   const port = srv.address().port, base = { ip: '127.0.0.1', puerto: port, usuario: 'caja', clave: 'secreta', canal: 1 };
   const f = await tomarFoto(base); ver(f.equals(JPG), 'foto con Digest correcta');
+  modo = 'dosVeces'; ver((await tomarFoto(base)).equals(JPG), 'DVR que rechaza el primer intento (como Pioneros): a la segunda sí');
+  modo = 'ok';
   try { await tomarFoto({ ...base, clave: 'mala' }); ver(false, 'clave mala'); } catch (e) { ver(/incorrectos/.test(e.message), 'clave mala → ' + e.message); }
   try { await tomarFoto({ ...base, canal: 2 }); ver(false, 'canal 2'); } catch (e) { ver(/400/.test(e.message), 'canal sin cámara → ' + e.message); }
   try { await tomarFoto({ ...base, puerto: 1 }); ver(false, 'puerto'); } catch (e) { ver(true, 'DVR apagado → ' + e.message); }
