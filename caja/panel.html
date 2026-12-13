@@ -329,7 +329,8 @@ const MENU = [
   { grupo: 'Propietario', items: [
     { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
     { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true },
-    { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
+    { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'sobrantes', nombre: 'Sobrantes y faltantes', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
   { grupo: 'Productos', items: [
     { id: 'catalogo', nombre: 'Catálogo de productos', estado: 'listo', permiso: 'productos' },
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
@@ -373,6 +374,7 @@ const ICONOS = {
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   recoger: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="12" r="3"/><path d="M14 9v1M14 14v1M7 9v6"/>',
+  sobrantes: '<path d="M3 12h18"/><path d="M7 8l-4 4 4 4"/><path d="M17 8l4 4-4 4"/><circle cx="12" cy="12" r="2"/>',
   fotoscaja: '<path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/>',
   autorizaciones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M9.5 10l2 2 3.5-4"/>',
   hectos: '<path d="M7 3h10l-1 18H8z"/><path d="M7.5 8h9"/><path d="M10 12h4"/>',
@@ -5452,6 +5454,63 @@ function verFotoCaja(u) {
   document.body.appendChild(capa);
 }
 Object.assign(VISTAS_VENTAS, { fotoscaja: () => vistaFotosCaja() });
+
+// =====================================================================
+//  Sobrantes y faltantes (paso 68, 12 dic): por cajero, cuántos cortes cuadraron, sobraron o faltaron y cuánto.
+//  Pedido del propietario al descubrir a un cajero que cobraba sin registrar la venta: un cajero honesto casi nunca
+//  tiene sobrantes seguidos. Solo el propietario. No cuenta los cortes del reinicio.
+// =====================================================================
+const SF = { desde: null, hasta: null, tienda: '', tiendas: [] };
+async function vistaSobrantes() {
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  SF.hasta = SF.hasta || hoy;
+  SF.desde = SF.desde || new Date(Date.now() - 29 * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  if (!SF.tiendas.length) { try { const { data } = await sb.from('tiendas').select('id,nombre').order('id'); SF.tiendas = data || []; } catch (e) {} }
+  $('contenido').innerHTML = `<h2>Sobrantes y faltantes</h2>
+    <p class="suave" style="margin-top:-6px">Lo que sobró o faltó de efectivo en cada corte, por cajero. <b>Sobrantes seguidos</b> pueden ser ventas
+      cobradas sin registrar (sin ticket); faltantes, dinero que salió sin anotarse. Al cajero nunca se le muestra el sobrante.</p>
+    <div class="fila" style="gap:8px;flex-wrap:wrap;align-items:end">
+      <div><label>Desde</label><input type="date" id="sfDesde" value="${SF.desde}"></div>
+      <div><label>Hasta</label><input type="date" id="sfHasta" value="${SF.hasta}"></div>
+      <div><label>Tienda</label><select id="sfTienda"><option value="">Las dos</option>
+        ${SF.tiendas.map(t => `<option value="${t.id}" ${String(t.id) === SF.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+    </div>
+    <div id="sfCuerpo" style="margin-top:12px"><p class="suave">Cargando…</p></div>`;
+  ['sfDesde', 'sfHasta', 'sfTienda'].forEach(id => $(id).onchange = () => {
+    SF.desde = $('sfDesde').value; SF.hasta = $('sfHasta').value; SF.tienda = $('sfTienda').value; cargarSobrantes(); });
+  cargarSobrantes();
+}
+async function cargarSobrantes() {
+  const caja = $('sfCuerpo'); if (!caja) return;
+  caja.innerHTML = '<p class="suave">Cargando…</p>';
+  const r = await rpc('rep_sobrantes_faltantes', { p_desde: SF.desde, p_hasta: SF.hasta, p_tienda: SF.tienda ? Number(SF.tienda) : null });
+  if (!r || !r.ok) { caja.innerHTML = `<div class="msg err">${esc(textoError(r))}</div>`; return; }
+  const $$ = n => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const color = d => Math.abs(d) < 1 ? '' : d > 0 ? 'color:#1B5FC1' : 'color:#B3261E';
+  const tx = d => Math.abs(d) < 1 ? 'Cuadró' : (d > 0 ? 'Sobró ' : 'Faltó ') + $$(Math.abs(d));
+  const fh = f => f ? new Date(f).toLocaleString('es-MX', { timeZone: 'America/Merida', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const cj = r.cajeros || [], co = r.cortes || [];
+  if (!co.length) { caja.innerHTML = '<p class="suave">No hay cortes en esas fechas.</p>'; return; }
+  caja.innerHTML = `<h3 style="margin:6px 0">Por cajero</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">${cj.map(c => {
+      const alerta = c.sobro >= 3 && c.sobro >= c.cortes / 2;
+      return `<div style="padding:10px;border:1px solid ${alerta ? '#1B5FC1' : '#DDD'};border-radius:10px">
+        <div style="font-weight:700">${esc(c.cajero)} <span class="suave" style="font-weight:400">· ${esc(c.tiendas)}</span></div>
+        <div class="suave">${c.cortes} corte${c.cortes == 1 ? '' : 's'} · cuadró ${c.cuadro}</div>
+        <div style="color:#1B5FC1">Sobró ${c.sobro} ${c.sobro == 1 ? 'vez' : 'veces'}: <b>${$$(c.sobrante_total)}</b>${c.sobro ? ` (el mayor ${$$(c.sobrante_max)})` : ''}</div>
+        <div style="color:#B3261E">Faltó ${c.falto} ${c.falto == 1 ? 'vez' : 'veces'}: <b>${$$(c.faltante_total)}</b></div>
+        ${alerta ? '<div class="msg aviso" style="margin-top:6px;font-weight:400">Sobra en la mitad o más de sus cortes: revisa en el video ventas sin ticket.</div>' : ''}
+      </div>`; }).join('')}</div>
+    <p class="suave" style="margin-top:6px">Si varias personas usan el mismo nombre para entrar a la caja, aquí salen juntas: cada quien debe tener su nombre y NIP.</p>
+    <h3 style="margin:14px 0 6px">Cada corte</h3>
+    <div class="tabla-scroll"><table><thead><tr><th>Cierre</th><th>Cajero</th><th>Tienda</th><th>Ventas</th><th>Efectivo</th><th>Tarjeta</th><th>Nota</th></tr></thead><tbody>
+    ${co.map(x => `<tr><td>${fh(x.creado_en)}</td><td>${esc(x.cajero)}</td><td>${esc(x.tienda)}</td><td>${x.ventas}</td>
+      <td style="${color(Number(x.dif))};font-weight:600;white-space:nowrap">${tx(Number(x.dif))}</td>
+      <td style="${x.dif_tarjeta == null ? '' : color(Number(x.dif_tarjeta))};white-space:nowrap">${x.dif_tarjeta == null ? '—' : tx(Number(x.dif_tarjeta))}</td>
+      <td class="suave">${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+Object.assign(VISTAS_VENTAS, { sobrantes: () => vistaSobrantes() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora

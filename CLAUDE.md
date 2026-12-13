@@ -192,3 +192,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   DVRs reales (12 dic): Pioneros = 192.168.1.207, puerto web 80 (37777 es el de DMSS), cámara de la caja = **3**; usuario `caja`
   (grupo user, En directo + Buscar solo cámara 3, Sistema solo CONTROL MANUAL). snapshot.cgi con `caja` funciona; Chrome pide la
   contraseña 2 veces (el DVR rechaza el primer intento con nonce nuevo): `tomarFoto` reintenta hasta 2 veces. San José: pendiente.
+- Sobrantes y faltantes (12 dic, solo caja/panel.html + paso 68 en Supabase; sin versión nueva del programa): Propietario → "Sobrantes y
+  faltantes" (`vistaSobrantes`, `rep_sobrantes_faltantes(desde, hasta, tienda)`, solo `es_dueno()`, sin los cortes del reinicio). Por cajero:
+  cortes, cuadró, sobró (veces, total, mayor), faltó (veces, total); aviso si sobra en ≥ la mitad de sus cortes (y ≥ 3). Detalle de cada
+  corte con diferencia de efectivo y de tarjeta y la nota. Motivo: el propietario descubrió a un cajero que cobraba sin registrar la venta.
