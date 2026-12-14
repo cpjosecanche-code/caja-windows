@@ -196,3 +196,18 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   faltantes" (`vistaSobrantes`, `rep_sobrantes_faltantes(desde, hasta, tienda)`, solo `es_dueno()`, sin los cortes del reinicio). Por cajero:
   cortes, cuadró, sobró (veces, total, mayor), faltó (veces, total); aviso si sobra en ≥ la mitad de sus cortes (y ≥ 3). Detalle de cada
   corte con diferencia de efectivo y de tarjeta y la nota. Motivo: el propietario descubrió a un cajero que cobraba sin registrar la venta.
+- Paquete A (14 dic, solo caja/panel.html + pasos 69, 70 y 71 en Supabase; sin versión nueva del programa):
+  (17) Recoger retiros: "🖨 Reimprimir" por sobre (por recoger, ya escaneados e historial) → `reimprimir_retiro(codigo)` (bitácora
+  `retiro_reimpreso`) y ventana de 80 mm con el mismo formato que `imprimirSalida` de la caja + recuadro REIMPRESIÓN y código de barras
+  (`htmlTicketRetiro`, `svgCodigoRetiro`; en la PC se elige la impresora de tickets, en el celular "Guardar como PDF"; sin internet usa lo
+  guardado). "✋ Marcar recogido" sin escanear: confirma con el monto del sistema y llama `recoger_retiro(..., p_manual: true)`
+  (`retiros.recogido_manual`, bitácora `retiro_marcado_a_mano`); sin internet va a `recoger-cola` con `manual: true`.
+  (20) Comisión de tarjeta: tabla `comision_tarjeta` (porcentaje, mas_iva, vigente_desde; inicial 1.9% + IVA = 2.204% desde siempre),
+  `tasa_comision(dia)`, `comision_config` / `guardar_comision` / `borrar_comision` (solo propietario), tarjeta en Empresa → Datos de la empresa
+  (`pintarComision`). `rep_estadisticas` agrega `comision`, `utilidad_neta` (solo para el propietario; null para los demás) y
+  `dinero.comision_tarjeta`; Estadísticas muestra "Utilidad (sin comisión)" y el renglón "Comisión tarjeta".
+  (19) Inicio del propietario con gráficas (`cargarTablero` / `pintarTablero`, `tablero_inicio(tienda, semana, anio, top)`): tarjetas de hoy
+  (comparadas con el mismo día de la semana pasada a la misma hora), por recoger, ventas por hora, semana por tienda, mes día por día, año
+  mes por mes y más vendidos (mes actual / mes pasado / semanal). Ganancia = venta − costo − comisión. Filtro guardado en `tablero-filtro`.
+  Falta (no entró): aplicar el estilo nuevo a todo el panel y el menú reagrupado de la maqueta. Pruebas: `pruebas/paquete_a.py` 32/32,
+  `recoger_retiros.py` 22/22.

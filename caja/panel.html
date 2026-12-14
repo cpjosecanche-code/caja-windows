@@ -171,6 +171,24 @@
   .rg-lista { padding: 4px 10px; }
   .rg-fila { display: flex; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid #eee; }
   .rg-fila:last-child { border-bottom: 0; } .rg-fila.rg-ok { background: #f1faf3; } .rg-fila.rg-espera { background: #fff8e1; }
+  /* ===== Cambio 19: tablero de Inicio (estilo Akasia) ===== */
+  .tb-cab { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
+  .tb-seg { display: flex; flex-wrap: wrap; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 4px; gap: 4px; }
+  .tb-seg button { background: transparent; color: var(--texto); border: 0; padding: 9px 14px; font-size: 14px; }
+  .tb-seg button.sel { background: var(--azul2); color: #fff; font-weight: 600; }
+  .tb-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tb-t { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; flex-direction: column; gap: 4px; }
+  .tb-t small { color: var(--suave); font-size: 13px; } .tb-t b { font-size: 26px; font-weight: 800; color: var(--texto); }
+  .tb-t span { font-size: 13px; color: var(--suave); } .tb-t .sube { color: var(--verde); font-weight: 600; } .tb-t .baja { color: var(--rojo); font-weight: 600; }
+  .tb-t.rec { background: #FFF7E6; border: 1px solid #F5C66B; box-shadow: none; cursor: pointer; } .tb-t.rec b { color: #4A2D00; }
+  .tb-fila { display: flex; flex-wrap: wrap; gap: 14px; } .tb-fila > .tarjeta { flex: 1 1 420px; min-width: 0; margin: 0 0 14px; }
+  .tb-chips { display: flex; gap: 8px; flex-wrap: wrap; } .tb-chips span { background: var(--claro); color: var(--azul); font-size: 12px; font-weight: 700; border-radius: 99px; padding: 4px 10px; }
+  .tb-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .tb-mini div { background: var(--gris); border-radius: 10px; padding: 8px 10px; } .tb-mini small { display: block; color: var(--suave); font-size: 12px; } .tb-mini b { font-size: 17px; }
+  .tb-tit { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; } .tb-tit h3 { margin: 0; }
+  .tb-flechas button { width: 34px; height: 34px; padding: 0; }
+  @media (max-width: 700px) { .tb-t b { font-size: 22px; } .tb-seg button { padding: 8px 10px; font-size: 13px; } }
+  .rg-acc { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .rg-ic { font-size: 22px; } .rg-det { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-det b { font-size: 18px; }
   #camCapa { position: fixed; inset: 0; background: #000; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   #camCapa video { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
@@ -520,7 +538,7 @@ async function entrarAlPanel(nuevaEntrada) {
 // ---------- Vistas generales ----------
 function vistaInicio() {
   $('contenido').innerHTML = `<h2>Hola, ${esc(S.yo.nombre)}</h2>
-    <p class="suave">Elige un módulo del menú o de aquí abajo.</p>
+    ${S.yo.rol === 'dueno' ? '<div id="tbInicio"><p class="suave">Cargando el resumen…</p></div>' : '<p class="suave">Elige un módulo del menú o de aquí abajo.</p>'}
     ${S.pendientes ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>Tienes <b>${S.pendientes}</b> cambio${S.pendientes === 1 ? '' : 's'} de precio por aprobar.</span>
       <button class="chico" onclick="ir('catalogo')">Revisar</button></div>` : ''}
@@ -555,7 +573,131 @@ function vistaInicio() {
     }).join('');
   $('contenido').querySelectorAll('.modulo').forEach(m => m.onclick = () => ir(m.dataset.v));
   if (S.yo.rol === 'dueno' || S.yo.rol === 'encargado') avisoOpsCaja();
-  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); }
+  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarTablero(); }
+}
+
+// =====================================================================
+//  Cambio 19 (paso 71): tablero de Inicio con gráficas. Solo el propietario.
+//  La ganancia ya viene sin la comisión de la tarjeta (cambio 20).
+// =====================================================================
+const TB = Object.assign({ tienda: null, semana: 0, anio: null, top: 'mes' }, (() => { try { return JSON.parse(localStorage.getItem('tablero-filtro')) || {}; } catch (e) { return {}; } })(), { semana: 0, anio: null });
+const MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const DIAS_C = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const fDia = iso => { const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number); return { a, m, d, dw: new Date(a, m - 1, d).getDay() }; };
+const pct1 = n => (Number.isFinite(n) ? n : 0).toLocaleString('es-MX', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + '%';
+function tbCambio(x, y, txt) {
+  x = Number(x || 0); y = Number(y || 0);
+  if (!y) return `<span>${txt ? 'Sin ventas el ' + txt : ''}</span>`;
+  const c = (x - y) / y * 100;
+  return `<span class="${c >= 0 ? 'sube' : 'baja'}">${c >= 0 ? '▲' : '▼'} ${pct1(Math.abs(c))} vs. ${esc(txt)}</span>`;
+}
+async function cargarTablero() {
+  const caja = $('tbInicio'); if (!caja) return;
+  const filtro = JSON.stringify([TB.tienda, TB.semana, TB.anio, TB.top]);
+  if (TB.datos && TB.filtro === filtro) pintarTablero();   // lo último que se vio, mientras llega lo nuevo
+  TB.filtro = filtro;
+  const r = await rpc('tablero_inicio', { p_tienda: TB.tienda, p_semana: TB.semana, p_anio: TB.anio, p_top: TB.top });
+  if (!$('tbInicio') || S.vista !== 'inicio') return;
+  if (!r || !r.ok) {
+    caja.innerHTML = r && r.motivo === 'error_red' ? '<div class="msg aviso">Sin internet: no se pudo cargar el resumen de ventas.</div>'
+      : faltaFuncion(r) ? '<div class="msg aviso">Falta instalar los pasos 70 y 71 en Supabase para ver el resumen con gráficas.</div>'
+      : `<div class="msg err">${esc(textoError(r))}</div>`;
+    return;
+  }
+  TB.datos = r; pintarTablero();
+}
+function pintarTablero() {
+  const caja = $('tbInicio'), r = TB.datos; if (!caja || !r) return;
+  const h = r.resumen, a = r.antes || {}, hoy = fDia(r.hoy);
+  const diaTxt = DIAS[hoy.dw === 0 ? 7 : hoy.dw] || DIAS_C[hoy.dw];
+  const vsTxt = `el ${(DIAS_C[hoy.dw])} pasado a esta hora`;
+  const venta = Number(h.venta), gan = Number(h.ganancia), tk = Number(h.tickets);
+  const nomT = id => (r.tiendas.find(t => t.id === id) || {}).nombre || '';
+  // Ventas por hora (8 am a 11 pm, y las horas con venta fuera de ese rango)
+  const horas = []; for (let x = 0; x < 24; x++) { const y = r.horas.find(z => z.hora === x); if (y || (x >= 8 && x <= 23)) horas.push({ e: (x % 12 || 12) + (x < 12 ? 'a' : 'p'), v: { venta: y ? Number(y.venta) : 0, ganancia: y ? Number(y.ganancia) : 0 } }); }
+  const fuerte = r.horas.reduce((m, z) => Number(z.venta) > Number((m || {}).venta || 0) ? z : m, null);
+  // Semana: una barra por tienda
+  const colT = [SERIE.azul, SERIE.aqua, SERIE.naranja];
+  const tiendasSem = (r.semana.dias[0] || { tiendas: [] }).tiendas.map(t => t.tienda_id);
+  const semana = r.semana.dias.map(d => { const f = fDia(d.dia), v = {}; d.tiendas.forEach(t => v['t' + t.tienda_id] = Number(t.venta)); return { e: `${DIAS_C[f.dw]} ${f.d}`, v }; });
+  const totSem = id => r.semana.dias.reduce((s, d) => s + Number((d.tiendas.find(t => t.tienda_id === id) || {}).venta || 0), 0);
+  const fs = fDia(r.semana.desde), fh = fDia(r.semana.hasta);
+  // Mes en curso: todos los días hasta hoy
+  const mesDias = []; for (let d = 1; d <= hoy.d; d++) { const y = r.mes.dias.find(z => fDia(z.dia).d === d); mesDias.push({ e: String(d), v: { venta: y ? Number(y.venta) : 0, ganancia: y ? Number(y.ganancia) : 0 } }); }
+  const sm = k => r.mes.dias.reduce((s, z) => s + Number(z[k] || 0), 0);
+  const mesV = sm('venta'), mesG = sm('ganancia'), mesT = sm('tickets');
+  // Año: 12 meses
+  const anioM = MESES_C.map((m, i) => { const y = r.anio.meses.find(z => z.mes === i + 1); return { e: m, v: { venta: y ? Number(y.venta) : 0, ganancia: y ? Number(y.ganancia) : 0 } }; });
+  const an = k => r.anio.meses.reduce((s, z) => s + Number(z[k] || 0), 0);
+  const anioV = an('venta'), anioG = an('ganancia');
+  const anioHoy = fDia(r.hoy).a;
+  // Más vendidos
+  const tp = r.top, P = tp.periodos;
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  caja.innerHTML = `
+    <div class="tb-cab">
+      <div class="suave">${esc(cap(diaTxt))} ${hoy.d} de ${esc(MESES_C[hoy.m - 1])} · al ${esc(new Date().toLocaleTimeString('es-MX', { timeZone: 'America/Merida', hour: 'numeric', minute: '2-digit' }))}
+        · <a href="#" id="tbAct">Actualizar</a></div>
+      <div class="tb-seg" role="group" aria-label="Sucursal">
+        <button data-tbt="" class="${TB.tienda == null ? 'sel' : ''}">Las dos tiendas</button>
+        ${r.tiendas.map(t => `<button data-tbt="${t.id}" class="${TB.tienda === t.id ? 'sel' : ''}">${esc(t.nombre)}</button>`).join('')}</div>
+    </div>
+    <div class="tb-tarjetas">
+      <div class="tb-t"><small>Ventas de hoy</small><b>${dinero(venta)}</b>${tbCambio(venta, a.venta, vsTxt)}</div>
+      <div class="tb-t"><small>Ganancia de hoy</small><b>${dinero(gan)}</b><span>Margen ${pct1(venta ? gan / venta * 100 : 0)}${Number(h.comision) ? ` · ya sin ${dinero(h.comision)} de comisión` : ''}</span></div>
+      <div class="tb-t"><small>Tickets</small><b>${entero(tk)}</b>${tk ? `<span>Promedio ${dinero(venta / tk)} por ticket</span>` : tbCambio(tk, a.tickets, vsTxt)}</div>
+      <div class="tb-t"><small>Piezas vendidas</small><b>${entero(h.piezas)}</b>${tbCambio(h.piezas, a.piezas, vsTxt)}</div>
+      ${Number(r.por_recoger.sobres) ? `<div class="tb-t rec" id="tbRec" role="button" tabindex="0"><small style="color:#7A4A00">Por recoger en caja fuerte</small><b>${dinero(r.por_recoger.total)}</b>
+        <span style="color:#8A4B00;font-weight:700">${r.por_recoger.sobres} sobre${r.por_recoger.sobres === 1 ? '' : 's'} · Recoger →</span></div>` : ''}
+    </div>
+    <div class="tb-fila">
+      <div class="tarjeta" style="flex-grow:3"><div class="tb-tit"><h3>Ventas por hora · hoy</h3>
+          <div class="tb-chips"><span>Total ${dinero(venta)}</span><span>Ganancia ${dinero(gan)}</span></div></div>
+        ${r.horas.length ? grafica(horas, [{ k: 'venta', nombre: 'Venta', color: SERIE.azul }], { linea: { k: 'ganancia', nombre: 'Ganancia', color: SERIE.aqua }, alto: 230, ancho: 620 })
+          + (fuerte ? `<p class="suave" style="margin:6px 0 0">Hora más fuerte: <b style="color:var(--texto)">${(fuerte.hora % 12 || 12)} a ${((fuerte.hora + 1) % 12 || 12)} ${fuerte.hora + 1 < 12 ? 'am' : 'pm'} · ${dinero(fuerte.venta)}</b></p>` : '')
+          : '<p class="suave">Todavía no hay ventas hoy.</p>'}</div>
+      <div class="tarjeta" style="flex-grow:2"><div class="tb-tit"><h3>Semana · ${fs.d} ${esc(MESES_C[fs.m - 1])} al ${fh.d} ${esc(MESES_C[fh.m - 1])}</h3>
+          <div class="tb-flechas" style="display:flex;gap:6px"><button class="sec" id="tbSemA" aria-label="Semana anterior">‹</button>
+            <button class="sec" id="tbSemS" aria-label="Semana siguiente" ${TB.semana >= 0 ? 'disabled' : ''}>›</button></div></div>
+        ${grafica(semana, tiendasSem.map((id, i) => ({ k: 't' + id, nombre: nomT(id), color: colT[i % colT.length] })), { alto: 230, ancho: 460 })}
+        <p class="suave" style="margin:6px 0 0">${tiendasSem.map(id => `${esc(nomT(id))} <b style="color:var(--texto)">${dinero(totSem(id))}</b>`).join(' · ')}</p></div>
+    </div>
+    <div class="tb-fila">
+      <div class="tarjeta"><div class="tb-tit"><h3>Ventas diarias · ${esc(MESES_C[hoy.m - 1])} ${hoy.a}</h3></div>
+        <div class="tb-mini"><div><small>Total del mes</small><b>${dinero(mesV)}</b></div><div><small>Ganancia</small><b>${dinero(mesG)}</b></div>
+          <div><small>Margen · tickets</small><b>${pct1(mesV ? mesG / mesV * 100 : 0)}</b> <small style="display:inline">${entero(mesT)}</small></div></div>
+        ${grafica(mesDias, [{ k: 'venta', nombre: 'Ventas', color: SERIE.azul }], { linea: { k: 'ganancia', nombre: 'Ganancia', color: SERIE.aqua }, alto: 220, ancho: 560 })}</div>
+      <div class="tarjeta"><div class="tb-tit"><h3>Ventas por mes · ${r.anio.anio}</h3>
+          <select id="tbAnio" style="width:auto">${[anioHoy, anioHoy - 1, anioHoy - 2].map(y => `<option ${y === r.anio.anio ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+        <div class="tb-mini"><div><small>Total del año</small><b>${dinero(anioV)}</b></div><div><small>Ganancia</small><b>${dinero(anioG)}</b></div>
+          <div><small>Margen</small><b>${pct1(anioV ? anioG / anioV * 100 : 0)}</b></div></div>
+        ${grafica(anioM, [{ k: 'venta', nombre: 'Ventas', color: SERIE.azul }], { linea: { k: 'ganancia', nombre: 'Ganancia', color: SERIE.aqua }, alto: 220, ancho: 560 })}
+        ${r.anio.anio === anioHoy ? `<p class="suave" style="margin:6px 0 0">${esc(MESES_C[hoy.m - 1])} va en curso (${hoy.d} días).</p>` : ''}</div>
+    </div>
+    <div class="tarjeta"><div class="tb-tit"><div><h3>Productos más vendidos</h3>
+          <small class="suave">${esc(cap(P[0].nombre))} comparado con ${esc(P[1].nombre)} y ${esc(P[2].nombre)}</small></div>
+        <div class="tb-seg" role="group" aria-label="Periodo">
+          <button data-tbp="mes" class="${TB.top === 'mes' ? 'sel' : ''}">Mes actual</button>
+          <button data-tbp="mes_pasado" class="${TB.top === 'mes_pasado' ? 'sel' : ''}">Mes pasado</button>
+          <button data-tbp="semana" class="${TB.top === 'semana' ? 'sel' : ''}">Semanal</button></div></div>
+      ${tp.productos.length ? `<div style="overflow-x:auto"><table style="min-width:620px"><thead><tr><th>#</th><th>Producto</th>
+          <th class="num">${esc(cap(P[0].nombre))}</th><th class="num">${esc(cap(P[1].nombre))}</th><th class="num">${esc(cap(P[2].nombre))}</th><th class="num">Cambio</th><th class="num">% del total</th></tr></thead>
+        <tbody>${tp.productos.map((x, i) => { const c = Number(x.b) ? (x.a - x.b) / x.b * 100 : null;
+          return `<tr><td class="suave">${i + 1}</td><td><b>${esc(x.nombre)}</b><br><small class="suave">${entero(x.piezas)} piezas</small></td>
+            <td class="num"><b>${dinero(x.a)}</b></td><td class="num suave">${dinero(x.b)}</td><td class="num suave">${dinero(x.c)}</td>
+            <td class="num" style="font-weight:600;color:${c == null ? 'var(--suave)' : c >= 0 ? 'var(--verde)' : 'var(--rojo)'}">${c == null ? 'nuevo' : (c >= 0 ? '▲ ' : '▼ ') + pct1(Math.abs(c))}</td>
+            <td class="num">${pct1(x.pct)}</td></tr>`; }).join('')}</tbody></table></div>
+        ${TB.top === 'mes' ? '<p class="suave" style="margin:6px 0 0">El mes actual va en curso: el cambio se compara contra el mes pasado completo.</p>' : ''}`
+        : '<p class="suave">Sin ventas en ese periodo.</p>'}</div>
+    <p class="suave" style="font-size:12px">La ganancia es venta − costo de lo vendido − comisión de la tarjeta (${pctTasa(r.tasa_comision)} de lo cobrado con tarjeta). La comisión se cambia en Empresa → Datos de la empresa.</p>`;
+  const guardarF = () => rgGuardar('tablero-filtro', { tienda: TB.tienda, top: TB.top });
+  caja.querySelectorAll('[data-tbt]').forEach(b => b.onclick = () => { TB.tienda = b.dataset.tbt ? Number(b.dataset.tbt) : null; guardarF(); cargarTablero(); });
+  caja.querySelectorAll('[data-tbp]').forEach(b => b.onclick = () => { TB.top = b.dataset.tbp; guardarF(); cargarTablero(); });
+  $('tbSemA').onclick = () => { TB.semana--; cargarTablero(); };
+  $('tbSemS').onclick = () => { if (TB.semana < 0) { TB.semana++; cargarTablero(); } };
+  $('tbAnio').onchange = e => { TB.anio = Number(e.target.value); cargarTablero(); };
+  $('tbAct').onclick = e => { e.preventDefault(); cargarTablero(); };
+  if ($('tbRec')) { const irR = () => { if (TB.tienda) rgGuardar(RG_TIENDA, TB.tienda); ir('recoger'); }; $('tbRec').onclick = irR; $('tbRec').onkeydown = e => { if (e.key === 'Enter') irR(); }; }
 }
 
 // Espacio que usa la base de datos (paso 30)
@@ -637,7 +779,9 @@ function vistaEmpresa() {
       <div id="emMsg"></div>
       <div class="pie"><button class="verde" id="emGuardar">Guardar</button></div>
     </div>
-    <div class="tarjeta"><h3>Así se ve el encabezado del ticket</h3><div class="ticket" id="emVista"></div></div>`;
+    <div class="tarjeta"><h3>Así se ve el encabezado del ticket</h3><div class="ticket" id="emVista"></div></div>
+    ${S.yo.rol === 'dueno' ? '<div class="tarjeta" id="emComision"><h3>💳 Comisión de la tarjeta (Clip)</h3><p class="suave">Cargando…</p></div>' : ''}`;
+  if (S.yo.rol === 'dueno') pintarComision();
   const vista = () => {
     const t = (S.datos.sucursales || [])[0] || { nombre: 'Sucursal', municipio: '' };
     $('emVista').textContent = `${($('em_nombre_comercial').value || 'Modelorama').toUpperCase()} ${t.nombre.toUpperCase()}\n`
@@ -654,6 +798,47 @@ function vistaEmpresa() {
     if (!r.ok) { msg('emMsg', textoError(r)); return; }
     msg('emMsg', 'Guardado. Los tickets nuevos ya salen con estos datos (en las cajas abiertas, al volver a entrar con el NIP).', 'ok');
     await cargarDatos();
+  };
+}
+
+// ---------- Comisión de la tarjeta (cambio 20, paso 70): se resta a la utilidad. Solo el propietario. ----------
+const faltaFuncion = r => !!(r && r.motivo === 'error_sistema' && /Could not find the function|PGRST202|does not exist/i.test(r.texto || ''));
+const pctTasa = t => (Number(t) * 100).toLocaleString('es-MX', { maximumFractionDigits: 3 }) + '%';
+async function pintarComision(r) {
+  const caja = $('emComision'); if (!caja) return;
+  r = r || await rpc('comision_config');
+  if (!$('emComision')) return;
+  const tit = '<h3>💳 Comisión de la tarjeta (Clip)</h3>';
+  if (!r || !r.ok) { caja.innerHTML = tit + `<div class="msg err">${faltaFuncion(r) ? 'Falta instalar el paso 70 en Supabase.' : textoError(r)}</div>`; return; }
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  caja.innerHTML = tit + `<p class="suave">Lo que cobra el banco por cada cobro con tarjeta. Se resta a la <b>utilidad</b> (ganancia) en Inicio y en Estadísticas.
+      Hoy: <b>${pctTasa(r.tasa_hoy)}</b> de lo cobrado con tarjeta (ej. $10,000 → ${dinero(10000 * r.tasa_hoy)}).</p>
+    <table><thead><tr><th>Desde</th><th class="num">Comisión</th><th>IVA</th><th class="num">Total</th><th></th></tr></thead><tbody>
+      ${r.tarifas.map(t => `<tr><td>${t.vigente_desde <= '2000-01-01' ? 'Siempre (valor inicial)' : esc(t.vigente_desde.split('-').reverse().join('/'))}</td>
+        <td class="num">${Number(t.porcentaje).toLocaleString('es-MX', { maximumFractionDigits: 3 })}%</td><td>${t.mas_iva ? 'más IVA' : 'sin IVA'}</td>
+        <td class="num"><b>${pctTasa(t.tasa)}</b></td>
+        <td>${r.tarifas.length > 1 ? `<button class="sec chico" data-cmb="${t.id}">Quitar</button>` : ''}</td></tr>`).join('')}</tbody></table>
+    <h4 style="margin:14px 0 4px">Si el banco cambia la tarifa</h4>
+    <p class="suave" style="margin-top:0">Pon la nueva y desde qué día aplica. Los días anteriores se siguen calculando con la tarifa de antes.</p>
+    <div class="rej3">
+      <div><label>Comisión %</label><input id="cmPct" inputmode="decimal" autocomplete="off" value="${Number((r.tarifas[0] || {}).porcentaje || 1.9)}"></div>
+      <div><label>IVA</label><select id="cmIva"><option value="1">Más IVA (16%)</option><option value="0">Ya incluye IVA</option></select></div>
+      <div><label>Vigente desde</label><input id="cmDesde" type="date" value="${hoy}"></div></div>
+    <div id="cmMsg"></div><div class="pie"><button class="verde" id="cmGuardar">Guardar tarifa</button></div>`;
+  caja.querySelectorAll('[data-cmb]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Quitar esa tarifa? Los días que cubría se calcularán con la tarifa anterior.')) return;
+    const x = await rpc('borrar_comision', { p_id: Number(b.dataset.cmb) });
+    if (!x.ok) { msg('cmMsg', textoError(x)); return; } pintarComision(x);
+  });
+  $('cmGuardar').onclick = async () => {
+    const p = Number(String($('cmPct').value).replace(',', '.'));
+    if (!(p >= 0 && p < 20)) { msg('cmMsg', 'Escribe el porcentaje, por ejemplo 1.9'); return; }
+    if (!$('cmDesde').value) { msg('cmMsg', 'Elige desde qué día aplica.'); return; }
+    const total = p / 100 * ($('cmIva').value === '1' ? 1.16 : 1);
+    if (!confirm(`Comisión de ${p}% ${$('cmIva').value === '1' ? 'más IVA' : 'con IVA incluido'} = ${pctTasa(total)} de lo cobrado con tarjeta, desde el ${$('cmDesde').value.split('-').reverse().join('/')}. ¿Guardar?`)) return;
+    const x = await rpc('guardar_comision', { p_porcentaje: p, p_mas_iva: $('cmIva').value === '1', p_desde: $('cmDesde').value });
+    if (!x.ok) { msg('cmMsg', textoError(x)); return; }
+    pintarComision(x); setTimeout(() => msg('cmMsg', 'Tarifa guardada.', 'ok'), 50);
   };
 }
 
@@ -4027,9 +4212,12 @@ async function vistaEstadisticas() {
 }
 function pintarEstadisticas() {
   const r = ES.datos, t = r.totales, d = r.dinero;
-  const margen = t.venta ? t.utilidad / t.venta * 100 : 0, dias = Math.max(1, Math.round((new Date(F.hasta) - new Date(F.desde)) / 864e5) + 1);
+  // Cambio 20: para el propietario la utilidad ya viene sin la comisión de la tarjeta (paso 70)
+  const conCom = t.utilidad_neta != null, util = conCom ? Number(t.utilidad_neta) : Number(t.utilidad);
+  const serieU = conCom ? 'utilidad_neta' : 'utilidad';
+  const margen = t.venta ? util / t.venta * 100 : 0, dias = Math.max(1, Math.round((new Date(F.hasta) - new Date(F.desde)) / 864e5) + 1);
   const retiros = Number(d.retiros_seguridad) + Number(d.retiros_cierre), deCajaFuerte = Number(d.gastos_fuerte) + Number(d.compras_fuerte);
-  const paraComprar = retiros + Number(d.tarjeta) - deCajaFuerte;
+  const paraComprar = retiros + Number(d.tarjeta) - Number(d.comision_tarjeta || 0) - deCajaFuerte;
   const serie = r.serie.map(s => ({ e: etiquetaPeriodo(s.periodo, r.agrupar), v: s })), serieCorta = r.serie.map(s => ({ e: etiquetaPeriodo(s.periodo, r.agrupar, true), v: s }));
   const deps = [...new Set(r.productos.map(p => p.departamento))].sort();
   if (ES.dep && !deps.includes(ES.dep)) ES.dep = '';
@@ -4041,17 +4229,20 @@ function pintarEstadisticas() {
   const a = ES.anterior, cambio = (x, y) => (!a || !y) ? '' : `<small class="${x >= y ? 'pos' : 'neg'}" style="display:block;font-size:12px;margin-top:2px">${x >= y ? '▲' : '▼'} ${Math.abs((x - y) / y * 100).toFixed(0)}% vs. ${dias} días anteriores</small>`;
   const tile = (n, v, x, y) => `<div><small>${n}</small><b>${v}</b>${cambio(x, y)}</div>`;
   $('resultado').innerHTML = `
-    <div class="totales">${tile('Venta', dinero(t.venta), t.venta, a && a.venta)}${tile('Utilidad', dinero(t.utilidad), t.utilidad, a && a.utilidad)}${totalCaja('Margen', margen.toFixed(1) + '%')}
+    <div class="totales">${tile('Venta', dinero(t.venta), t.venta, a && a.venta)}${tile(conCom ? 'Utilidad (sin comisión)' : 'Utilidad', dinero(util), util, a && (a.utilidad_neta != null ? Number(a.utilidad_neta) : a.utilidad))}${totalCaja('Margen', margen.toFixed(1) + '%')}
       ${tile('Tickets', entero(t.tickets), t.tickets, a && a.tickets)}${tile('Ticket promedio', dinero(t.tickets ? t.venta / t.tickets : 0), t.tickets ? t.venta / t.tickets : 0, a && a.tickets ? a.venta / a.tickets : 0)}${totalCaja('Venta promedio por día', dinero(t.venta / dias))}</div>
     ${consejos(r, porDia, dias)}
     <div class="tarjeta"><h3>Ventas y utilidad por ${r.agrupar === 'mes' ? 'mes' : r.agrupar === 'semana' ? 'semana' : 'día'}</h3>
-      ${serie.length ? grafica(serie, [{ k: 'venta', nombre: 'Venta', color: SERIE.azul }], { linea: { k: 'utilidad', nombre: 'Utilidad', color: SERIE.aqua } }) : '<p class="suave">Sin ventas en esas fechas.</p>'}</div>
+      ${serie.length ? grafica(serie, [{ k: 'venta', nombre: 'Venta', color: SERIE.azul }], { linea: { k: serieU, nombre: 'Utilidad', color: SERIE.aqua } }) : '<p class="suave">Sin ventas en esas fechas.</p>'}
+      ${conCom ? `<p class="suave" style="margin-bottom:0">Ganancia de lo vendido ${dinero(t.utilidad)} − 💳 Comisión tarjeta ${dinero(t.comision)} (${pctTasa(t.tasa_comision)} de lo cobrado con tarjeta) = <b>${dinero(util)}</b>.
+        La utilidad de cada producto y departamento es antes de la comisión.</p>` : ''}</div>
     <div class="rej2" style="gap:0 14px">
       <div class="tarjeta"><h3>Dinero del periodo</h3>
         <table class="cuentas">
           <tr><td>Retiros de seguridad (${entero(d.num_retiros)} retiros)</td><td class="num">${dinero(d.retiros_seguridad)}</td></tr>
           <tr><td>Retiros al cierre del turno</td><td class="num">${dinero(d.retiros_cierre)}</td></tr>
           <tr><td>+ Cobrado con tarjeta (en el banco)</td><td class="num">${dinero(d.tarjeta)}</td></tr>
+          ${d.comision_tarjeta != null && Number(d.comision_tarjeta) ? `<tr><td>− Comisión tarjeta (se queda el banco)</td><td class="num neg">${dinero(-d.comision_tarjeta)}</td></tr>` : ''}
           ${deCajaFuerte ? `<tr><td>− Pagado de la caja fuerte (gastos y proveedores)</td><td class="num neg">${dinero(-deCajaFuerte)}</td></tr>` : ''}
           <tr class="tot"><td>Disponible para comprar</td><td class="num" style="font-size:20px">${dinero(paraComprar)}</td></tr>
         </table>
@@ -4085,7 +4276,8 @@ function pintarEstadisticas() {
   $('esExcel').onclick = () => {
     const filas = []; deps.forEach(dp => r.productos.filter(p => p.departamento === dp).sort((a, b) => b[ES.orden] - a[ES.orden]).slice(0, 15)
       .forEach((p, i) => filas.push([dp, i + 1, p.nombre, p.piezas, p.venta, p.utilidad])));
-    descargarArchivo(XLSX_MINI.tabla([`LOS 15 MÁS VENDIDOS POR DEPARTAMENTO (${ES.orden === 'venta' ? 'por dinero' : 'por ' + ES.orden})`, `Del ${F.desde} al ${F.hasta}`],
+    descargarArchivo(XLSX_MINI.tabla([`LOS 15 MÁS VENDIDOS POR DEPARTAMENTO (${ES.orden === 'venta' ? 'por dinero' : 'por ' + ES.orden})`, `Del ${F.desde} al ${F.hasta}`,
+      ...(conCom ? [`Venta ${dinero(t.venta)} · Ganancia de lo vendido ${dinero(t.utilidad)} · Comisión tarjeta ${dinero(t.comision)} · Utilidad sin comisión ${dinero(util)}`, 'La utilidad de cada producto es antes de la comisión de la tarjeta.'] : [])],
       ['Departamento', 'Lugar', 'Producto', 'Piezas', 'Venta', 'Utilidad'], filas, [16, 7, 36, 10, 12, 12], [0, 2]), `mas_vendidos_${F.desde}_a_${F.hasta}.xlsx`);
   };
 }
@@ -5260,8 +5452,12 @@ function pintarRecoger() {
       <div class="rg-det"><b>${dinero(x.monto)}</b> <small class="suave">${esc(TIPO_RETIRO[x.tipo] || x.tipo)}</small>
         <small class="suave">${fechaHora(x.creado_en)} · ${esc(x.cajero || '')} · sobre …${esc(String(x.codigo).slice(-4))}</small>
         ${estado === 'pend' && rgDias(x.creado_en) >= v.t.dias_aviso ? `<small style="color:var(--rojo);font-weight:700">⚠ hace ${rgDias(x.creado_en)} días</small>` : ''}
-        ${estado === 'espera' ? '<small style="color:#9a6b00">Guardado en el teléfono, falta subirlo</small>' : ''}</div>
-      ${estado === 'ok' ? `<button class="sec chico" data-rgq="${esc(x.codigo)}">Quitar</button>` : ''}</div>`;
+        ${estado === 'espera' ? '<small style="color:#9a6b00">Guardado en el teléfono, falta subirlo</small>' : ''}
+        ${estado === 'ok' && x.recogido_manual ? '<small style="color:#9a6b00">✋ Marcado a mano (sin escanear)</small>' : ''}</div>
+      <div class="rg-acc">
+        <button class="sec chico" data-rgr="${esc(x.codigo)}" title="Reimprimir el ticket del retiro">🖨 Reimprimir</button>
+        ${estado === 'pend' ? `<button class="sec chico" data-rgm="${esc(x.codigo)}">✋ Marcar recogido</button>` : ''}
+        ${estado === 'ok' ? `<button class="sec chico" data-rgq="${esc(x.codigo)}">Quitar</button>` : ''}</div></div>`;
   $('rgCuerpo').innerHTML = `
     ${RG.sinRed ? `<div class="msg aviso">📵 Sin internet: puedes seguir escaneando. Los sobres se guardan en el teléfono${cola.length ? ` (<b>${cola.length}</b> por subir)` : ''} y se suben solos.</div>` : cola.length ? `<div class="msg aviso">⏳ Subiendo ${cola.length} escaneo${cola.length === 1 ? '' : 's'}…</div>` : ''}
     <div class="tarjeta rg-avance">
@@ -5281,6 +5477,8 @@ function pintarRecoger() {
   if ($('rgCam')) $('rgCam').onclick = () => abrirCamara({ continuo: true, titulo: `${v.t.nombre}: escanea cada sobre`, alLeer: (cod, info) => { escanearSobre(cod, info); return 'seguir'; } });
   $('rgCod').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = $('rgCod').value; $('rgCod').value = ''; escanearSobre(c); };
   $('rgCuerpo').querySelectorAll('[data-rgq]').forEach(b => b.onclick = () => quitarSobre(b.dataset.rgq));
+  $('rgCuerpo').querySelectorAll('[data-rgr]').forEach(b => b.onclick = () => reimprimirRetiro(b.dataset.rgr));
+  $('rgCuerpo').querySelectorAll('[data-rgm]').forEach(b => b.onclick = () => marcarRecogido(b.dataset.rgm));
   if ($('rgTerminar')) $('rgTerminar').onclick = terminarRecoleccion;
 }
 
@@ -5332,12 +5530,94 @@ async function subirColaRecoger() {
   RG.subiendo = true;
   const quedan = [], problemas = [];
   for (const x of cola) {
-    const r = await rpc('recoger_retiro', { p_codigo: x.codigo, p_tienda: x.tienda, p_cuando: x.cuando });
+    const r = await rpc('recoger_retiro', { p_codigo: x.codigo, p_tienda: x.tienda, p_cuando: x.cuando, ...(x.manual ? { p_manual: true } : {}) });
     if (r && r.motivo === 'error_red') { quedan.push(x); continue; }
     if (!(r && r.ok)) problemas.push(`…${x.codigo.slice(-4)}: ${r && r.motivo === 'ya_recogido' ? 'ya se había recogido' : r && r.motivo === 'otra_tienda' ? 'es de ' + r.tienda : 'no se pudo (' + ((r && r.motivo) || 'error') + ')'}`);
   }
   rgGuardar(RG_COLA, quedan); RG.subiendo = false;
   if (problemas.length) RG.ultimoMsg = `<div class="msg err">Al subir lo escaneado sin internet: ${problemas.map(esc).join('; ')}.</div>`;
+}
+
+// Cambio 17: "Marcar recogido" sin escanear (en la caja fuerte solo está el dinero y una nota, sin el ticket)
+async function marcarRecogido(cod) {
+  const v = rgVista(); if (!v) return;
+  const x = v.pendientes.find(r => r.codigo === cod); if (!x) return;
+  if (!confirm(`MARCAR RECOGIDO SIN ESCANEAR\n\n${v.t.nombre} · ${TIPO_RETIRO[x.tipo] || x.tipo}\n${fechaHora(x.creado_en)} · ${x.cajero || ''}\n\n`
+    + `El sistema dice: ${dinero(x.monto)}\n\nCompáralo con la nota del sobre. ¿Coincide y lo recoges?`)) return;
+  const cuando = new Date().toISOString();
+  const r = await rpc('recoger_retiro', { p_codigo: cod, p_tienda: v.t.id, p_cuando: cuando, p_manual: true });
+  if (r && r.ok) {
+    const i = RG.datos.retiros.findIndex(y => y.codigo === cod);
+    if (i >= 0) RG.datos.retiros[i] = r.retiro; else RG.datos.retiros.push(r.retiro);
+    v.t.abierta = { id: r.recoleccion.id, sobres: r.recoleccion.sobres, total: r.recoleccion.total };
+    rgGuardar(RG_DATOS, RG.datos); RG.sinRed = false;
+    const falta = rgVista().pendientes.length;
+    rgAviso(`✋ ${dinero(r.retiro.monto)} marcado como recogido (sin escanear). ${falta ? `Faltan <b>${falta}</b>.` : '<b>¡Ya están todos!</b>'}`, 'ok');
+  } else if (r && r.motivo === 'error_red') {
+    const cola = rgCola(); cola.push({ codigo: cod, tienda: v.t.id, cuando, manual: true }); rgGuardar(RG_COLA, cola); RG.sinRed = true;
+    rgAviso(`⏳ ${dinero(x.monto)} marcado en el teléfono (sin internet). Se sube solo.`, 'aviso');
+  } else {
+    rgAviso(r && r.motivo === 'ya_recogido' ? `❌ Ese sobre ya se había recogido el ${fechaHora(r.retiro.recogido_en)}.` : textoError(r), 'err');
+  }
+  pintarRecoger();
+}
+
+// Cambio 17: reimprimir el ticket del retiro (mismo formato que la caja, con código de barras, marcado REIMPRESIÓN).
+// En la computadora de la tienda se elige la impresora de tickets; en el celular, "Guardar como PDF".
+const C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 '
+  + '223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 '
+  + '132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 '
+  + '331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 '
+  + '241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 '
+  + '131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ');
+function svgCodigoRetiro(digitos) {
+  const vals = [105];
+  for (let i = 0; i < digitos.length; i += 2) vals.push(Number(digitos.substr(i, 2)));
+  vals.push(vals.reduce((s, v, i) => s + v * (i || 1), 0) % 103, 106);
+  let x = 10, rects = '';
+  [...vals.map(v => C128[v]).join('')].forEach((w, i) => { w = Number(w); if (i % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="40"/>`; x += w; });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x + 10} 40" preserveAspectRatio="none" shape-rendering="crispEdges"
+    style="width:${((x + 10) * 0.5).toFixed(2)}mm;height:13mm;display:block;margin:0 auto" fill="#000">${rects}</svg>`;
+}
+function htmlTicketRetiro(x, emp, ti) {
+  const titulo = { seguridad: 'RETIRO DE SEGURIDAD', voluntario: 'RETIRO VOLUNTARIO', cierre: 'RETIRO DE CIERRE' }[x.tipo] || 'RETIRO';
+  const datos = [['Cantidad', dinero(x.monto)], ['Concepto', x.concepto || TIPO_RETIRO[x.tipo] || x.tipo], ['Destino', 'Caja fuerte']];
+  if (x.tipo !== 'cierre') datos.push(['Motivo', x.motivo || '—']);
+  const des = x.desglose && typeof x.desglose === 'object' ? Object.entries(x.desglose).filter(([, n]) => Number(n)).sort((a, b) => b[0] - a[0]) : [];
+  const cod = /^\d{12}$/.test(x.codigo || '') ? x.codigo : '';
+  const fecha = new Date(x.creado_en).toLocaleString('es-MX', { timeZone: 'America/Merida' });
+  return `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><title>Reimpresión ${esc(titulo)}</title><style>
+    @page { size: 80mm auto; margin: 2mm; } body { font-family: Arial, sans-serif; font-size: 12px; width: 72mm; margin: 0 auto; color: #000; }
+    .c { text-align: center; } .b { font-weight: 700; } .gr { font-size: 15px; } hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
+    table { width: 100%; border-collapse: collapse; } td { padding: 1px 0; vertical-align: top; } .r { text-align: right; }
+    .reimp { border: 2px solid #000; padding: 3px; margin: 4px 0; font-size: 15px; font-weight: 800; letter-spacing: 2px; }</style></head><body>
+    <div class="c b gr">${esc(((emp && emp.nombre_comercial) || 'Modelorama').toUpperCase())} ${esc(((ti && ti.nombre) || x.tienda || '').toUpperCase())}</div>
+    ${ti && (ti.direccion || ti.municipio) ? `<div class="c">${esc(ti.direccion ? ti.direccion + ', ' : '')}${esc(ti.municipio || '')}, Campeche</div>` : ''}
+    ${ti && ti.telefono ? `<div class="c">Tel. ${esc(ti.telefono)}</div>` : ''}
+    ${emp && emp.razon_social ? `<div class="c">${esc(emp.razon_social)}</div>` : ''}${emp && emp.rfc ? `<div class="c">RFC: ${esc(emp.rfc)}</div>` : ''}<hr>
+    <div class="c reimp">REIMPRESIÓN</div>
+    <div class="c b gr">${esc(titulo)}</div><hr>
+    <div>${esc(fecha)}</div>
+    <div>${esc(x.caja || '')} · Cajero: ${esc(x.cajero || '')}</div><hr>
+    <table>${datos.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`).join('')}</table>
+    ${des.length ? `<hr><div class="b">Desglose</div><table>${des.map(([d, n]) => `<tr><td>&nbsp;${n} x ${d === '0.5' ? '50¢' : '$' + d}</td><td class="r">${dinero(n * d)}</td></tr>`).join('')}</table>` : ''}
+    ${cod ? `<hr><div class="c">Código del retiro (se escanea al recogerlo)</div>${svgCodigoRetiro(cod)}<div class="c">${cod.replace(/(\d{4})(?=\d)/g, '$1 ')}</div>` : ''}
+    <br><br><div class="c">______________________</div><div class="c">Firma</div>
+    <hr><div class="c" style="font-size:10px">Reimpreso ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Merida' }))} por ${esc(S.yo ? S.yo.nombre : '')}</div>
+    <script>window.onload = () => setTimeout(() => window.print(), 250);<\/script></body></html>`;
+}
+async function reimprimirRetiro(cod) {
+  const w = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
+  if (!w) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  w.document.write('<p style="font-family:Arial;padding:20px">Preparando el ticket…</p>');
+  const r = await rpc('reimprimir_retiro', { p_codigo: cod });
+  let x, emp = null, ti = null;
+  if (r && r.ok) { x = r.retiro; emp = r.empresa; ti = r.tienda; }
+  else if (r && r.motivo === 'error_red') {   // sin internet: con lo guardado en el teléfono
+    x = ((RG.datos && RG.datos.retiros) || []).concat(RG.hist || []).find(y => y.codigo === cod);
+  }
+  if (!x) { w.close(); alert(r && r.motivo === 'sin_permiso' ? 'Solo el propietario puede reimprimir retiros.' : r && r.motivo === 'error_red' ? 'Sin internet y ese retiro no está guardado en el teléfono.' : textoError(r)); return; }
+  w.document.open(); w.document.write(htmlTicketRetiro(x, emp, ti)); w.document.close();
 }
 
 async function quitarSobre(cod) {
@@ -5369,11 +5649,18 @@ async function cargarHistorialRecoger() {
   if (!$('rgHist')) return;
   if (!r || !r.ok) { $('rgHist').innerHTML = `<p class="suave">${r && r.motivo === 'error_red' ? 'Sin internet.' : textoError(r)}</p>`; return; }
   const lista = r.recolecciones.filter(x => x.estado === 'cerrada');
+  RG.hist = lista.flatMap(x => x.retiros || []);
+  const sobres = x => x.arranque || !(x.retiros || []).length ? '' : `<tr><td colspan="5" style="padding-top:0"><details><summary class="suave" style="cursor:pointer">Ver los ${x.retiros.length} sobres</summary>
+      ${x.retiros.map(s => `<div class="rg-fila"><div class="rg-det"><b style="font-size:15px">${dinero(s.monto)}</b>
+        <small class="suave">${esc(TIPO_RETIRO[s.tipo] || s.tipo)} · ${fechaHora(s.creado_en)} · ${esc(s.cajero || '')} · sobre …${esc(String(s.codigo || '').slice(-4))}</small>
+        <small style="${s.recogido_manual ? 'color:#9a6b00' : 'color:var(--verde,#1b7f3b)'}">${s.recogido_manual ? '✋ Marcado a mano' : '📷 Escaneado'}</small></div>
+        ${s.codigo ? `<button class="sec chico" data-rgr="${esc(s.codigo)}">🖨 Reimprimir</button>` : ''}</div>`).join('')}</details></td></tr>`;
   $('rgHist').innerHTML = lista.length ? `<div class="tarjeta"><table><thead><tr><th>Fecha</th><th>Sucursal</th><th class="num">Sobres</th><th class="num">Dinero</th><th>Faltaron</th></tr></thead><tbody>
     ${lista.map(x => `<tr><td style="font-size:14px">${fechaHora(x.cerrada_en)}${x.arranque ? '<br><small class="suave">Arranque (dados por recogidos)</small>' : ''}${x.nota && !x.arranque ? `<br><small class="suave">${esc(x.nota)}</small>` : ''}</td>
       <td>${esc(x.tienda)}</td><td class="num">${x.sobres}</td><td class="num">${dinero(x.total)}</td>
-      <td>${x.faltaron ? `<span style="color:var(--rojo)">${x.faltaron} (${dinero(x.faltaron_monto)})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>`
+      <td>${x.faltaron ? `<span style="color:var(--rojo)">${x.faltaron} (${dinero(x.faltaron_monto)})</span>` : '—'}</td></tr>${sobres(x)}`).join('')}</tbody></table></div>`
     : '<p class="suave">Todavía no hay recolecciones.</p>';
+  $('rgHist').querySelectorAll('[data-rgr]').forEach(b => b.onclick = () => reimprimirRetiro(b.dataset.rgr));
 }
 
 // Aviso en Inicio: sobres con más días de los permitidos
