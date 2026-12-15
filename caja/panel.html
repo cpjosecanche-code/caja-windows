@@ -490,7 +490,7 @@ $('btnEntrar').onclick = async () => {
   await entrarAlPanel(true);
 };
 $('lgPass').onkeydown = e => { if (e.key === 'Enter') $('btnEntrar').click(); };
-$('btnSalir').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); mostrarLogin(); };   // solo aquí: el celular y otras computadoras siguen dentro
+$('btnSalir').onclick = async () => { await quitarAvisosApp(); await sb.auth.signOut({ scope: 'local' }); mostrarLogin(); };   // solo aquí: el celular y otras computadoras siguen dentro
 $('btnMenu').onclick = () => {
   if (window.innerWidth <= 860) { $('menu').classList.toggle('abierto'); return; }
   const cerrado = $('menu').classList.toggle('cerrado');
@@ -533,6 +533,7 @@ async function entrarAlPanel(nuevaEntrada) {
   $('quien').textContent = `${r.nombre} · ${({ dueno: 'Propietario', encargado: 'Encargado', cajero: 'Cajero' })[r.rol]}`;
   const pedido = location.hash.slice(1);
   ir(pedido && buscarItem(pedido) && veo(buscarItem(pedido)) ? pedido : 'inicio');
+  if (r.rol === 'dueno') avisosApp();
 }
 
 // ---------- Vistas generales ----------
@@ -3011,7 +3012,7 @@ async function empresaFormato() {
 // Formato para imprimir (hoja carta) en una ventana aparte
 async function imprimirFormato({ titulo, datos = [], columnas, filas, totales = [], firmas = [] }) {
   const w = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
-  if (!w) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  if (!w) { alert(SIN_VENTANA); return; }
   const emp = await empresaFormato();
   const td = (v, c) => `<td class="${c.num ? 'n' : ''}">${esc(v ?? '')}</td>`;
   w.document.write(`<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
@@ -5214,6 +5215,61 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (S.yo && v && v !== S.vista && buscarItem(v) && veo(buscarItem(v))) ir(v); });
 const haceCuanto = f => { const m = Math.max(0, Math.round((Date.now() - new Date(f)) / 60000)); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : fechaHora(f); };
 
+// ---------- App de Android "Panel Modelorama" (paso 73, 15 dic) ----------
+// Es este mismo panel dentro de una app (repositorio Mandadito, nativas/panel). Aquí los avisos llegan por Firebase, no por Chrome.
+// En el navegador y en el programa de Windows APP.si es false y nada de esto hace algo.
+const APP = { si: false, escuchando: false, token: '', estado: '', error: '' };
+try { APP.si = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) {}
+const pushApp = () => APP.si && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+async function avisosApp() {
+  const P = pushApp(); if (!P) return;
+  try {
+    if (!APP.escuchando) {
+      APP.escuchando = true;
+      await P.createChannel({ id: 'autorizaciones', name: 'Autorizaciones de las cajas', description: 'Solicitudes de autorización y avisos del punto de venta',
+        importance: 5, visibility: 1, vibration: true, lights: true });
+      await P.addListener('registration', async t => {
+        APP.token = t.value;
+        const g = await rpc('push_registrar_app', { p_token: t.value, p_dispositivo: navigator.userAgent.slice(0, 180) });
+        APP.estado = g && g.ok ? 'listo' : 'error'; APP.error = g && g.ok ? '' : textoError(g);
+        if (S.vista === 'autorizaciones') { AU.firma = ''; cargarAutorizaciones(); }
+      });
+      await P.addListener('registrationError', e => { APP.estado = 'error'; APP.error = esc((e && e.error) || 'Firebase no respondió'); pintarAvisosCelular(); });
+      // Al tocar el aviso (con la app cerrada o abierta) va directo a lo que pide
+      await P.addListener('pushNotificationActionPerformed', a => {
+        const u = String(((a && a.notification && a.notification.data) || {}).url || 'panel.html#autorizaciones');
+        const v = u.split('#')[1] || 'autorizaciones';
+        if (S.yo && buscarItem(v) && veo(buscarItem(v))) ir(v); else location.hash = v;
+      });
+      // Si llega con la app abierta, la lista se actualiza en ese momento
+      await P.addListener('pushNotificationReceived', () => { if (S.vista === 'autorizaciones') cargarAutorizaciones(); else if (S.vista === 'inicio') avisoAutorizaciones(); });
+    }
+    let p = await P.checkPermissions();
+    if (p.receive !== 'granted') p = await P.requestPermissions();
+    if (p.receive !== 'granted') { APP.estado = 'sin_permiso'; pintarAvisosCelular(); return; }
+    await P.register();
+  } catch (e) { APP.estado = 'error'; APP.error = esc(e.message || e); pintarAvisosCelular(); }
+}
+// Al salir de la cuenta, este celular deja de recibir avisos
+async function quitarAvisosApp() {
+  if (!APP.si || !APP.token) return;
+  await Promise.race([rpc('push_quitar', { p_endpoint: 'fcm:' + APP.token }), new Promise(r => setTimeout(r, 5000))]).catch(() => {});
+  APP.token = ''; APP.estado = '';
+}
+if (APP.si) {
+  // Dentro de la app no se puede imprimir ni descargar archivos: eso se hace en Chrome o en la computadora
+  const abrir = window.open.bind(window);
+  window.open = (u, ...x) => u ? abrir(u, ...x) : null;
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[download]');
+    if (a) { e.preventDefault(); alert('En la app no se pueden descargar archivos. Abre el panel en Chrome o en la computadora.'); }
+  }, true);
+}
+const SIN_VENTANA = APP.si ? 'En la app no se puede imprimir. Abre el panel en Chrome o en la computadora.'
+  : 'El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.';
+// Al volver a la app se revisa enseguida si hay algo esperando
+document.addEventListener('visibilitychange', () => { if (APP.si && !document.hidden && S.yo && S.vista === 'autorizaciones') cargarAutorizaciones(); });
+
 async function avisoAutorizaciones() {
   const r = await rpc('solicitudes_pendientes');
   const caja = $('auInicio');
@@ -5285,6 +5341,25 @@ async function suscripcionActual() {
 }
 async function pintarAvisosCelular(mensaje) {
   if (!$('auCel')) return;
+  if (APP.si) {
+    const n = (AU.datos || {}).celulares || 0;
+    $('auCel').innerHTML = `<div class="tarjeta" style="margin-top:18px">
+      <h3 style="margin-top:0">📱 Avisos en esta app</h3>
+      ${mensaje || ''}
+      ${APP.estado === 'listo' ? '<div class="msg ok">Activados. Te avisa aunque la app esté cerrada o el celular bloqueado.</div>'
+        : APP.estado === 'sin_permiso' ? '<div class="msg err">Las notificaciones están <b>apagadas</b>. Mantén presionado el ícono de la app → Información → Notificaciones → Permitir. Luego toca Activar.</div>'
+        : APP.estado === 'error' ? `<div class="msg err">No se pudieron activar: ${APP.error}</div>` : '<p class="suave">Activando…</p>'}
+      ${APP.estado === 'listo' && n > 1 ? `<p class="suave" style="margin:6px 0">Hay <b>${n}</b> registros con avisos. Si te llegan dobles en este celular, entra al panel en <b>Chrome</b> → Autorizaciones → "Desactivar en este celular".</p>` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        ${APP.estado === 'listo' ? '<button class="sec" id="auProbar">Mandar una prueba</button>' : '<button class="verde" id="auActivar">🔔 Activar</button>'}
+      </div></div>`;
+    if ($('auActivar')) $('auActivar').onclick = avisosApp;
+    if ($('auProbar')) $('auProbar').onclick = async () => {
+      const g = await rpc('push_probar');
+      pintarAvisosCelular(g && g.ok !== false ? '<div class="msg ok">Prueba enviada: en unos segundos te debe llegar.</div>' : `<div class="msg err">${textoError(g)}</div>`);
+    };
+    return;
+  }
   const soporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const sub = soporta ? await suscripcionActual() : null;
   const r = AU.datos || {};
@@ -5608,7 +5683,7 @@ function htmlTicketRetiro(x, emp, ti) {
 }
 async function reimprimirRetiro(cod) {
   const w = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
-  if (!w) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  if (!w) { alert(SIN_VENTANA); return; }
   w.document.write('<p style="font-family:Arial;padding:20px">Preparando el ticket…</p>');
   const r = await rpc('reimprimir_retiro', { p_codigo: cod });
   let x, emp = null, ti = null;
