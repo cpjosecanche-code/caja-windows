@@ -1200,8 +1200,19 @@ async function vistaCortes() {
 async function detalleCorte(c) {
   const abierto = c.estado === 'abierto';
   const fila = (t, v, signo = '−', cls = '') => Number(v) ? `<tr class="${cls}"><td>${signo} ${t}</td><td class="num">${dinero(v)}</td></tr>` : '';
-  const desglose = c.desglose ? Object.entries(c.desglose).filter(([, n]) => n > 0).sort((a, b) => b[0] - a[0])
+  const filasDen = x => x ? Object.entries(x).filter(([, n]) => n > 0).sort((a, b) => b[0] - a[0])
     .map(([d, n]) => `<tr><td>${n} × ${d === '0.5' ? '50¢' : '$' + d}</td><td class="num">${dinero(n * d)}</td></tr>`).join('') : '';
+  const desglose = filasDen(c.desglose), fondoQueda = filasDen(c.desglose_fondo);
+  // Paquete B (15 dic): con cuánto abrió contra lo que le dejaron, y por denominación si se sabe
+  const difFondo = c.con_anterior ? Math.round((Number(c.fondo_inicial) - Number(c.fondo_esperado)) * 100) / 100 : 0;
+  const dens = c.desglose_apertura && c.desglose_recibido
+    ? [...new Set([...Object.keys(c.desglose_apertura), ...Object.keys(c.desglose_recibido)])].sort((a, b) => b - a)
+        .map(d => ({ d, dejo: Number(c.desglose_recibido[d] || 0), conto: Number(c.desglose_apertura[d] || 0) })).filter(x => x.dejo !== x.conto) : [];
+  const avisoFondo = !difFondo && !dens.length ? '' : `<div class="msg ${difFondo < 0 ? 'err' : 'aviso'}" style="font-weight:400">${difFondo
+      ? `<b>Abrió con ${dinero(Math.abs(difFondo))} de ${difFondo > 0 ? 'MÁS' : 'MENOS'}:</b> el turno anterior dejó ${dinero(c.fondo_esperado)} y contó ${dinero(c.fondo_inicial)}.${difFondo > 0 ? ' Al cajero no se le avisó.' : ''}`
+      : '<b>Abrió con el total correcto, pero con otros billetes.</b>'}
+      ${c.motivo_fondo_menor ? `<br>Motivo: ${esc(c.motivo_fondo_menor)}` : ''}${c.fondo_autorizo ? `<br>Autorizó: ${esc(c.fondo_autorizo)}` : ''}
+      ${dens.length ? '<br>' + dens.map(x => `${x.d === '0.5' ? '50¢' : '$' + x.d}: dejaron ${x.dejo}, contó ${x.conto}`).join(' · ') : ''}</div>`;
   const difTj = abierto || c.tarjeta_clip == null ? 0 : Number(c.tarjeta_clip) - Number(c.tarjeta_sistema);
   const compensan = !abierto && Number(c.diferencia) !== 0 && difTj !== 0 && Math.abs(Number(c.diferencia) + difTj) < 1;
   $('detalleCorte').innerHTML = `<div class="tarjeta" id="dcTarjeta">
@@ -1209,6 +1220,7 @@ async function detalleCorte(c) {
       <h3 style="margin:0">${esc(c.tienda)} · ${esc(c.caja)} — ${esc(c.cajero || '')}</h3>
       <button class="sec chico" id="dcCerrar">Cerrar</button></div>
     <p class="suave">Abrió ${fechaHora(c.abierto_en)}${abierto ? ' · <b>sigue abierto</b>' : ` · cerró ${fechaHora(c.cerrado_en)} · corte hecho por ${esc(c.corte_por || '')}`}</p>
+    ${avisoFondo}
     ${compensan ? '<div class="msg aviso"><b>El efectivo y la tarjeta se compensan:</b> probablemente un cobro se registró con la forma de pago equivocada.</div>' : ''}
     <div class="rej2">
       <div><h3>Efectivo</h3><table class="cuentas">
@@ -1235,7 +1247,9 @@ async function detalleCorte(c) {
         <tr><td>Depósitos de envase cobrados</td><td class="num">${dinero(c.depositos_cobrados)}</td></tr>
         <tr><td>Productos quitados antes de cobrar</td><td class="num">${entero(c.eliminaciones)}</td></tr>
       </table>
-      ${desglose ? `<h3 style="margin-top:14px">Billetes y monedas contados</h3><table class="cuentas">${desglose}</table>` : ''}</div>
+      ${desglose ? `<h3 style="margin-top:14px">Billetes y monedas contados</h3><table class="cuentas">${desglose}</table>` : ''}
+      ${abierto || c.desglose_fondo === undefined ? '' : `<h3 style="margin-top:14px">Fondo que se quedó: ${dinero(Number(c.efectivo_contado) - Number(c.retiro_cierre))}</h3>
+        ${fondoQueda ? `<table class="cuentas">${fondoQueda}</table>` : '<p class="suave">No se puede saber qué billetes quedaron: el retiro de cierre lleva billetes que no estaban en el conteo.</p>'}`}</div>
     </div>
     <h3 style="margin-top:16px">Entradas y salidas de este turno</h3><div id="dcMov"><p class="suave">Cargando…</p></div>
   </div>`;
