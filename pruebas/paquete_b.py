@@ -1,8 +1,8 @@
 """Pruebas del Paquete B (versión 1.12.0 + paso 72 en Supabase, 15 dic 2026): cambios 18, 15, 4 y 10.
 
 Usa la misma nube simulada de situaciones_dificiles.py. Revisa:
-  18  fondo que se queda = conteo − retiro, en pantalla y en el ticket; valida que el retiro no saque más de lo contado;
-      al abrir se ve lo que dejaron y se avisa si falta algún billete (con y sin internet)
+  18  fondo que se queda = conteo − retiro, solo en el ticket; valida que el retiro no saque más de lo contado;
+      al abrir NO se ve nada de lo que dejaron (solo va en el papel del corte)
   15  si al abrir SOBRA, el cajero no ve nada distinto
   10  Corte X: la Clip se compara y hay botón a "Cambiar pago"
    4  (Cambiar pago ya existía) sigue mandando bien efectivo, tarjeta y combinado
@@ -76,12 +76,10 @@ escribir('coClip', '100'); $('coNip').value = '1234'; const n0 = ARGS.filter(x =
 $('coOk').click(); await esperar(150); $('coOk').click(); await esperar(150);
 ok('18h no deja cerrar mientras no coincida', ARGS.filter(x => x.nombre === 'hacer_corte').length === n0 && /Corrige/.test(visto('coMsg')), visto('coMsg'));
 den('cr', { 200: 1, 100: 2, 2: 15, 1: 16 }); await esperar(30);
-ok('18i corregido: enseña el fondo que se queda', /Se quedan de fondo \$2,500\.00: 23 × \$100 · 200 × \$1/.test(visto('coFondo')), visto('coFondo'));
-window.FOTO1 = true;
+ok('18i corregido: se quita el aviso y en pantalla no sale el desglose del fondo', !visto('coFondo'), visto('coFondo'));
 $('coOk').click(); await esperar(300);
 let p = PAPEL[PAPEL.length - 1] || {};
 ok('18j el ticket trae contado, FONDO QUE SE QUEDA y retiro por separado', /Total contado \$2,946/.test(p.texto) && /FONDO QUE SE QUEDA \$2,500/.test(p.texto) && /23 x \$100/.test(p.texto) && /Retiro de cierre \$446/.test(p.texto), p);
-ok('18k la caja lo recuerda para el siguiente turno', (leerLS('caja-fondo-dejado') || {}).total === 2500 && leerLS('caja-fondo-dejado').desglose['100'] === 23, leerLS('caja-fondo-dejado'));
 await limpiar();
 
 // Retiro imposible de juntar: avisa una vez, pero NO traba el corte
@@ -91,7 +89,7 @@ const n1 = ARGS.filter(x => x.nombre === 'hacer_corte').length;
 $('coOk').click(); await esperar(150); const m1 = visto('coMsg'), k1 = ARGS.filter(x => x.nombre === 'hacer_corte').length;
 $('coOk').click(); await esperar(300); p = PAPEL[PAPEL.length - 1] || {};
 ok('18l retiro imposible: avisa una vez y a la segunda sí cierra', k1 === n1 && /no se pueden juntar/.test(m1) && ARGS.filter(x => x.nombre === 'hacer_corte').length === n1 + 1, { m1 });
-ok('18m y el ticket no inventa el fondo', !/FONDO QUE SE QUEDA/.test(p.texto) && leerLS('caja-fondo-dejado').desglose === null, p);
+ok('18m y el ticket no inventa el fondo', !/FONDO QUE SE QUEDA/.test(p.texto), p);
 await limpiar();
 
 // Sin retiro: todo lo contado es el fondo
@@ -100,47 +98,32 @@ $('coOk').click(); await esperar(300); p = PAPEL[PAPEL.length - 1] || {};
 ok('18n sin retiro: el fondo es todo lo contado', /FONDO QUE SE QUEDA \$2,367/.test(p.texto) && !/Retiro de cierre \$/.test(p.texto.split('FONDO QUE')[1]), p);
 await limpiar();
 
-// ----- Apertura con internet -----
-localStorage.removeItem('caja-fondo-dejado'); window.TURNO = null; S.estado.turno = null;
-FA = { turno_id: 'x', total: 2500, desglose: { 200: 3, 100: 15, 50: 8 }, cajero: 'Ana', cerrado_en: new Date(Date.now() - 36e5).toISOString() };
+// ----- Apertura: a ciegas -----
+window.TURNO = null; S.estado.turno = null;
+FA = { turno_id: 'x', total: 2500, desglose: { 200: 3, 100: 15, 50: 8 }, cajero: 'Ana', cerrado_en: new Date().toISOString() };
+const pant = () => $('pApertura').innerText.replace(/\s+/g, ' ');
 await irAlTurno();
-ok('18o al abrir se ve lo que dejaron', /Ana cerró/.test(visto('aperDejado')) && /\$2,500/.test(visto('aperDejado')) && /dejaron 15/.test(visto('aperConteo')), visto('aperConteo'));
+ok('18o al abrir NO se ve nada de lo que dejaron', !/dej(ó|aron) \d|2,500|Ana/.test(pant()), pant());
 NIPS = 0; ENTRO = 0; den('ap', { 200: 3, 100: 15, 50: 8 }); $('btnAbrir').click(); await esperar(150);
-ok('18p todo igual: abre a la primera y manda el desglose', ENTRO === 1 && NIPS === 1 && ultimo('abrir_turno').a.p_desglose['100'] === 15, ultimo('abrir_turno'));
-
-await irAlTurno(); NIPS = 0; ENTRO = 0; den('ap', { 200: 2, 100: 15, 50: 8 }); $('btnAbrir').click(); await esperar(100);
-ok('18q falta un $200: lo dice y pide motivo', !NIPS && /\$200: dejó 3, contaste 2 \(faltan 1\)/.test(visto('aperFalta')) && /\$200\.00/.test(visto('aperFalta')) && !$('aperExtra').classList.contains('oculto'), visto('aperFalta'));
-window.CAPTURA = 1;
+ok('18p abre a la primera y manda cómo contó', ENTRO === 1 && NIPS === 1 && ultimo('abrir_turno').a.p_desglose['100'] === 15, ultimo('abrir_turno'));
+await irAlTurno(); ENTRO = 0; den('ap', { 200: 2, 100: 15, 50: 8 }); $('btnAbrir').click(); await esperar(150);
+ok('18q si falta: pide motivo y autorización como siempre, sin decir cuánto ni qué billete', !ENTRO && !$('aperExtra').classList.contains('oculto') && !/faltan|\$200\.00|2,500|dejó \d/.test(pant()), pant());
 $('aperMotivo').value = 'faltó un billete'; $('apaNip').value = '1234'; $('btnAbrir').click(); await esperar(150);
-ok('18r a la segunda abre con motivo y autorización', ENTRO === 1 && ultimo('abrir_turno').a.p_motivo === 'faltó un billete' && ultimo('abrir_turno').a.p_nip_autoriza === '1234', ultimo('abrir_turno'));
-
-await irAlTurno(); NIPS = 0; ENTRO = 0; den('ap', { 200: 2, 100: 15, 50: 8 }); $('btnAbrir').click(); await esperar(60);
-den('ap', { 200: 3, 100: 15, 50: 8 }); ok('18s si vuelve a contar y completa, se quita el aviso', !visto('aperFalta') && $('aperExtra').classList.contains('oculto'));
-$('btnAbrir').click(); await esperar(120); ok('18t y abre normal, sin motivo', ENTRO === 1 && ultimo('abrir_turno').a.p_motivo === null, ultimo('abrir_turno'));
-
-await irAlTurno(); NIPS = 0; ENTRO = 0; den('ap', { 200: 2, 100: 17, 50: 8 }); $('btnAbrir').click(); await esperar(80);
-ok('18u mismo total con otros billetes: avisa pero no pide motivo', !NIPS && /El total sí es el mismo/.test(visto('aperFalta')) && $('aperExtra').classList.contains('oculto'), visto('aperFalta'));
-$('btnAbrir').click(); await esperar(120); ok('18v a la segunda abre', ENTRO === 1);
-
+ok('18r con motivo y autorización abre', ENTRO === 1 && ultimo('abrir_turno').a.p_motivo === 'faltó un billete' && ultimo('abrir_turno').a.p_nip_autoriza === '1234', ultimo('abrir_turno'));
 await irAlTurno(); NIPS = 0; ENTRO = 0; den('ap', { 200: 2, 100: 20, 50: 8 }); $('btnAbrir').click(); await esperar(120);
-ok('15a si SOBRA, el cajero no ve nada y abre a la primera', ENTRO === 1 && NIPS === 1 && !visto('aperFalta') && !visto('aperMsg') && ultimo('abrir_turno').a.p_fondo === 2800, { f: visto('aperFalta'), m: visto('aperMsg') });
-
+ok('15a si SOBRA, el cajero no ve nada y abre a la primera', ENTRO === 1 && NIPS === 1 && !visto('aperMsg') && ultimo('abrir_turno').a.p_fondo === 2800, visto('aperMsg'));
 sin72 = true; await irAlTurno(); ENTRO = 0; den('ap', { 200: 3, 100: 15, 50: 8 }); $('btnAbrir').click(); await esperar(150);
 ok('18w con la nube sin el paso 72 también abre', ENTRO === 1 && !('p_desglose' in ultimo('abrir_turno').a)); sin72 = false;
-FA = null; await irAlTurno(); ENTRO = 0; esperado = 0; den('ap', { 100: 5 }); $('btnAbrir').click(); await esperar(120);
-ok('18x caja nueva, sin corte anterior: abre como siempre', ENTRO === 1 && !visto('aperDejado')); esperado = 2500;
 
 // ----- Sin internet: corte y apertura -----
 await guardarNipLocal('e1', '1234'); turno('t20'); NUBE.modo = 'caida'; RED.sin = true;
 await abrirCorte(); den('co', { 500: 5, 100: 4 }); await esperar(30); den('cr', { 100: 4 }); escribir('coClip', '100'); $('coNip').value = '1234'; $('coOk').click(); await esperar(500);
 p = PAPEL[PAPEL.length - 1] || {};
 ok('18y corte sin internet: el ticket trae el fondo', /SIN INTERNET/.test(p.titulo) && /FONDO QUE SE QUEDA \$2,500/.test(p.texto) && /5 x \$500/.test(p.texto), p);
-await limpiar(); window.TURNO = null; S.estado.fondo_anterior = { total: 999, desglose: { 1: 999 }, cerrado_en: new Date(Date.now() - 864e5).toISOString() };
-await irAlTurno(); ENTRO = 0;
-ok('18z abre sin internet viendo el corte MÁS RECIENTE (el de esta caja)', /\$2,500/.test(visto('aperDejado')) && /dejaron 5/.test(visto('aperConteo')), visto('aperDejado'));
-den('ap', { 500: 4, 100: 4 }); $('btnAbrir').click(); await esperar(100); const av = visto('aperFalta'), ex = $('aperExtra').classList.contains('oculto');
-$('btnAbrir').click(); await esperar(400); const ab = cola().find(o => o.tipo === 'abrir');
-ok('18aa sin internet con faltante: avisa, deja abrir y guarda el desglose en la cola', /\$500: dejó 5, contaste 4/.test(av) && ex && ENTRO === 1 && ab && ab.datos.desglose['500'] === 4 && ab.datos.fondo === 2400, { av, ab });
+await limpiar(); window.TURNO = null; await irAlTurno(); ENTRO = 0;
+ok('18z sin internet tampoco se ve lo que dejaron', !/dej(ó|aron) \d|2,500/.test(pant()), pant());
+den('ap', { 500: 4, 100: 4 }); $('btnAbrir').click(); await esperar(400); const ab = cola().find(o => o.tipo === 'abrir');
+ok('18aa abre y guarda en la cola cómo contó', ENTRO === 1 && ab && ab.datos.desglose['500'] === 4 && ab.datos.fondo === 2400, ab);
 NUBE.modo = 'ok'; RED.sin = false; guardarLS('caja-cola', []); await limpiar();
 
 // ----- Corte X (10) y Cambiar pago (4) -----
@@ -171,7 +154,7 @@ async def main():
         await pg.evaluate("guardarNipLocal('e2', '1234')")
         anotar(await correr(pg, CUERPO))
         # Fotos para revisar a ojo
-        await pg.evaluate("""async () => { window.TURNO = null; S.estado.turno = null; localStorage.removeItem('caja-fondo-dejado');
+        await pg.evaluate("""async () => { window.TURNO = null; S.estado.turno = null;
           FA = { total: 2500, desglose: { 100: 11, 50: 17, 20: 7, 10: 10, 5: 42, 2: 23, 1: 54 }, cajero: 'Ana', cerrado_en: new Date(Date.now() - 432e5).toISOString() };
           await irAlTurno(); den('ap', { 100: 10, 50: 17, 20: 7, 10: 10, 5: 42, 2: 23, 1: 54 }); $('btnAbrir').click(); }""")
         await pg.wait_for_timeout(200); await pg.screenshot(path='/tmp/b_apertura.png', full_page=True)

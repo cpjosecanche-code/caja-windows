@@ -111,7 +111,6 @@
   .conteo .den { display: flex; align-items: center; gap: 8px; }
   .conteo .den span { width: 70px; text-align: right; font-weight: 600; }
   .conteo .den input { width: 80px; text-align: center; padding: 6px; }
-  .conteo .den small { color: var(--suave, #667); white-space: nowrap; }
   .conteo-total { font-size: 22px; font-weight: 800; text-align: right; margin-top: 8px; }
   .formas { display: flex; gap: 8px; margin-bottom: 10px; }
   .formas button { flex: 1; background: #fff; color: var(--azul); border: 2px solid var(--borde); }
@@ -320,9 +319,7 @@
   <div class="centro" style="width:min(640px,96vw)">
     <h1>Apertura de caja</h1>
     <p class="suave">Hola <b id="aperNombre"></b>. Cuenta el dinero que dejó el turno anterior en la caja y escribe cuántos billetes y monedas hay de cada uno.</p>
-    <div id="aperDejado"></div>
     <div id="aperConteo"></div>
-    <div id="aperFalta"></div>
     <div id="aperExtra" class="oculto">
       <div class="msg aviso">Contaste menos de lo que dejó el turno anterior. Vuelve a contar. Si de verdad falta, escribe el motivo y pide autorización.</div>
       <label>Motivo (obligatorio)</label>
@@ -684,23 +681,10 @@ function sePuedeJuntar(contado, monto) {
   }
   return !!pos[meta];
 }
-// Lo que dejó el último corte de ESTA caja: de la nube o, si el corte se hizo aquí y la nube aún no lo sabe, de esta computadora
-function guardarFondoDejado(total, desglose, cerrado) {
-  if (MODO_DUENO || !S.estado) return;
-  guardarLS('caja-fondo-dejado', { caja_id: S.estado.caja_id, total, desglose, cerrado_en: cerrado || new Date().toISOString(),
-    cajero: S.estado.turno ? S.estado.turno.empleado : S.yo ? S.yo.nombre : '' });
-}
-function fondoDejado() {
-  const nube = (S.estado || {}).fondo_anterior || null;
-  let aqui = MODO_DUENO ? null : leerLS('caja-fondo-dejado', null);
-  if (aqui && aqui.caja_id !== (S.estado || {}).caja_id) aqui = null;
-  if (!nube || !aqui) return nube || aqui;
-  return new Date(aqui.cerrado_en) > new Date(nube.cerrado_en) ? aqui : nube;   // el corte más reciente
-}
-function htmlConteo(prefijo, dejaron) {   // dejaron (1.12.0): desglose que dejó el turno anterior, para cotejar al abrir
+function htmlConteo(prefijo) {
   return `<div class="conteo">${DENOMINACIONES.map(d => `
       <div class="den"><span>${nomDen(d)}</span>
-      <input inputmode="numeric" data-den="${d}" class="${prefijo}-den" placeholder="0">${dejaron ? `<small>dejaron <b>${Number(dejaron[d] || 0)}</b></small>` : ''}</div>`).join('')}
+      <input inputmode="numeric" data-den="${d}" class="${prefijo}-den" placeholder="0"></div>`).join('')}
     </div><div class="conteo-total" id="${prefijo}Total">Total: $0.00</div>`;
 }
 function leerConteo(prefijo) {
@@ -1229,17 +1213,9 @@ async function irAlTurno() {
 
 function pantallaApertura() {
   $('aperNombre').textContent = S.yo.nombre;
-  // (1.12.0, cambio 18) Se ve qué billetes y monedas dejó el corte anterior para cotejarlos
-  const fd = S.fondoDejado = fondoDejado(), des = fd && fd.desglose;
-  $('aperDejado').innerHTML = !fd ? '' : `<div class="msg aviso" style="font-weight:400">${fd.cajero ? esc(fd.cajero) + ' cerró' : 'El corte anterior se hizo'}
-      ${fd.cerrado_en ? 'el ' + new Date(fd.cerrado_en).toLocaleString('es-MX', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
-      y dejó <b>${dinero(fd.total)}</b> de fondo. ${des ? 'Junto a cada billete y moneda dice cuántos dejó: cuéntalos tú y escribe los que hay.'
-        : 'No se sabe qué billetes dejó (en ese corte el retiro no coincidió con el conteo).'}</div>`;
-  $('aperConteo').innerHTML = htmlConteo('ap', des || null);
-  S.aperRevisado = '';
-  activarConteo('ap', t => { $('aperFalta').innerHTML = ''; S.aperRevisado = '';
-    if (fd && t >= Number(fd.total)) $('aperExtra').classList.add('oculto'); });   // al recontar ya completó: no hace falta motivo
-  $('aperFalta').innerHTML = '';
+  // A ciegas: aquí NUNCA se muestra lo que dejó el turno anterior (decisión del propietario, 15 dic); solo va en el papel del corte
+  $('aperConteo').innerHTML = htmlConteo('ap');
+  activarConteo('ap');
   $('aperExtra').classList.add('oculto');
   $('aperMotivo').value = '';
   $('aperAut').innerHTML = htmlAutorizacion('apa', '', true);
@@ -1254,28 +1230,8 @@ function pantallaApertura() {
   setTimeout(() => document.querySelector('.ap-den').focus(), 50);
 }
 
-// Compara lo contado con lo que dejaron. Si FALTA algún billete lo dice una vez (para volver a contar).
-// Si en total SOBRA no se dice nada: solo le llega el aviso al propietario (cambio 15).
-function cotejarFondo(desglose, total) {
-  const fd = S.fondoDejado, firma = JSON.stringify(desglose);
-  if (!fd || !fd.desglose || S.aperRevisado === firma || total > Number(fd.total)) return true;
-  const faltan = DENOMINACIONES.map(d => ({ d, dejo: Number(fd.desglose[d] || 0), hay: Number(desglose[d] || 0) })).filter(x => x.hay < x.dejo);
-  if (!faltan.length) return true;
-  S.aperRevisado = firma;
-  $('aperFalta').innerHTML = `<div class="msg ${total < Number(fd.total) ? 'err' : 'aviso'}" style="font-weight:400"><b>No coincide con lo que dejó el turno anterior:</b>
-    <ul style="margin:6px 0">${faltan.map(x => `<li><b>${nomDen(x.d)}</b>: dejó ${x.dejo}, contaste ${x.hay} (faltan ${x.dejo - x.hay})</li>`).join('')}</ul>
-    ${total < Number(fd.total) ? `En total faltan <b>${dinero(Number(fd.total) - total)}</b>.` : 'El total sí es el mismo: puede ser que alguien haya cambiado un billete.'}
-    Vuelve a contar. Si está bien, presiona otra vez <b>Abrir caja</b>.</div>`;
-  // Con internet, de una vez sale el motivo y la autorización (sin internet se abre y queda anotado)
-  if (total < Number(fd.total) && !RED.sin && !leerCola().length) $('aperExtra').classList.remove('oculto');
-  $('aperFalta').scrollIntoView({ block: 'nearest' });
-  return false;
-}
-
 $('btnAbrir').onclick = async () => {
   const { total, desglose } = leerConteo('ap');
-  msg('aperMsg', '');
-  if (!cotejarFondo(desglose, total)) return;
   const nip = MODO_DUENO ? '0000' : await pedirNip('Confirma con tu NIP', 'Vas a abrir la caja con ' + dinero(total));
   if (!nip) return;
   if (MODO_DUENO && !confirm('¿Abrir la caja con ' + dinero(total) + '?')) return;
@@ -3412,16 +3368,14 @@ async function abrirCorte() {
     // Si cambia el conteo, ya no aplica el motivo anterior
     sinMotivo(); pintarFondo();
   });
-  // (1.12.0, cambio 18) El fondo que se queda sale solo: conteo − retiro. No es un paso más para el cajero.
+  // (1.12.0, cambio 18) El fondo que se queda sale solo (conteo − retiro) y se imprime en el papel del corte; aquí solo se avisa si el retiro no coincide.
   let retiroImposible = '';   // conteo y retiro que el cajero ya confirmó aunque no salgan los billetes
   const textoDeMas = mas => mas.map(x => `<b>${nomDen(x.d)}</b>: sacas ${x.saca} y contaste ${x.hay}`).join(' · ');
   const pintarFondo = () => {
     const c = leerConteo('co'), cr = leerConteo('cr'), ret = retiroDe(c.total), mas = sacaDeMas(c.desglose, cr.desglose);
     if (!ret) { $('coFondo').innerHTML = ''; return; }
     if (mas.length) { $('coFondo').innerHTML = `<div class="msg err" style="font-weight:400">El retiro lleva billetes o monedas que no están en tu conteo: ${textoDeMas(mas)}.</div>`; return; }
-    const f = cr.total === ret ? desgloseFondo(c.desglose, cr.desglose) : null;
-    $('coFondo').innerHTML = f ? `<div class="msg ok" style="font-weight:400"><b>Se quedan de fondo ${dinero(sumaDen(f))}:</b>
-      ${DENOMINACIONES.filter(d => f[d]).map(d => `${f[d]} × ${nomDen(d)}`).join(' · ')}</div>` : '';
+    $('coFondo').innerHTML = '';
   };
   activarConteo('cr', pintarFondo);
   // La tarjeta sí se compara en el momento (el sistema la muestra)
@@ -3506,7 +3460,6 @@ function desglosesCorte(conteo, desgloseRetiro, fondo) {
 function terminarCorte(r, conteo, desgloseRetiro, codigo) {
   fotoCaja('cerrar_turno');
   const fondo = desgloseFondo(conteo.desglose, desgloseRetiro);
-  guardarFondoDejado(Number(r.queda_de_fondo), fondo, r.cerrado_en);
   const dif = Number(r.diferencia);
   const difTj = r.tarjeta_clip == null ? 0 : Math.round((Number(r.tarjeta_clip) - Number(r.tarjeta_sistema)) * 100) / 100;
   const seCompensan = dif !== 0 && difTj !== 0 && Math.abs(dif + difTj) < 1;
@@ -4347,7 +4300,6 @@ async function corteSinInternet(c, desgloseRetiro) {
   encolar('corte', { turno_id: t.id, desglose: c.desglose, tarjeta_clip: clip, desglose_retiro: desgloseRetiro, nota: nota || null, codigo_retiro: codigo });
   fotoCaja('cerrar_turno');
   const fondo = desgloseFondo(c.desglose, desgloseRetiro);
-  guardarFondoDejado(Math.round((c.total - ret) * 100) / 100, fondo);
   imprimirSalida('CORTE DE CAJA (SIN INTERNET)', [
     ['Cajero', t.empleado], ['Abrió', t.abierto_en ? new Date(t.abierto_en).toLocaleString('es-MX') : '—'], ['Cerró', new Date().toLocaleString('es-MX')],
     ['Efectivo contado', dinero(c.total)], ['Tarjeta (terminal)', dinero(clip)],

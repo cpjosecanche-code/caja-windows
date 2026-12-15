@@ -216,9 +216,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `_desglose_fondo` / `_fondo_dejado` en la nube; null si el retiro lleva billetes que no están en el conteo. El corte valida eso antes de
   cerrar (`sacaDeMas`); si con lo contado es imposible juntar el retiro exacto (`sePuedeJuntar`) avisa una vez y a la segunda deja cerrar
   (nunca se traba el corte). Ticket: total contado, FONDO QUE SE QUEDA y retiro (`desglosesCorte`; `imprimirSalida` acepta una lista de
-  desgloses). Al abrir: `fondoDejado()` toma el corte más reciente entre `estado_caja().fondo_anterior` y `caja-fondo-dejado` (esta
-  computadora, para sin internet); "dejaron N" junto a cada billete y `cotejarFondo` avisa una vez si FALTA alguno. Se guarda en
-  `turnos.desglose_apertura` (`abrir_turno(p_desglose)` y `caja_subir` 'abrir').
+  desgloses). El desglose del fondo SOLO va en el papel del corte: al abrir, el conteo es a ciegas y la caja NUNCA muestra lo que dejó el
+  turno anterior (decisión del propietario, 15 dic). Cómo contó quien abre se guarda en `turnos.desglose_apertura`
+  (`abrir_turno(p_desglose)` y `caja_subir` 'abrir') y lo ve el propietario en el panel.
   (15) `avisar_fondo_mayor` avisa al propietario de más Y de menos; si en total sobra, la caja no le dice nada al cajero.
   (10) Corte X: botón "Ver ventas y cambiar pago" cuando la Clip no cuadra (lo demás ya estaba desde la 1.6.0). (4) ya estaba (paso 45).
   Panel → Cortes de caja: aviso de fondo distinto, billetes que no coincidieron y fondo que se quedó. Pruebas: `pruebas/paquete_b.py` 34/34.
