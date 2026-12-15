@@ -7,7 +7,7 @@ returns jsonb language plpgsql security definer set search_path to 'public' as $
 declare yo empleados := mi_empleado();
 begin
   if yo.rol is distinct from 'dueno' then return jsonb_build_object('ok', false, 'motivo', 'solo_dueno'); end if;
-  if coalesce(p_token, '') !~ '^[A-Za-z0-9_:.-]{50,4000}$' then
+  if coalesce(p_token, '') !~ '^[A-Za-z0-9_:.-]+$' or length(p_token) not between 50 and 4000 then
     return jsonb_build_object('ok', false, 'motivo', 'suscripcion_no_valida');
   end if;
   insert into suscripciones_push (endpoint, empleado_id, p256dh, auth, dispositivo)

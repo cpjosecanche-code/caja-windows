@@ -15,7 +15,7 @@ window.supabase = { createClient: () => { const q = new Proxy(function(){}, { ge
       if (n === 'solicitudes_pendientes') return { data: { ok: true, pendientes: PEND, recientes: [], celulares: 2, llaves_listas: true } };
       if (n === 'responder_solicitud') { PEND = []; return { data: { ok: true } }; }
       if (n === 'push_registrar_app') return { data: REG_OK ? { ok: true } : { ok: false, motivo: 'suscripcion_no_valida' } };
-      if (n === 'tablero_inicio') return { data: { ok: false, motivo: 'x' } };
+      if (n === 'tablero_inicio' || n === 'retiros_por_recoger') return { data: { ok: false, motivo: 'x' } };
       return { data: { ok: true } }; } }; } };'''
 APP = r'''
 window.ESC = {}; window.P = []; window.PERMISO = window.PERMISO || 'prompt';
