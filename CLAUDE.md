@@ -221,4 +221,4 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (`abrir_turno(p_desglose)` y `caja_subir` 'abrir') y lo ve el propietario en el panel.
   (15) `avisar_fondo_mayor` avisa al propietario de más Y de menos; si en total sobra, la caja no le dice nada al cajero.
   (10) Corte X: botón "Ver ventas y cambiar pago" cuando la Clip no cuadra (lo demás ya estaba desde la 1.6.0). (4) ya estaba (paso 45).
-  Panel → Cortes de caja: aviso de fondo distinto, billetes que no coincidieron y fondo que se quedó. Pruebas: `pruebas/paquete_b.py` 34/34.
+  Panel → Cortes de caja: aviso de fondo distinto, billetes que no coincidieron y fondo que se quedó. Pruebas: `pruebas/paquete_b.py` 28/28.
