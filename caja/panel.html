@@ -351,7 +351,9 @@ const MENU = [
     { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
     { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true },
-    { id: 'sobrantes', nombre: 'Sobrantes y faltantes', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
+    { id: 'sobrantes', nombre: 'Sobrantes y faltantes', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'cancelaciones', nombre: 'Cancelaciones por cajero', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'sininternet', nombre: 'Cajas sin internet', estado: 'listo', permiso: 'empresa', soloDueno: true } ] },
   { grupo: 'Productos', items: [
     { id: 'catalogo', nombre: 'Catálogo de productos', estado: 'listo', permiso: 'productos' },
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
@@ -363,6 +365,7 @@ const MENU = [
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
     { id: 'promociones', nombre: 'Promociones', estado: 'listo', permiso: 'promociones' },
     { id: 'kits', nombre: 'Kits', estado: 'listo', permiso: 'productos' },
+    { id: 'bajocosto', nombre: 'Precios al costo o abajo', estado: 'listo', permiso: 'productos' },
     { id: 'etiquetas', nombre: 'Etiquetas de precio', estado: 'listo', permiso: 'productos' } ] },
   { grupo: 'Ventas', items: [
     { id: 'pos', nombre: 'Punto de venta', estado: 'listo', permiso: 'punto_venta' },
@@ -391,6 +394,9 @@ const MENU = [
 
 // Íconos del menú (líneas sencillas)
 const ICONOS = {
+  cancelaciones: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  sininternet: '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/><path d="M3 3l18 18"/>',
+  bajocosto: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
   existencia: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 11h6M11 8v6"/>',
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
@@ -566,7 +572,7 @@ function vistaInicio() {
     ${S.yo.rol === 'dueno' && diasSinRespaldo() >= 7 ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>💾 ${diasSinRespaldo() === Infinity ? 'Todavía no has descargado ningún <b>respaldo</b>' : `Hace <b>${diasSinRespaldo()} días</b> que no descargas un respaldo`} en esta computadora.</span>
       <button class="chico" onclick="ir('respaldos')">Descargar</button></div>` : ''}
-    <div id="opsCaja"></div><div id="rgInicio"></div><div id="auInicio"></div><div id="baseInicio"></div>` +
+    <div id="opsCaja"></div><div id="bcInicio"></div><div id="rgInicio"></div><div id="auInicio"></div><div id="baseInicio"></div>` +
     MENU.map(g => {
       const items = g.items.filter(veo);
       if (!items.length) return '';
@@ -576,6 +582,7 @@ function vistaInicio() {
     }).join('');
   $('contenido').querySelectorAll('.modulo').forEach(m => m.onclick = () => ir(m.dataset.v));
   if (S.yo.rol === 'dueno' || S.yo.rol === 'encargado') avisoOpsCaja();
+  if (puedo('productos')) avisoBajoCosto();
   if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarTablero(); }
 }
 
@@ -3008,7 +3015,8 @@ const fechaArchivo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 // =====================================================================
 const EXPORTA = { vendidos: 'productos_vendidos', cortes: 'cortes_caja', dinero: 'entradas_salidas', reimpresion: 'tickets',
   estadisticas: 'estadisticas', recepcion: 'recepciones', traspasos: 'traspasos', inventarios: 'inventarios',
-  bitacora: 'bitacora', hectos: 'hectolitros_grupo_modelo', nomina: 'asistencia_nomina', catalogo: 'catalogo_productos' };
+  bitacora: 'bitacora', hectos: 'hectolitros_grupo_modelo', nomina: 'asistencia_nomina', catalogo: 'catalogo_productos',
+  cancelaciones: 'cancelaciones_por_cajero', sininternet: 'cajas_sin_internet', bajocosto: 'precios_al_costo_o_abajo' };
 document.addEventListener('click', e => { if (e.target.closest('[data-excel]')) { e.preventDefault(); exportarPantalla(); } });
 // En las pantallas que no usan los filtros de fechas, el botón se pone junto al título
 new MutationObserver(() => {
@@ -4580,7 +4588,7 @@ Object.assign(MENSAJES, {
   fondo_no_valido: 'El fondo debe ser mayor a $0.', retiro_no_valido: 'El monto del retiro de seguridad debe ser mayor a $0.',
   bloqueo_menor_retiro: 'El monto que bloquea la caja debe ser MAYOR que el que pide el retiro de seguridad.',
   avisos_no_validos: 'Las ventas con aviso deben ser de 0 a 20.', minutos_no_validos: 'Los minutos deben ser de 1 a 240.',
-  cancelaciones_no_validas: 'Las cancelaciones por día deben ser de 0 a 50.', numero_no_valido: 'Revisa los números: hay uno vacío o mal escrito.',
+  cancelaciones_no_validas: 'Las cancelaciones por turno deben ser de 0 a 50.', numero_no_valido: 'Revisa los números: hay uno vacío o mal escrito.',
   tienda_no_encontrada: 'No se encontró la sucursal.'
 });
 const CAMPOS_MAX = [
@@ -4591,7 +4599,7 @@ const CAMPOS_MAX = [
   ['minutos_bloqueo_retiro', 'Minutos con aviso antes de bloquear', 'min', 'Si pasa este tiempo con el aviso sin hacer el retiro, también bloquea.'],
   ['gasto_insumos_sin_autorizacion', 'Gasto de insumos sin autorización', '$', 'Gastos pequeños (bolsas, hielo, limpieza) hasta esta cantidad no piden NIP del encargado.'],
   ['limite_compra_encargado', 'Pago a proveedor que puede autorizar el encargado', '$', 'Hasta esta cantidad autoriza el encargado con su NIP; arriba, solo tú.'],
-  ['limite_cancelaciones_dia', 'Cancelaciones por cajero en el día', 'n', 'Si un cajero llega a esta cantidad de cancelaciones en un día, la revisión nocturna te avisa.']];
+  ['limite_cancelaciones_dia', 'Cancelaciones por cajero en un turno', 'n', 'Si un cajero PASA de esta cantidad en el mismo turno, te llega un aviso al celular (con 3, te avisa en la cuarta).']];
 async function vistaMaximos(mensaje) {
   $('contenido').innerHTML = '<h2>Máximos de efectivo</h2><p class="suave">Cargando…</p>';
   const r = await rpc('maximos_efectivo');
@@ -5925,10 +5933,113 @@ async function cargarSobrantes() {
     ${co.map(x => `<tr><td>${fh(x.creado_en)}</td><td>${esc(x.cajero)}</td><td>${esc(x.tienda)}</td><td>${x.ventas}</td>
       <td style="${color(Number(x.dif))};font-weight:600;white-space:nowrap">${tx(Number(x.dif))}</td>
       <td style="${x.dif_tarjeta == null ? '' : color(Number(x.dif_tarjeta))};white-space:nowrap">${x.dif_tarjeta == null ? '—' : tx(Number(x.dif_tarjeta))}</td>
-      <td class="suave">${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}</td></tr>`).join('')}
+      <td class="suave">${x.clip_primera != null ? `<b>Clip: primero escribió ${$$(x.clip_primera)} y lo cambió a ${$$(x.tarjeta_clip)} después de ver el sistema.</b> ` : ''}${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 Object.assign(VISTAS_VENTAS, { sobrantes: () => vistaSobrantes() });
+
+// =====================================================================
+//  PAQUETE D (paso 75, 15 dic): cancelaciones por cajero (12), precios al costo o abajo (11) y cajas sin internet (14)
+// =====================================================================
+MENSAJES.minutos_aviso_no_validos = 'Los minutos deben ser de 10 a 720.';
+const PQD = { desde: null, hasta: null, tienda: '', tiendas: [] };
+const pdFecha = f => f ? new Date(f).toLocaleString('es-MX', { timeZone: 'America/Merida', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+async function pdPantalla(titulo, texto, cargar) {
+  const vista = S.vista, dia = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+  PQD.hasta = PQD.hasta || dia(Date.now()); PQD.desde = PQD.desde || dia(Date.now() - 29 * 864e5);
+  if (!PQD.tiendas.length) { try { const { data } = await sb.from('tiendas').select('id,nombre').order('id'); PQD.tiendas = data || []; } catch (e) {} }
+  if (S.vista !== vista) return;
+  $('contenido').innerHTML = `<h2>${titulo}</h2><p class="suave" style="margin-top:-6px">${texto}</p>
+    <div class="fila filtros" style="gap:8px;flex-wrap:wrap;align-items:end">
+      <div><label>Desde</label><input type="date" id="fDesde" value="${PQD.desde}"></div>
+      <div><label>Hasta</label><input type="date" id="fHasta" value="${PQD.hasta}"></div>
+      <div><label>Sucursal</label><select id="fTienda"><option value="">Las dos</option>
+        ${PQD.tiendas.map(t => `<option value="${t.id}" ${String(t.id) === PQD.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+    </div><div id="pdCuerpo" style="margin-top:12px"></div>`;
+  const leer = async () => {
+    const caja = $('pdCuerpo'); caja.innerHTML = '<p class="suave">Cargando…</p>';
+    const firma = JSON.stringify([PQD.desde, PQD.hasta, PQD.tienda]);
+    const r = await cargar({ p_desde: PQD.desde, p_hasta: PQD.hasta, p_tienda: PQD.tienda ? Number(PQD.tienda) : null });
+    if ($('pdCuerpo') !== caja || firma !== JSON.stringify([PQD.desde, PQD.hasta, PQD.tienda])) return;
+    if (!r || !r.ok) { caja.innerHTML = `<div class="msg err">${esc(textoError(r))}</div>`; return; }
+    r.pintar(caja, leer);
+  };
+  ['fDesde', 'fHasta', 'fTienda'].forEach(id => $(id).onchange = () => {
+    PQD.desde = $('fDesde').value || PQD.desde; PQD.hasta = $('fHasta').value || PQD.hasta; PQD.tienda = $('fTienda').value; leer(); });
+  return leer();
+}
+
+// ---------- 12. Cancelaciones por cajero ----------
+const vistaCancelaciones = () => pdPantalla('Cancelaciones por cajero',
+  'Ventas canceladas y devoluciones: quién las hizo, por qué y quién autorizó. El límite por turno se cambia en Empresa → Máximos de efectivo.', async a => {
+  const r = await rpc('rep_cancelaciones', a); if (!r || !r.ok) return r;
+  return { ok: true, pintar: caja => {
+    const cj = r.cajeros || [], de = r.detalle || [];
+    if (!de.length) { caja.innerHTML = '<div class="msg ok">No hubo cancelaciones en esas fechas.</div>'; return; }
+    caja.innerHTML = `<div class="tarjeta"><h3 style="margin-top:0">Por cajero</h3><div class="tabla-scroll"><table><thead><tr><th>Cajero</th><th>Sucursal</th>
+        <th class="num">Veces</th><th class="num">Completas</th><th class="num">Parciales</th><th class="num">Monto</th><th class="num">De cada 100 ventas</th><th class="num">Más en un turno</th><th class="num">Turnos que pasó el límite</th></tr></thead>
+      <tbody>${cj.map(c => `<tr${c.turnos_pasados ? ' style="background:#FDECEA"' : ''}><td><b>${esc(c.cajero)}</b></td><td>${esc(c.tiendas)}</td><td class="num">${c.veces}</td><td class="num">${c.completas}</td>
+        <td class="num">${c.parciales}</td><td class="num">${dinero(c.monto)}</td><td class="num">${c.ventas ? (c.veces / c.ventas * 100).toFixed(1) : '—'}</td><td class="num">${c.max_turno}</td><td class="num">${c.turnos_pasados || 0}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="tarjeta"><h3 style="margin-top:0">Cada cancelación</h3><div class="tabla-scroll"><table><thead><tr><th>Fecha</th><th>Cajero</th><th>Sucursal</th><th>Folio</th><th>Tipo</th><th class="num">Monto</th><th>Motivo</th><th>Autorizó</th></tr></thead>
+      <tbody>${de.map(x => `<tr><td style="white-space:nowrap">${pdFecha(x.creado_en)}</td><td>${esc(x.cajero)}</td><td>${esc(x.tienda)}</td><td>${fFolio(x.folio, x.caja_num)}</td>
+        <td>${x.tipo === 'completa' ? 'Completa' : 'Parcial'}</td><td class="num">${dinero(x.monto)}</td><td>${esc([x.motivo_rapido, x.causa].filter((v, i, l) => v && l.indexOf(v) === i).join(' · '))}</td><td>${esc(x.autorizo || '—')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="suave">Un monto negativo es una diferencia que se le cobró al cliente.</p></div>`;
+  } };
+});
+
+// ---------- 14. Cajas sin internet ----------
+const pdDura = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+const vistaSinInternet = () => pdPantalla('Cajas sin internet',
+  'Cuándo se quedó cada caja sin internet, qué hizo mientras y si ya subió todo. Lo que no ha subido todavía no aparece en los demás reportes.', async a => {
+  const r = await rpc('rep_sin_internet', a); if (!r || !r.ok) return r;
+  return { ok: true, pintar: (caja, otraVez) => {
+    const co = r.cortes || [], tiendas = [...new Map((r.cajas || []).map(c => [c.tienda_id, c])).values()];
+    caja.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px">${(r.cajas || []).map(c => {
+        const min = c.senal ? Math.round((Date.now() - new Date(c.senal)) / 60000) : null, mal = c.abierta && (min == null || min >= 15);
+        return `<div class="tarjeta" style="margin:0"><b>${esc(c.tienda)} · ${esc(c.caja)}</b>
+          <div class="msg ${mal ? 'err' : 'ok'}" style="margin:8px 0">${!c.abierta ? 'Cerrada (sin turno abierto)' : mal ? 'Sin comunicación' + (min == null ? '' : ' desde hace ' + pdDura(min)) : 'Con internet'}</div>
+          <div>Sin subir: <b>${entero(c.pendientes)}</b>${mal ? ' <span class="suave">(lo último que se supo)</span>' : ''}</div>
+          ${c.atoradas ? `<div style="color:#B3261E"><b>${c.atoradas} no se pudieron guardar</b>: revísalas en Inicio.</div>` : ''}
+          <div class="suave">Última señal: ${pdFecha(c.senal)} · versión ${esc(c.version || '—')}</div></div>`; }).join('')}</div>
+      <div class="tarjeta"><h3 style="margin-top:0">Cada vez que se quedó sin internet</h3>
+      ${co.length ? `<div class="tabla-scroll"><table><thead><tr><th>Sucursal</th><th>Desde</th><th>Hasta</th><th>Duró</th><th class="num">Ventas</th><th class="num">Vendido</th><th class="num">Otros movimientos</th><th>¿Subió todo?</th><th>Nota</th></tr></thead>
+        <tbody>${co.map(x => `<tr><td>${esc(x.tienda)} · ${esc(x.caja)}</td><td style="white-space:nowrap">${pdFecha(x.desde)}</td><td style="white-space:nowrap">${pdFecha(x.hasta)}</td><td>${pdDura(x.minutos)}</td><td class="num">${x.ventas}</td><td class="num">${dinero(x.importe)}</td>
+          <td class="num">${x.otras}</td><td>${x.rechazadas ? `<b style="color:#B3261E">${x.rechazadas} no se guardó</b>` : 'Sí'}</td>
+          <td class="suave">${x.sesion ? 'Se cerró la sesión de la caja' : x.origen === 'senal' ? 'Internet, luz o computadora apagada' : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="suave">Ninguna en esas fechas. Se empezó a registrar el 15 de diciembre de 2026.</p>'}</div>
+      <div class="tarjeta"><h3 style="margin-top:0">🔔 Aviso al celular</h3><p class="suave">Con turno abierto, si pasan estos minutos sin saber de la caja (o con ventas sin subir), te avisa una vez. También cuando regresa.</p>
+        <div class="fila" style="gap:12px;flex-wrap:wrap;align-items:end">${tiendas.map(t => `<div><label>${esc(t.tienda)} (minutos)</label>
+          <input data-mred="${t.tienda_id}" inputmode="numeric" value="${t.minutos}" style="width:110px"> <button class="chico" data-gred="${t.tienda_id}">Guardar</button></div>`).join('')}</div><div id="pdMsg"></div></div>`;
+    caja.querySelectorAll('[data-gred]').forEach(b => b.onclick = async () => {
+      const g = await rpc('guardar_aviso_sin_internet', { p_tienda: +b.dataset.gred, p_minutos: parseInt(caja.querySelector(`[data-mred="${b.dataset.gred}"]`).value, 10) || 0 });
+      $('pdMsg').innerHTML = g && g.ok ? '<div class="msg ok">Guardado.</div>' : `<div class="msg err">${esc(textoError(g))}</div>`;
+    });
+  } };
+});
+
+// ---------- 11. Precios al costo o abajo ----------
+const PD_TIPO = { producto: 'Producto', kit: 'Kit', promocion: 'Promoción' };
+async function vistaBajoCosto() {
+  $('contenido').innerHTML = '<h2>Precios al costo o abajo</h2><p class="suave">Cargando…</p>';
+  const r = await rpc('rep_bajo_costo'); if (S.vista !== 'bajocosto') return;
+  if (!r || !r.ok) { $('contenido').innerHTML = `<h2>Precios al costo o abajo</h2><div class="msg err">${esc(textoError(r))}</div>`; return; }
+  const l = r.lista || [], ir_ = { producto: 'catalogo', kit: 'kits', promocion: 'promociones' };
+  $('contenido').innerHTML = `<h2>Precios al costo o abajo</h2>
+    <p class="suave" style="margin-top:-6px">Productos, kits y promociones que hoy se venden a lo que cuestan o más baratos. Al propietario le llega un aviso al celular cuando aparece uno nuevo.</p>
+    ${l.length ? `<div class="tarjeta"><div class="tabla-scroll"><table><thead><tr><th>Sucursal</th><th>Tipo</th><th>Nombre</th><th class="num">Cuesta</th><th class="num">Se vende en</th><th class="num">Pierde</th><th></th></tr></thead>
+      <tbody>${l.map(x => `<tr><td>${esc(x.tienda)}</td><td>${PD_TIPO[x.tipo]}</td><td><b>${esc(x.nombre)}</b></td><td class="num">${dinero(x.costo)}</td><td class="num">${dinero(x.precio)}</td><td class="num">${dinero(x.costo - x.precio)}</td>
+        <td><button class="chico sec" onclick="ir('${ir_[x.tipo]}')">Corregir</button></td></tr>`).join('')}</tbody></table></div></div>`
+      : '<div class="msg ok">Ninguno. Todo lo que tiene costo se vende más caro de lo que cuesta.</div>'}
+    ${r.sin_costo ? `<div class="msg aviso">Hay <b>${entero(r.sin_costo)} productos sin costo</b>: de esos no se puede saber. Ponles costo en el Catálogo.</div>` : ''}`;
+}
+async function avisoBajoCosto() {
+  const r = await rpc('rep_bajo_costo'), caja = $('bcInicio');
+  if (!caja || !r || !r.ok || !(r.lista || []).length) return;
+  const n = new Set(r.lista.map(x => x.tipo + x.ref)).size;
+  caja.innerHTML = `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center"><span>📉 <b>${n}</b> ${n === 1 ? 'producto o promoción se vende' : 'productos o promociones se venden'} al costo o más barato.</span>
+    <button class="chico" onclick="ir('bajocosto')">Ver</button></div>`;
+}
+Object.assign(VISTAS_VENTAS, { cancelaciones: () => vistaCancelaciones(), sininternet: () => vistaSinInternet(), bajocosto: () => vistaBajoCosto() });
 
 // =====================================================================
 //  ASISTENCIA Y NÓMINA (paso 39): checador ZKTeco + pago por hora

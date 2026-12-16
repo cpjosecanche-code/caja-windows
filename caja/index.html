@@ -823,8 +823,9 @@ async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data.session && !leerLS('caja-datos', null)) { await mostrarLogin(); return; }
   // Sin sesión pero con datos de esta caja (se cerró la sesión): sigue trabajando como sin internet y pide volver a entrar
-  if (!data.session) { RED.sinSesion = true; RED.sin = true; pintarRed(); }
+  if (!data.session) { RED.sinSesion = true; RED.sin = true; anotarRed(false); pintarRed(); }
   await cargarCaja();
+  if (data.session && data.session.user && S.estado) recordarCorreoCaja(data.session.user.email, S.estado.caja_id);
 }
 
 // Entrada de una computadora nueva: 1) tienda  2) caja  3) contraseña de esa caja
@@ -860,7 +861,13 @@ function pasoCaja() {
   LG.caja = null; pintarPasos(2); $('lgPregunta').textContent = '¿Qué caja vas a usar en ' + LG.tienda.tienda + '?';
   $('lgAtras').classList.remove('oculto'); $('lgAtras').onclick = pasoTienda;
   if (!LG.tienda.cajas.length) { opciones([], () => {}); msg('loginMsg', 'Esta tienda no tiene cajas. Dalas de alta en Panel → Empresa → Cajas.'); return; }
-  opciones(LG.tienda.cajas.map(c => ({ texto: c.nombre, sub: c.abierta ? 'Tiene un turno abierto' : 'Cerrada' })), i => { LG.caja = LG.tienda.cajas[i]; pasoClave(); });
+  opciones(LG.tienda.cajas.map(c => ({ texto: c.nombre, sub: c.abierta === undefined ? '' : c.abierta ? 'Tiene un turno abierto' : 'Cerrada' })), i => { LG.caja = LG.tienda.cajas[i]; pasoClave(); });
+}
+const correosCaja = () => leerLS('caja-correos', null) || {};
+function recordarCorreoCaja(correo, id) {
+  correo = String(correo || '').trim().toLowerCase(); if (!correo) return;
+  guardarLS('caja-correo', correo);   // para volver a entrar si se cierra la sesión
+  if (id) guardarLS('caja-correos', { ...correosCaja(), [id]: correo });
 }
 function pasoClave() {
   pintarPasos(3); $('lgElegir').classList.add('oculto'); $('lgClave').classList.remove('oculto'); $('btnLogin').classList.remove('oculto'); msg('loginMsg', '');
@@ -869,23 +876,29 @@ function pasoClave() {
   $('lgAtras').onclick = () => (LG.tienda.cajas.length === 1 ? pasoTienda() : pasoCaja());
   $('lgTitulo').textContent = conLista ? `${LG.tienda.tienda} · ${LG.caja.nombre}` : 'Entrar con la cuenta de la caja';
   if (!conLista) $('pasos').textContent = '';
-  if (conLista && !LG.caja.correo) {
-    $('lgCorreoCaja').classList.add('oculto'); $('btnLogin').classList.add('oculto'); $('loginPass').classList.add('oculto');
-    msg('loginMsg', 'Esta caja todavía no tiene cuenta ligada. En Panel → Empresa → Cajas, liga el correo de la caja.');
-    return;
-  }
+  // 1.14.0: la lista de cajas es pública y ya no trae los correos (paso 76). Se usa el que se guardó en esta computadora;
+  // la primera vez en una computadora nueva se escribe.
+  const correo = conLista ? (correosCaja()[LG.caja.id] || LG.caja.correo || '') : '';
   $('loginPass').classList.remove('oculto');
-  $('lgCorreoCaja').classList.toggle('oculto', conLista);
-  if (conLista) $('loginCorreo').value = LG.caja.correo;
+  $('lgCorreoCaja').classList.toggle('oculto', !!correo);
+  if (conLista) $('loginCorreo').value = correo;
   $('loginPass').value = '';
-  setTimeout(() => (conLista ? $('loginPass') : $('loginCorreo')).focus(), 30);
+  setTimeout(() => (correo ? $('loginPass') : $('loginCorreo')).focus(), 30);
 }
 
 $('btnLogin').onclick = async () => {
   msg('loginMsg', '');
   const { error } = await sb.auth.signInWithPassword({ email: $('loginCorreo').value.trim(), password: $('loginPass').value });
   if (error) { msg('loginMsg', 'Correo o contraseña incorrectos.'); return; }
-  guardarLS('caja-correo', $('loginCorreo').value.trim().toLowerCase());   // para volver a entrar si se cierra la sesión
+  const correo = $('loginCorreo').value;
+  if (LG.caja) {   // el correo escrito debe ser el de la caja que se eligió
+    const est = await sb.rpc('estado_caja').then(x => x.data).catch(() => null);
+    if (est && est.ok && est.caja_id && est.caja_id !== LG.caja.id) {
+      await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      msg('loginMsg', `Ese correo es de ${est.caja} de ${est.tienda}. Escribe el de ${LG.caja.nombre} de ${LG.tienda.tienda}.`); return;
+    }
+  }
+  recordarCorreoCaja(correo, LG.caja && LG.caja.id);
   RED.sinSesion = false;
   $('loginPass').value = '';
   await cargarCaja();
@@ -941,7 +954,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.13.0';
+const VERSION_CAJA = '1.14.0';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -951,13 +964,36 @@ const verFolio = (f, num) => {
 };
 // Lo que escribe el cajero: "C1-0015", "c1-15", "0015" o "15" → 15 (null si no es un folio)
 const folioNum = t => { const m = String(t == null ? '' : t).trim().toUpperCase().match(/^(?:C\d+-)?0*(\d+)$/); return m ? Number(m[1]) : null; };
+// 1.14.0 (cambio 14, paso 75): de cuándo a cuándo estuvo sin internet. Se anota aquí y se manda con la señal de cada 3 min.
+// 'caja-red-ini' = { d, s } corte que sigue · 'caja-red' = [{ d, h, s }] ya terminados (s: no fue el internet, se cerró la sesión)
+let ultimaSenal = 0;
+function anotarRed(hay) {
+  const ini = leerLS('caja-red-ini', null), ahora = new Date().toISOString();
+  if (!hay) { if (!ini) guardarLS('caja-red-ini', { d: ahora, s: !!RED.sinSesion }); return; }
+  if (!ini) return;
+  if (new Date(ahora) - new Date(ini.d) >= 60000) guardarLS('caja-red', [...leerLS('caja-red', []), { ...ini, h: ahora }].slice(-200));
+  try { localStorage.removeItem('caja-red-ini'); } catch (e) {}
+}
+// Lo que se manda: los terminados y, si el programa se cerró sin internet y ya hay, el que quedó abierto
+function cortesRed() {
+  const l = leerLS('caja-red', []), ini = leerLS('caja-red-ini', null);
+  return ini && ini.d ? [...l, { ...ini, h: new Date().toISOString() }] : l;
+}
+function olvidarCortesRed(enviados) {
+  const ya = new Set(enviados.map(x => x.d)), ini = leerLS('caja-red-ini', null);
+  guardarLS('caja-red', leerLS('caja-red', []).filter(x => !ya.has(x.d)));
+  if (ini && ya.has(ini.d) && !RED.sin) try { localStorage.removeItem('caja-red-ini'); } catch (e) {}
+}
 async function actualizarFolioCaja() {
   if (MODO_DUENO || RED.sin || RED.sin22) return;
   try {
-    const pendientes = leerCola().length;
-    let { data, error } = await sb.rpc('caja_folio', { p_info: { version: VERSION_CAJA, pendientes, reinicio: Number(folioCaja().reinicio) || 0 } });
+    const pendientes = leerCola().length, cortes_red = cortesRed();
+    let { data, error } = await sb.rpc('caja_folio', { p_info: { version: VERSION_CAJA, pendientes, reinicio: Number(folioCaja().reinicio) || 0,
+      ...(cortes_red.length ? { cortes_red } : {}) } });
     if (error) ({ data, error } = await sb.rpc('caja_folio'));   // nube sin el paso 56
     if (error || !data || !data.ok) return;
+    ultimaSenal = Date.now();
+    if (data.red) olvidarCortesRed(cortes_red);   // paso 75: la nube ya los guardó
     const a = folioCaja();
     const reinicioNube = Number(data.reinicio) || 0, reinicioAqui = Number(a.reinicio) || 0;
     if (data.reinicio != null && a.caja_id === data.caja_id && reinicioNube > reinicioAqui) {
@@ -1030,6 +1066,8 @@ async function refrescarCatalogo(forzar) {
 setInterval(() => refrescarCatalogo(false), 30 * 1000);
 // 1.9.0: en "¿Quién eres?" (caja sin turno, p. ej. de noche) también se avisa a la nube la versión y se revisa si hubo reinicio
 setInterval(() => { const p = $('pEmpleado'); if (p && p.classList.contains('activa')) actualizarFolioCaja(); }, 3 * 60 * 1000);
+// 1.14.0: aunque haya una venta en pantalla o una ventana abierta, la caja avisa cada 3 min que sigue con internet
+setInterval(() => { if (S.estado && Date.now() - ultimaSenal >= 3 * 60 * 1000) actualizarFolioCaja(); }, 60 * 1000);
 
 function aplicarDatos(emps, prods, kits, clis, promos, emp, tiendas) {
   S.empleados = emps;
@@ -3387,6 +3425,9 @@ async function abrirCorte() {
   // Tarjeta según el sistema (paso 20). Si todavía no está instalado, el corte funciona como antes.
   const tj = sinRed ? null : await rpc('tarjeta_mi_turno');
   const tjSis = tj && tj.ok ? Number(tj.tarjeta) : null;
+  // 1.14.0: con "corte a ciegas" el cajero escribe primero lo que marca la terminal; lo del sistema se ve hasta después
+  const clipCiegas = !MODO_DUENO && !!cfg.corte_a_ciegas && tjSis != null;
+  let clipVista = !clipCiegas, clipPrimera = null;
   abrirModal(`<h2>Corte de caja</h2>
     ${sinRed ? `<div class="msg aviso"><b>Sin internet.</b> Haz el corte normal: cuenta el efectivo y escribe el total del lote de la terminal.
       Se guarda en esta computadora y se termina solo cuando regrese el internet; ahí se calcula si falta o sobra y llega el resumen.</div>` : ''}
@@ -3401,9 +3442,11 @@ async function abrirCorte() {
     <h3 style="margin:18px 0 6px;font-size:17px">2. Tarjeta</h3>
     <div class="comparar">
       <div><label>Según el sistema</label>
-        <div class="tarjeta-sis">${tjSis == null ? '—' : dinero(tjSis)}</div>
-        <div class="suave">${tj && tj.ok ? `${tj.cobros} cobro${tj.cobros === 1 ? '' : 's'} con tarjeta${Number(tj.devuelto) > 0 ? ` · menos ${dinero(tj.devuelto)} devuelto por cancelaciones` : ''}` : ''}</div></div>
-      <div><label>Total del cierre de lote de la terminal (Clip)</label><input id="coClip" inputmode="decimal" placeholder="$" value="${tjSis === 0 ? '0' : ''}"></div>
+        <div class="tarjeta-sis" id="coTjSis">${tjSis == null ? '—' : clipCiegas ? '🔒' : dinero(tjSis)}</div>
+        ${clipCiegas ? '<div class="suave" id="coTjOculto">Saca el cierre de lote de la terminal, escribe su total y presiona <b>Comparar</b>.</div>' : ''}
+        <div class="suave${clipCiegas ? ' oculto' : ''}" id="coTjDet">${tj && tj.ok ? `${tj.cobros} cobro${tj.cobros === 1 ? '' : 's'} con tarjeta${Number(tj.devuelto) > 0 ? ` · menos ${dinero(tj.devuelto)} devuelto por cancelaciones` : ''}` : ''}</div></div>
+      <div><label>Total del cierre de lote de la terminal (Clip)</label><input id="coClip" inputmode="decimal" placeholder="$" value="${tjSis === 0 && !clipCiegas ? '0' : ''}">
+        ${clipCiegas ? '<div class="suave">Si no hubo cobros con tarjeta, escribe 0.</div><button class="sec" id="coComparar" type="button" style="margin-top:6px">Comparar</button>' : ''}</div>
     </div>
     <div id="coTjAviso"></div>
     ${tj && tj.ok && Number(tj.cupones) > 0 ? `<div class="msg aviso" style="font-weight:400">🎁 <b>Premios Modelo:</b> ${tj.cupones} cupón${Number(tj.cupones) === 1 ? '' : 'es'} por ${dinero(tj.premio)}.
@@ -3446,13 +3489,24 @@ async function abrirCorte() {
   // La tarjeta sí se compara en el momento (el sistema la muestra)
   const revisarTarjeta = () => {
     const v = $('coClip').value.trim();
-    if (tjSis == null || v === '') { $('coTjAviso').innerHTML = ''; return; }
+    if (tjSis == null || v === '' || !clipVista) { $('coTjAviso').innerHTML = ''; return; }
     const d = Math.round((num(v) - tjSis) * 100) / 100;
     $('coTjAviso').innerHTML = d === 0 ? '<div class="msg ok">La tarjeta cuadra con el sistema.</div>'
       : `<div class="msg err">La terminal tiene ${dinero(Math.abs(d))} ${d < 0 ? 'MENOS' : 'MÁS'} que el sistema. Revisa los tickets de la terminal contra las ventas: si un cobro quedó con la forma de pago equivocada, cierra esta ventana y corrígelo en <b>Ventas (Alt+V) → Cambiar pago</b>.</div>`;
   };
   $('coClip').oninput = () => { revisarTarjeta(); sinMotivo(); };
   revisarTarjeta();
+  const verTarjetaSistema = () => {
+    clipVista = true; clipPrimera = num($('coClip').value);
+    $('coTjSis').textContent = dinero(tjSis);
+    ['coTjOculto', 'coComparar'].forEach(id => $(id).classList.add('oculto')); $('coTjDet').classList.remove('oculto');
+    revisarTarjeta();
+  };
+  if (clipCiegas) $('coComparar').onclick = () => {
+    msg('coMsg', '');
+    if (!/\d/.test($('coClip').value)) { msg('coMsg', MENSAJES.falta_tarjeta); $('coClip').focus(); return; }
+    verTarjetaSistema();
+  };
   $('coOk').onclick = async () => {
     msg('coMsg', '');
     const c = leerConteo('co'), cr = leerConteo('cr'), ret = retiroDe(c.total);
@@ -3469,6 +3523,11 @@ async function abrirCorte() {
     }
     if ($('coClip').value.trim() === '') { msg('coMsg', MENSAJES.falta_tarjeta); $('coClip').focus(); return; }
     if (!/^[0-9]{4}$/.test($('coNip').value)) { msg('coMsg', 'Escribe tu NIP.'); return; }
+    if (!clipVista) {   // no presionó Comparar: se compara ahora; si no cuadra, primero lo revisa
+      if (!/\d/.test($('coClip').value)) { msg('coMsg', MENSAJES.falta_tarjeta); $('coClip').focus(); return; }
+      verTarjetaSistema();
+      if (clipPrimera !== tjSis) { msg('coMsg', 'La tarjeta no cuadra con el sistema. Revisa el cierre de lote de la terminal; si ya está bien, presiona otra vez "Hacer corte".'); return; }
+    }
     if (!MODO_DUENO && !RED.sin22 && (sinRed || RED.sin)) { await corteSinInternet(c, ret > 0 ? cr.desglose : null); return; }
     const args = { p_turno: S.estado.turno.id, p_nip: $('coNip').value, p_desglose: c.desglose,
       p_motivo_diferencia: $('coMotivoW').classList.contains('oculto') ? null
@@ -3511,6 +3570,9 @@ async function abrirCorte() {
       msg('coMsg', textoError(r));
       return;
     }
+    // Si cambió lo de la Clip después de ver lo del sistema, queda anotado para el propietario (sin detener el corte)
+    if (clipCiegas && clipPrimera != null && clipPrimera !== args.p_tarjeta_clip && r.corte_id)
+      rpc('guardar_clip_primera', { p_corte: r.corte_id, p_primera: clipPrimera }).catch(() => {});
     terminarCorte(r, c, ret > 0 ? cr.desglose : null, args.p_codigo_retiro || null);
   };
 }
@@ -3792,7 +3854,7 @@ async function volverAEntrar() {
       await salirDeLaCuenta();
       msg('veMsg', `Esa cuenta es de ${est.caja} de ${est.tienda}. Usa la cuenta de ${S.estado.caja} de ${S.estado.tienda}.`); return;
     }
-    guardarLS('caja-correo', em);
+    recordarCorreoCaja(em, S.estado && S.estado.caja_id);
     RED.sinSesion = false;
     cerrarModal();
     marcarRed(true); pintarRed();
@@ -3811,8 +3873,10 @@ function marcarRed(hay) {
   if (hay && RED.sinSesion) hay = false;
   if (MODO_DUENO || hay === !RED.sin) return;
   RED.sin = !hay;
+  anotarRed(hay);
   pintarRed();
   if (hay && leerCola().length) setTimeout(subirPendientes, 0);
+  if (hay) setTimeout(actualizarFolioCaja, 5000);   // avisa a la nube que ya regresó (y de cuándo a cuándo no hubo)
 }
 function pintarRed() {
   const el = $('avisoRed'); if (!el) return;

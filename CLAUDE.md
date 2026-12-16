@@ -231,6 +231,19 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   "Dar cambio" / "Cobrar diferencia" (`cuentaCancelacion`, con y sin internet). Si llevó sueltas del mismo producto, primero se quitan esas
   (`sueltas_primero`). Mayoreo, kits de varios productos y Premio Modelo: solo paquetes completos. Reimprimir = solo el ticket original.
   Pruebas: `pruebas/paquete_c.py` 28/28.
+- Versión 1.14.0 (15 dic, rama prueba-1.14.0, sale de prueba-1.13.0 y trae TODO lo suyo; NO publicada; va con el paso 75, ya instalado): PAQUETE D.
+  (14) `caja-red-ini` / `caja-red`: de cuándo a cuándo no hubo internet (`anotarRed` en `marcarRed`, mínimo 1 min); va en `caja_folio(p_info.cortes_red)`
+  y se borra solo si la nube contesta `red: true`. La señal sale cada 3 min aunque haya venta o ventana abierta (`ultimaSenal`).
+  Nube: `caja_sin_red` (origen 'caja' o 'senal' = la nube dejó de saber de la caja con turno abierto), `caja_red_estado`, `vigilar_cajas()` cada 5 min
+  (aviso a los `configuracion.minutos_aviso_sin_internet`, 30; una vez por corte, y otro al regresar). Panel: "Cajas sin internet" (`rep_sin_internet`).
+  (12) Trigger `avisar_cancelaciones`: avisa cuando un cajero PASA de `limite_cancelaciones_dia` en el MISMO TURNO (el nombre de la columna quedó, ya es por
+  turno). Panel: "Cancelaciones por cajero" (`rep_cancelaciones`, solo propietario).
+  (11) `_bajo_costo()` (productos, kits y promociones con precio <= costo), `vigilar_bajo_costo()` cada 10 min avisa solo lo nuevo (`bajo_costo_visto`).
+  Panel: "Precios al costo o abajo" + aviso en Inicio.
+  Clip a ciegas: con `corte_a_ciegas` el total del sistema sale hasta presionar Comparar (o al primer "Hacer corte"); si luego cambia el número, lo que
+  escribió primero queda en `cortes.clip_primera` (`guardar_clip_primera`) y se ve en Sobrantes y faltantes.
+  Correos de las cajas: `caja-correos` {caja_id: correo} en la computadora; en una computadora nueva se escribe. El paso 76 (quitar el correo de
+  `cajas_para_entrar`) se instala SOLO cuando las dos cajas tengan la 1.14.0. Pruebas: `pruebas/paquete_d.py` 30/30.
 - Conteo de inventario (15 dic, solo caja/panel.html, va junto con la 1.12.0 para publicar una sola vez): "Revisar y cerrar" arriba en la captura
   (`#cpBarra`) y "Cerrar y ajustar el inventario" arriba de la tabla en la revisión; "Cancelar este conteo" se queda abajo a propósito. Revisar espera
   lo que se está guardando (`enCurso`), vuelve a leer `ver_conteo` y no pasa si una cantidad no se guardó. Pruebas: `pruebas/cerrar_conteo.py` 16/16.
