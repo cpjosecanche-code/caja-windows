@@ -474,6 +474,10 @@ const MENSAJES = {
   venta_no_es_de_este_turno: 'Solo se pueden cancelar ventas de este turno.',
   ya_cancelada: 'Esa venta ya está cancelada.',
   falta_causa: 'Escribe la causa de la cancelación.',
+  sueltas_primero: 'El cliente también llevó piezas sueltas de ese producto: quita primero las sueltas y después las de la promoción o kit.',
+  solo_paquete_completo: 'Ese paquete (mayoreo o kit de varios productos) solo se puede devolver completo.',
+  premio_paquete_completo: 'En una venta con Premio Modelo la promoción o el kit solo se devuelve completo.',
+  sin_precio_individual: 'Ese producto no tiene precio individual: pide al encargado que se lo ponga en el panel, o devuelve el paquete completo.',
   falta_conteo: 'Falta el conteo.',
   falta_tarjeta: 'Escribe el total del cierre de lote de la terminal. Si no hubo cobros con tarjeta, escribe 0.',
   desglose_retiro_no_cuadra: 'Los billetes del retiro de cierre no suman lo que se debe retirar.',
@@ -937,7 +941,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.12.0';
+const VERSION_CAJA = '1.13.0';
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -2891,8 +2895,9 @@ async function abrirVentas() {
   if (!si) try {
     ventas = await leer('ventas', 'id,folio,creado_en,cliente_id,total,total_productos,total_depositos,pago_efectivo,pago_tarjeta,pago_premio,cupon_premio,recibido,cambio,estado,forma_pago',
       q => q.eq('turno_id', S.estado.turno.id).order('folio', { ascending: false }));
-    renglones = ventas.length ? await leer('venta_renglones', 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase,piezas_por_unidad',
-      q => q.in('venta_id', ventas.map(v => v.id))) : [];
+    const cols = 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase,piezas_por_unidad';
+    const deEstas = q => q.in('venta_id', ventas.map(v => v.id));
+    renglones = ventas.length ? await leer('venta_renglones', cols + ',por_cancelacion', deEstas).catch(() => leer('venta_renglones', cols, deEstas)) : [];
   } catch (e) { if (MODO_DUENO) { alert(MENSAJES.error_red); return; } si = true; }
   if (si) {
     if (!S.estado || !S.estado.turno) return;
@@ -2901,7 +2906,8 @@ async function abrirVentas() {
   }
   const deVenta = v => v.local ? [] : renglones.filter(r => r.venta_id === v.id);
   const prods = v => v.local ? (v.lineas || []).map(l => esc(l.cantidad + ' ' + l.nombre)).join(', ')
-    : deVenta(v).filter(r => r.tipo === 'producto').map(r => esc(cantRenglon(r) + ' ' + r.descripcion)).join(', ');
+    : deVenta(v).filter(r => r.tipo === 'producto').map(r => { const t = esc(cantRenglon(r) + ' ' + r.descripcion);
+      return r.cantidad_cancelada >= r.cantidad ? `<s>${t}</s>` : t; }).join(', ');
   const ESTADO = { pagada: '', cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:#b26a00">cancelada en parte</span>' };
   const snap = si ? datosSI() : null;
   abrirModal(`<h2>Ventas de este turno</h2>
@@ -2927,13 +2933,21 @@ async function abrirVentas() {
       deposito_vence: v.deposito && v.deposito.vence_en ? v.deposito.vence_en : new Date(new Date(v.creado_en).getTime() + S.estado.configuracion.dias_devolucion_envase * 864e5),
       total: v.total, tarjeta: v.pago_tarjeta, efectivo: v.pago_efectivo, recibido: v.recibido, cambio: v.cambio,
       premio: v.pago_premio, cupon: v.cupon_premio },
-      v.local ? (v.lineas || []) : rs.filter(r => r.tipo === 'producto').map(r => ({ nombre: r.descripcion, cantidad: r.cantidad, precio: r.precio_unitario })),
+      v.local ? (v.lineas || []) : rs.filter(r => r.tipo === 'producto' && !r.por_cancelacion).map(r => ({ nombre: r.descripcion, cantidad: r.cantidad, precio: r.precio_unitario })),
       S.clientes.find(c => c.id === v.cliente_id && c.id !== S.publicoId), true);
   });
   $('modal').style.width = 'min(860px, 96vw)';
   $('modal').querySelectorAll('[data-cp]').forEach(b => b.onclick = () => cambiarPago(ventas[+b.dataset.cp]));
-  $('modal').querySelectorAll('[data-ca]').forEach(b => b.onclick = () => {
+  $('modal').querySelectorAll('[data-ca]').forEach(b => b.onclick = async () => {
     const v = ventas[+b.dataset.ca];
+    if (!si) {   // 1.13.0: para enseñar ANTES cuánto se devuelve hace falta su depósito y lo ya devuelto (la foto del turno)
+      b.disabled = true;
+      if (!MODO_DUENO && (v.estado !== 'pagada' || Number(v.total_depositos) > 0)) await esperarMax(refrescarDatosSI(), 4000);
+      if (!document.body.contains(b)) return;
+      const f = ((datosSI() || {}).ventas || []).find(x => x.id === v.id);
+      Object.assign(v, { renglones: deVenta(v), ef_devuelto: f ? f.ef_devuelto : 0,
+        deposito: f ? f.deposito : Number(v.total_depositos) > 0 ? { monto: v.total_depositos, estado: 'pendiente' } : null });
+    }
     cancelarVenta(v, deVenta(v).filter(r => r.tipo === 'producto' && r.cantidad > r.cantidad_cancelada), si);
   });
 }
@@ -2941,7 +2955,24 @@ async function abrirVentas() {
 // (1 dic, cambio 5) Un renglón de promoción o kit es UN paquete (ej. 1 = six de 6 piezas): se dice claro
 function cantRenglon(r, n = r.cantidad) {
   const ppu = Number(r.piezas_por_unidad || 1);
-  return ppu > 1 ? `${n} paq. de ${ppu} ·` : String(n);
+  return ppu > 1 ? `${n * ppu} pzas (${n} paq. de ${ppu}) ·` : String(n);
+}
+// 1.13.0 (cambio 6): ¿se puede devolver PARTE de este paquete? Promociones y kits de un solo producto sí (lo que se queda el cliente se
+// cobra a su precio individual). Mayoreo, kits de varios productos y Premio Modelo: solo paquetes completos.
+function paqueteAbrible(v, r) {
+  const ppu = Number(r.piezas_por_unidad || 1), p = S.porId.get(r.producto_id);
+  if (ppu <= 1 || !p || Number(v.pago_premio) > 0 || p.tipo_producto === 'mayoreo') return null;
+  const comps = S.kits.get(r.producto_id) || [];
+  let c = p;
+  if (comps.length) { if (comps.length !== 1 || Number(comps[0].cantidad) !== ppu) return null; c = S.porId.get(comps[0].producto_id); }
+  else if (p.tipo_producto === 'kit') return null;
+  return c && Number(c.precio_venta) > 0 ? { pid: c.id, nombre: c.nombre, ppu } : null;
+}
+// Renglón de una devolución guardada → paquetes que se abren y piezas que se queda el cliente
+function abrirPaquete(x, ppu) {
+  if (x.piezas == null) return { q: Number(x.cantidad) || 0, quedan: 0 };
+  const q = Math.ceil(x.piezas / ppu);
+  return { q, quedan: q * ppu - x.piezas };
 }
 // Cómo se pagó un ticket
 function textoPago(v) {
@@ -3029,12 +3060,14 @@ function cancelarVenta(v, renglones, si) {
     ${si ? '<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> la cancelación se guarda en esta computadora y se sube sola cuando regrese el internet.</div>' : ''}
     ${local ? `<p>Esta venta se cobró sin internet: solo se puede <b>cancelar completa</b>. Los productos regresan al inventario.</p>
         <ul style="margin:0 0 8px">${(v.lineas || []).map(l => `<li>${esc(l.cantidad + ' ' + l.nombre)} — ${dinero(l.importe)}</li>`).join('')}</ul>`
-    : `<p class="suave">Escribe cuántas piezas se quitan de cada producto. En promociones y kits se quitan <b>paquetes completos</b> (1 = el paquete entero). Los productos regresan al inventario.</p>
+    : `<p class="suave">Escribe cuántas piezas se quitan de cada producto. Si devuelve <b>parte de una promoción o kit</b>, lo que se queda se cobra a su <b>precio individual</b>. Los productos regresan al inventario.</p>
     <table><thead><tr><th>Producto</th><th>Vendidas</th><th>Quitar</th></tr></thead><tbody>
-    ${renglones.map(r => `<tr><td>${esc(r.descripcion)}</td><td>${Number(r.piezas_por_unidad || 1) > 1
-        ? `${r.cantidad - r.cantidad_cancelada} paquete${r.cantidad - r.cantidad_cancelada === 1 ? '' : 's'}<br><small class="suave">de ${r.piezas_por_unidad} piezas c/u = ${(r.cantidad - r.cantidad_cancelada) * r.piezas_por_unidad} pzas</small>`
-        : r.cantidad - r.cantidad_cancelada}</td>
-      <td><input class="caq" data-id="${r.id}" data-max="${r.cantidad - r.cantidad_cancelada}" style="width:70px" inputmode="numeric" placeholder="0"></td></tr>`).join('')}
+    ${renglones.map(r => { const n = r.cantidad - r.cantidad_cancelada, ppu = Number(r.piezas_por_unidad || 1), ab = paqueteAbrible(v, r);
+      return `<tr><td>${esc(r.descripcion)}</td><td>${ppu <= 1 ? n
+        : ab ? `${n * ppu} piezas<br><small class="suave">${n} paquete${n === 1 ? '' : 's'} de ${ppu}</small>`
+        : `${n} paquete${n === 1 ? '' : 's'}<br><small class="suave">de ${ppu} piezas c/u = ${n * ppu} pzas</small>`}</td>
+      <td style="white-space:nowrap"><input class="caq" data-id="${r.id}" data-max="${ab ? n * ppu : n}" style="width:70px" inputmode="numeric" placeholder="0">
+        <small class="suave">${ppu > 1 && !ab ? 'paquetes' : 'piezas'}</small></td></tr>`; }).join('')}
     </tbody></table>
     <div class="pie" style="justify-content:flex-start"><button class="sec" id="caTodo">Quitar todo (cancelación completa)</button></div>`}
     <div id="caCuenta"></div>
@@ -3043,18 +3076,34 @@ function cancelarVenta(v, renglones, si) {
     ${htmlAutorizacion('caa', 'el encargado o el propietario', true)}
     <div id="caMsg"></div>
     <div class="pie"><button class="sec" onclick="abrirVentas()">Regresar</button><button id="caOk" class="rojo">Cancelar productos</button></div>`);
-  const leerQuitar = () => local ? null : new Map([...document.querySelectorAll('.caq')]
-    .map(i => [i.dataset.id, Math.min(parseInt(i.value, 10) || 0, +i.dataset.max)]).filter(x => x[1] > 0));
-  // Sin internet se muestra cuánto se devuelve (la misma cuenta que hace la nube)
+  // 1.13.0: lo que se quita. q = paquetes (o piezas sueltas); si se abre un paquete: piezas devueltas, las que se quedan y su precio individual
+  const idsNuevos = {};
+  const leerQuitar = () => local ? null : new Map([...document.querySelectorAll('.caq')].map(i => {
+    const r = renglones.find(x => x.id === i.dataset.id), n = Math.min(Math.max(parseInt(i.value, 10) || 0, 0), +i.dataset.max), ab = paqueteAbrible(v, r);
+    if (!ab) return [r.id, { r, q: n, quedan: 0, piezas: n }];
+    const { q, quedan } = abrirPaquete({ piezas: n }, ab.ppu);
+    return [r.id, { r, q, quedan, piezas: n, ...(quedan ? { pid: ab.pid, nombre: ab.nombre, precio: r2(S.porId.get(ab.pid).precio_venta), nuevo_id: idsNuevos[r.id] = idsNuevos[r.id] || nuevoId() } : {}) }];
+  }).filter(x => x[1].q > 0));
+  const listaNube = q => [...q].map(([renglon_id, x]) => x.quedan ? { renglon_id, piezas: x.piezas, precio: x.precio, nuevo_id: x.nuevo_id } : { renglon_id, cantidad: x.q });
+  // Si llevó piezas sueltas del mismo producto, primero se devuelven esas
+  const faltanSueltas = q => [...q.values()].some(x => x.quedan && renglones.some(s => s.producto_id === x.pid && Number(s.piezas_por_unidad || 1) === 1
+    && s.cantidad - s.cantidad_cancelada - (q.has(s.id) ? q.get(s.id).q : 0) > 0));
+  const textoQuedan = q => q ? [...q.values()].filter(x => x.quedan).map(x => `${x.quedan} ${x.nombre} a ${dinero(x.precio)}`).join(', ') : '';
+  // Cuánto se devuelve o se cobra, ANTES de confirmar (la misma cuenta que hace la nube)
   const pintarCuenta = () => {
-    if (!si) return;
     const q = leerQuitar();
     if (q && !q.size) { $('caCuenta').innerHTML = ''; return; }
-    const c = cuentaCancelacion(v, q);
-    $('caCuenta').innerHTML = `<div class="msg ok" style="font-weight:400">Se devuelve <b>${dinero(c.total)}</b>`
-      + ` (productos ${dinero(c.productos)}${c.deposito ? ` + depósito ${dinero(c.deposito)}` : ''}):`
-      + ` en efectivo <b>${dinero(c.efectivo)}</b>${c.tarjeta ? `, a la tarjeta (Clip) <b>${dinero(c.tarjeta)}</b>` : ''}`
-      + `${c.premio ? `; lo del Premio Modelo (${dinero(c.premio)}) no se devuelve en dinero` : ''}.</div>`;
+    if (q && faltanSueltas(q)) { $('caCuenta').innerHTML = `<div class="msg aviso" style="font-weight:400">${MENSAJES.sueltas_primero}</div>`; return; }
+    const c = cuentaCancelacion(v, q), abiertos = q ? [...q.values()].filter(x => x.quedan) : [];
+    $('caCuenta').innerHTML = (abiertos.length ? `<div class="totales">${abiertos.map(x => `
+        <div><span>${esc(x.r.descripcion)}: devuelve ${x.piezas}</span><b>${dinero(x.q * Number(x.r.precio_unitario))}</b></div>
+        <div><span>Se queda con ${x.quedan} a precio individual (${dinero(x.precio)} c/u)</span><b>− ${dinero(x.quedan * x.precio)}</b></div>`).join('')}</div>` : '')
+      + (c.total < 0
+        ? `<div class="msg aviso">Cobrar diferencia al cliente: <b>${dinero(-c.total)}</b> en efectivo.<br><small style="font-weight:400">Las piezas sueltas cuestan más que la promoción.</small></div>`
+        : `<div class="msg ok" style="font-weight:400">${c.efectivo ? `Dar cambio: <b>${dinero(c.efectivo)}</b> en efectivo` : c.tarjeta ? '' : 'No se devuelve dinero'}`
+          + `${c.tarjeta ? `${c.efectivo ? ', y d' : 'D'}evolver a la tarjeta (Clip) <b>${dinero(c.tarjeta)}</b>` : ''}`
+          + `${c.deposito ? ` <span class="suave">(productos ${dinero(c.productos)} + depósito ${dinero(c.deposito)})</span>` : ''}`
+          + `${c.premio ? `; lo del Premio Modelo (${dinero(c.premio)}) no se devuelve en dinero` : ''}.</div>`);
   };
   if (!local) {
     $('caTodo').onclick = () => { document.querySelectorAll('.caq').forEach(i => i.value = i.dataset.max); pintarCuenta(); };
@@ -3062,18 +3111,23 @@ function cancelarVenta(v, renglones, si) {
   }
   pintarCuenta();
   activarRemoto('caa', () => {
-    const quitar = local ? [] : [...document.querySelectorAll('.caq')].map(i => ({ r: renglones.find(x => x.id === i.dataset.id), q: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.q > 0);
-    const causa = $('caCausa').value.trim();
-    if (!local && !quitar.length) { msg('caMsg', 'Primero escribe cuántas piezas se quitan.'); return null; }
+    const q = leerQuitar(), causa = $('caCausa').value.trim();
+    if (q && !q.size) { msg('caMsg', 'Primero escribe cuántas piezas se quitan.'); return null; }
+    if (q && faltanSueltas(q)) { msg('caMsg', MENSAJES.sueltas_primero); return null; }
     if (!causa) { msg('caMsg', 'Primero escribe la causa.'); return null; }
-    return { tipo: 'cancelacion', monto: local ? Number(v.total) : Math.round(quitar.reduce((s, x) => s + x.q * Number(x.r.precio_unitario), 0) * 100) / 100,
+    const c = cuentaCancelacion(v, q);
+    return { tipo: 'cancelacion', monto: local ? Number(v.total) : Math.max(c.total, 0),
       descripcion: `Cancelar venta folio ${verFolio(v.folio)}${$('caMotivo').value ? ' (' + $('caMotivo').value + ')' : ''}: ${causa}`,
       detalle: { renglones: local ? (v.lineas || []).map(l => `${l.cantidad} × ${l.nombre} = ${dinero(l.importe)}`)
-        : quitar.map(x => `${x.q} × ${x.r.descripcion} = ${dinero(x.q * Number(x.r.precio_unitario))}`) }, enviar: () => $('caOk').click() };
+        : [...q.values()].flatMap(x => x.quedan
+          ? [`Devuelve ${x.piezas} pzas de ${x.r.descripcion}`, `Se queda con ${x.quedan} a ${dinero(x.precio)} (precio individual)`]
+          : [`${x.q} × ${x.r.descripcion} = ${dinero(x.q * Number(x.r.precio_unitario))}`])
+          .concat(c.total < 0 ? [`Se le cobra al cliente ${dinero(-c.total)}`] : []) }, enviar: () => $('caOk').click() };
   });
   const sinInternet = async () => {
     const q = leerQuitar(), causa = $('caCausa').value.trim();
     if (q && !q.size) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return null; }
+    if (q && faltanSueltas(q)) { msg('caMsg', MENSAJES.sueltas_primero); return null; }
     if (!causa) { msg('caMsg', MENSAJES.falta_causa); return null; }
     const c = cuentaCancelacion(v, q);
     const cx = corteXSinInternet();
@@ -3081,11 +3135,11 @@ function cancelarVenta(v, renglones, si) {
     const a = await autorizarSinInternet('caa', 'caMsg');
     if (!a) return null;
     encolar('cancelacion', { turno_id: S.estado.turno.id, ...(v.id_local ? { venta_id_local: v.id_local } : { venta_id: v.id }),
-      ...(q ? { renglones: [...q].map(([renglon_id, cantidad]) => ({ renglon_id, cantidad })) } : {}),
+      ...(q ? { renglones: listaNube(q) } : {}),
       causa, motivo_rapido: $('caMotivo').value || null, ...a,
       devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, devolver_premio: c.premio, productos: c.productos, deposito: c.deposito,
       deposito_nuevo: c.deposito_nuevo, completa: c.completa, folio_caja: String(v.folio) });
-    return { ok: true, sin_internet: true, folio: v.folio, tipo: c.completa ? 'completa' : 'parcial', productos: c.productos, deposito: c.deposito,
+    return { ok: true, sin_internet: true, se_queda: textoQuedan(q), folio: v.folio, tipo: c.completa ? 'completa' : 'parcial', productos: c.productos, deposito: c.deposito,
       devolver_efectivo: c.efectivo, devolver_tarjeta: c.tarjeta, devolver_premio: c.premio };
   };
   $('caOk').onclick = async () => {
@@ -3095,23 +3149,34 @@ function cancelarVenta(v, renglones, si) {
     try {
       if (si) r = await sinInternet();
       else {
-        const lista = [...document.querySelectorAll('.caq')].map(i => ({ renglon_id: i.dataset.id, cantidad: Math.min(parseInt(i.value, 10) || 0, +i.dataset.max) })).filter(x => x.cantidad > 0);
+        const q = leerQuitar(), lista = listaNube(q), queda = textoQuedan(q);
         if (!lista.length) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return; }
+        if (faltanSueltas(q)) { msg('caMsg', MENSAJES.sueltas_primero); return; }
         r = await rpc('cancelar_venta', { p_turno: S.estado.turno.id, p_venta: v.id, p_renglones: lista,
           p_causa: $('caCausa').value, p_motivo_rapido: $('caMotivo').value || null, ...leerAutorizacion('caa') });
         if (r && r.motivo === 'error_red' && r.red && !MODO_DUENO) { msg('caMsg', 'Se fue el internet. Regresa a Ventas y vuelve a cancelar: se guardará sin internet.'); return; }
+        if (r && r.ok) r.se_queda = queda;
+        if (r && r.motivo === 'precio_individual_cambio') {   // el precio cambió en el panel: se usa el de hoy y el cajero vuelve a confirmar
+          const p = S.porId.get(r.producto_id); if (p) p.precio_venta = Number(r.precio);
+          pintarCuenta(); msg('caMsg', `El precio individual de ${r.producto} cambió a ${dinero(r.precio)}. Revisa la cuenta de arriba y vuelve a confirmar.`); return;
+        }
       }
     } finally { if ($('caOk')) $('caOk').disabled = false; }
     if (!r) return;
     if (!r.ok) { msg('caMsg', textoError(r)); return; }
+    const cobrarle = Math.max(-Number(r.devolver_efectivo || 0), 0);   // 1.13.0: diferencia que paga el cliente
     fotoCaja(r.tipo === 'completa' ? 'cancelar_venta' : 'devolucion', r.folio);
     imprimirSalida('CANCELACIÓN ' + (r.tipo === 'completa' ? 'COMPLETA' : 'PARCIAL') + (r.sin_internet ? ' (SIN INTERNET)' : ''),
       [['Venta (folio)', verFolio(r.folio)], ['Productos', dinero(r.productos)], ['Depósito', dinero(r.deposito)],
-       ['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)],
+       ...(r.se_queda ? [['Se queda con (precio individual)', r.se_queda]] : []),
+       ...(cobrarle ? [['COBRAR al cliente en efectivo', dinero(cobrarle)]]
+         : [['Devolver en efectivo', dinero(r.devolver_efectivo)], ['Devolver en tarjeta (Clip)', dinero(r.devolver_tarjeta)]]),
        ...(Number(r.devolver_premio) > 0 ? [['Premio Modelo (no se devuelve)', dinero(r.devolver_premio)]] : []), ['Causa', $('caCausa').value],
        ...(r.sin_internet ? [['Autorizó', nombreDe($('caaQuien') && $('caaQuien').value)]] : [])]);
     abrirModal(`<h2>Cancelación registrada${r.sin_internet ? ' sin internet' : ''}</h2>
-      ${r.devolver_efectivo > 0 ? `<div class="cambio">Devuelve ${dinero(r.devolver_efectivo)}</div>` : ''}
+      ${r.devolver_efectivo > 0 ? `<div class="cambio">Dar cambio ${dinero(r.devolver_efectivo)}</div>` : ''}
+      ${cobrarle ? `<div class="cambio">Cobra al cliente ${dinero(cobrarle)}</div>` : ''}
+      ${r.se_queda ? `<div class="msg ok" style="font-weight:400">Se queda con ${esc(r.se_queda)} (precio individual).</div>` : ''}
       ${r.devolver_tarjeta > 0 ? `<div class="msg aviso">Haz la devolución de ${dinero(r.devolver_tarjeta)} a la tarjeta desde la Clip.</div>` : ''}
       ${Number(r.devolver_premio) > 0 ? `<div class="msg aviso" style="font-weight:400">🎁 Lo pagado con Premio Modelo (${dinero(r.devolver_premio)}) <b>no se devuelve en dinero</b>.
         ${r.tipo === 'completa' ? 'El cupón queda libre para volver a usarse.' : ''}</div>` : ''}
@@ -3921,9 +3986,16 @@ function ventasTurnoSI() {
     }
     if (!v) continue;
     if (o.tipo === 'devolucion_envase') { if (v.deposito) v.deposito.estado = 'devuelto'; continue; }
-    const d = o.datos, quitar = new Map((d.renglones || []).map(x => [x.renglon_id, x.cantidad]));
-    for (const r of v.renglones) if (r.tipo === 'producto') {
-      const q = d.renglones ? (quitar.get(r.id) || 0) : r.cantidad - r.cantidad_cancelada;
+    const d = o.datos, quitar = new Map((d.renglones || []).map(x => [x.renglon_id, x]));
+    for (const r of [...v.renglones]) if (r.tipo === 'producto') {
+      const ppu = Number(r.piezas_por_unidad || 1), x = quitar.get(r.id);
+      const { q, quedan } = d.renglones ? (x ? abrirPaquete(x, ppu) : { q: 0, quedan: 0 }) : { q: r.cantidad - r.cantidad_cancelada, quedan: 0 };
+      if (quedan) {   // 1.13.0: lo que se quedó el cliente pasa a ser un renglón a precio individual
+        const ab = paqueteAbrible(v, r) || { pid: r.producto_id, nombre: r.descripcion };
+        v.renglones.push({ id: x.nuevo_id, venta_id: r.venta_id, tipo: 'producto', producto_id: ab.pid, descripcion: ab.nombre + ' (se quedó de promo o kit devuelto)',
+          cantidad: quedan, precio_unitario: x.precio, importe: r2(quedan * x.precio), cantidad_cancelada: 0, piezas_por_unidad: 1, por_cancelacion: o.id,
+          piezas_sin_envase: Math.min(Math.max(r.piezas_sin_envase - (r.cantidad - r.cantidad_cancelada - q) * ppu, 0), quedan) });
+      }
       r.cantidad_cancelada += q;
       r.piezas_sin_envase = Math.min(r.piezas_sin_envase, (r.cantidad - r.cantidad_cancelada) * (r.piezas_por_unidad || 1));
     }
@@ -3937,16 +4009,20 @@ function ventasTurnoSI() {
 }
 
 // Lo que se devuelve al cancelar (la misma cuenta que hace la nube en cancelar_venta)
-function cuentaCancelacion(v, quitar /* Map renglon_id → piezas; null = todo */) {
+function cuentaCancelacion(v, quitar /* Map renglon_id → { q, quedan, pid, precio }; null = todo */) {
   let prod = 0, n12 = 0, n24 = 0, queda = 0;
   if (v.local) prod = Number(v.total_productos);
   for (const r of v.renglones.filter(x => x.tipo === 'producto')) {
-    const q = quitar ? (quitar.get(r.id) || 0) : r.cantidad - r.cantidad_cancelada, ppu = r.piezas_por_unidad || 1;
+    const x = quitar && quitar.get(r.id), q = quitar ? (x ? x.q : 0) : r.cantidad - r.cantidad_cancelada, ppu = r.piezas_por_unidad || 1;
     prod += q * Number(r.precio_unitario);
     const resto = r.cantidad - r.cantidad_cancelada - q; queda += resto;
     const sin = Math.min(r.piezas_sin_envase, resto * ppu);
     const p = S.porId.get(r.producto_id), comps = S.kits.get(r.producto_id);
     const partes = comps && comps.length ? comps.map(k => ({ c: S.porId.get(k.producto_id), n: Math.floor(sin * k.cantidad / ppu) })) : [{ c: p, n: sin }];
+    if (x && x.quedan) {   // 1.13.0: las piezas que se queda de un paquete abierto, a precio individual
+      prod -= x.quedan * x.precio; queda += x.quedan;
+      partes.push({ c: S.porId.get(x.pid), n: Math.min(Math.max(r.piezas_sin_envase - resto * ppu, 0), x.quedan) });
+    }
     for (const { c, n } of partes) {
       if (!c || c.envase === 'Sin envase' || !(n > 0)) continue;
       if (Number(c.piezas_por_caja) === 12) n12 += n; else if (Number(c.piezas_por_caja) === 24) n24 += n;

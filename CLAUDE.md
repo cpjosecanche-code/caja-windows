@@ -222,6 +222,15 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (15) `avisar_fondo_mayor` avisa al propietario de más Y de menos; si en total sobra, la caja no le dice nada al cajero.
   (10) Corte X: botón "Ver ventas y cambiar pago" cuando la Clip no cuadra (lo demás ya estaba desde la 1.6.0). (4) ya estaba (paso 45).
   Panel → Cortes de caja: aviso de fondo distinto, billetes que no coincidieron y fondo que se quedó. Pruebas: `pruebas/paquete_b.py` 28/28.
+- Versión 1.13.0 (15 dic, rama prueba-1.13.0, sale de prueba-1.12.0 y trae TODO lo suyo; NO publicada; va con el paso 73 en Supabase): PAQUETE C.
+  (5) La lista de Ventas y la ventana Cancelar dicen piezas ("6 pzas (1 paq. de 6)"); el inventario ya regresaba bien las 6 (no era error de cuentas).
+  (6) Devolver PARTE de una promoción o kit: el cuadro "Quitar" es en PIEZAS (`paqueteAbrible`); se abren `ceil(piezas/ppu)` paquetes y lo que se
+  queda el cliente entra como renglón nuevo a precio individual de hoy (`venta_renglones.por_cancelacion`). `ventas` no cambia;
+  `cancelaciones.monto` = lo devuelto de verdad; NEGATIVO = diferencia cobrada al cliente, siempre en efectivo (suma a la caja). La caja manda
+  {renglon_id, piezas, precio, nuevo_id} solo si se abre un paquete; si es completo manda `cantidad` como siempre. Antes de confirmar enseña
+  "Dar cambio" / "Cobrar diferencia" (`cuentaCancelacion`, con y sin internet). Si llevó sueltas del mismo producto, primero se quitan esas
+  (`sueltas_primero`). Mayoreo, kits de varios productos y Premio Modelo: solo paquetes completos. Reimprimir = solo el ticket original.
+  Pruebas: `pruebas/paquete_c.py` 28/28.
 - Conteo de inventario (15 dic, solo caja/panel.html, va junto con la 1.12.0 para publicar una sola vez): "Revisar y cerrar" arriba en la captura
   (`#cpBarra`) y "Cerrar y ajustar el inventario" arriba de la tabla en la revisión; "Cancelar este conteo" se queda abajo a propósito. Revisar espera
   lo que se está guardando (`enCurso`), vuelve a leer `ver_conteo` y no pasa si una cantidad no se guardó. Pruebas: `pruebas/cerrar_conteo.py` 16/16.
