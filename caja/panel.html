@@ -101,6 +101,9 @@
   }
   /* Cabecera fija, accesos directos y menú con su propia barra para subir y bajar */
   #cabecera { position: sticky; top: 0; z-index: 30; }
+  /* Conteo: la barra (con Revisar y cerrar) queda debajo de la cabecera; en el celular solo queda fijo el buscador */
+  #cpBarra { position: sticky; top: var(--alto-cab, 42px); z-index: 3; }
+  @media (max-width: 700px) { #cpBarra { top: -50px; } }
   #btnMenu:not(.oculto) { display: inline-flex; font-size: 20px; padding: 2px 12px; }
   #accesos { display: flex; gap: 6px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--borde); position: relative; }
   #accesos .acc-grupo { position: relative; }
@@ -3267,7 +3270,9 @@ function pintarCaptura(r, mensaje) {
   $('contenido').innerHTML = `<h2>Conteo ${c.folio}: ${esc(c.nombre)}</h2>
     <p class="suave">${esc(c.tienda)} · empezó ${fechaHora(c.creado_en)} (${esc(c.creado_por || '')}). <b>Conteo a ciegas</b>: aquí no se ve lo que dice el sistema;
       las diferencias salen al revisar. Cada renglón se guarda solo al pasar al siguiente.</p>
-    <div class="tarjeta" style="position:sticky;top:0;z-index:3">
+    <div class="tarjeta" id="cpBarra">
+      <div class="pie" style="margin:0 0 12px"><button class="sec" title="Lo contado queda guardado" onclick="ir('inventarios')">Salir</button>
+        <button class="verde" id="cpRevisar">Revisar y cerrar →</button></div>
       <div class="filtros">
         <div style="flex:2;min-width:260px"><label>Escanea o escribe el código o nombre</label><input id="cpScan" placeholder="Código de barras y Enter, o parte del nombre" autocomplete="off"></div>
         <div><label>Avance</label><div id="cpAvance" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
@@ -3279,8 +3284,7 @@ function pintarCaptura(r, mensaje) {
       </div><div id="cpMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="cpCuenta"></div></div>
     <div class="tarjeta"><table class="cp-tabla"><thead><tr><th>Producto</th><th style="width:110px">Cajas</th><th style="width:110px">Piezas</th><th class="num" style="width:150px">Total piezas</th><th style="width:40px"></th></tr></thead>
       <tbody id="cpFilas"></tbody></table></div>
-    <div class="pie" style="justify-content:space-between"><button class="rojo" id="cpCancelar">Cancelar este conteo</button>
-      <span><button class="sec" onclick="ir('inventarios')">Salir (queda guardado)</button> <button class="verde" id="cpRevisar">Revisar diferencias y cerrar →</button></span></div>`;
+    <div class="pie" style="justify-content:flex-start"><button class="rojo" id="cpCancelar">Cancelar este conteo</button></div>`;
   const avance = () => { $('cpAvance').textContent = `${entero(contados())} de ${entero(rs.length)}`; };
   const fila = x => `<tr data-p="${x.producto_id}" class="${x.contado != null ? '' : 'falta'}">
       <td><div style="display:flex;gap:10px;align-items:center">${fotoMini(x.foto)}<div><b>${esc(x.nombre)}</b><br><small class="suave">${esc(x.codigo)}${x.piezas_por_caja > 1 ? ` · caja de ${x.piezas_por_caja}` : ''}</small></div></div></td>
@@ -3290,11 +3294,14 @@ function pintarCaptura(r, mensaje) {
       <td>${x.contado != null ? `<button class="quitar sec chico" data-borrar title="Borrar lo contado">✕</button>` : ''}</td></tr>`;
   const pintarFilas = () => {
     const soloFaltan = $('cpFaltan').checked;
-    $('cpFilas').innerHTML = rs.filter(x => !soloFaltan || x.contado == null).map(fila).join('') || '<tr><td colspan="5" class="suave">Ya se contó todo. Presiona "Revisar diferencias y cerrar".</td></tr>';
+    $('cpFilas').innerHTML = rs.filter(x => !soloFaltan || x.contado == null).map(fila).join('') || '<tr><td colspan="5" class="suave">Ya se contó todo. Presiona "Revisar y cerrar", arriba.</td></tr>';
     $('cpFilas').querySelectorAll('tr[data-p]').forEach(tr => activarFila(tr));
     avance();
   };
-  const guardar = async (x, total, tr) => {
+  // Lo que se está guardando: "Revisar" espera a que termine para no dejar fuera la última cantidad
+  const enCurso = new Set();
+  const guardar = (x, total, tr) => { const p = guardarFila(x, total, tr).finally(() => enCurso.delete(p)); enCurso.add(p); return p; };
+  const guardarFila = async (x, total, tr) => {
     const est = tr.querySelector('[data-est]'); est.textContent = 'guardando…';
     const g = await rpc('capturar_conteo', { p_conteo: c.id, p_renglones: [{ producto_id: x.producto_id, contado: total }] });
     if (!g.ok || g.no_guardados.length) { est.innerHTML = `<span class="neg">${textoError(g.ok ? g.no_guardados[0] : g)}</span>`; return; }
@@ -3436,7 +3443,17 @@ function pintarCaptura(r, mensaje) {
     if (!g.ok) { msg('cpMsg', textoError(g)); return; }
     I.pestana = 'conteos'; ir('inventarios');
   };
-  $('cpRevisar').onclick = () => pintarResultado(r);
+  $('cpRevisar').onclick = async () => {
+    const b = $('cpRevisar'); b.disabled = true; b.textContent = 'Revisando…';
+    const regresar = t => { b.disabled = false; b.textContent = 'Revisar y cerrar →'; msg('cpMsg', t); };
+    await Promise.all([...enCurso]);
+    const mal = $('cpFilas').querySelector('[data-est] .neg');
+    if (mal) { mal.closest('tr').scrollIntoView({ block: 'center' }); regresar('Hay una cantidad que no se guardó (en rojo). Corrígela y vuelve a presionar Revisar.'); return; }
+    const r2 = await rpc('ver_conteo', { p_conteo: c.id });
+    if (!r2.ok) { regresar(textoError(r2)); return; }
+    if (!b.isConnected) return;          // ya se fue a otra pantalla
+    pintarResultado(r2); window.scrollTo(0, 0);
+  };
   pintarFilas();
   setTimeout(() => { if ($('cpScan')) $('cpScan').focus(); }, 50);
 }
@@ -3461,18 +3478,18 @@ function pintarResultado(r) {
       <div><small>Diferencia neta</small><b class="${v.sobrante - v.faltante < 0 ? 'neg' : v.sobrante - v.faltante > 0 ? 'pos' : ''}">${dinero(v.sobrante - v.faltante)}</b></div></div>
     ${abierto && sinContar.length ? `<div class="msg aviso"><b>${sinContar.length} producto${sinContar.length === 1 ? '' : 's'} sin contar</b>: al cerrar, su existencia no cambia.
       ${sinContar.length <= 12 ? '(' + sinContar.map(x => esc(x.nombre)).join(', ') + ')' : ''}</div>` : ''}
+    <div id="reMsg"></div>
+    <div class="pie" style="justify-content:space-between;flex-wrap:wrap;margin:14px 0"><button class="sec" id="reVolver">${abierto ? '← Seguir contando' : '← Volver a conteos'}</button>
+      ${abierto ? (r.puede_cerrar ? `<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="reNota" placeholder="Nota (opcional)" style="width:260px">
+        <button class="verde" id="reCerrar" ${contados.length ? '' : 'disabled'}>Cerrar y ajustar el inventario</button></span>`
+        : '<span class="msg aviso" style="margin:0">Lo contado ya quedó guardado. El propietario revisa y cierra el conteo para ajustar el inventario.</span>') : ''}</div>
     <div class="tarjeta"><div style="display:flex;justify-content:flex-end;gap:8px"><button class="sec chico" id="reExcel">⬇ Excel</button><button class="sec chico" id="reImp">🖨 Imprimir formato</button></div>
       <div class="tabla-scroll"><table><thead><tr><th>Producto</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferencia</th><th class="num">Costo</th><th class="num">Valor contado</th><th class="num">Valor diferencia</th></tr></thead>
       <tbody>${orden.map(x => `<tr><td><b>${esc(x.nombre)}</b><br><small class="suave">${esc(x.codigo)}${x.capturado_por ? ' · contó ' + esc(x.capturado_por) : ''}</small></td>
         <td class="num">${entero(x.sistema)}</td><td class="num"><b>${entero(x.contado)}</b>${enCajas(x.contado, x.piezas_por_caja) ? `<br><small class="suave">${enCajas(x.contado, x.piezas_por_caja)}</small>` : ''}</td>
         <td class="num ${x.dif < 0 ? 'neg' : x.dif > 0 ? 'pos' : ''}">${x.dif > 0 ? '+' : ''}${entero(x.dif)}</td><td class="num">${dinero(x.costo)}</td>
         <td class="num">${dinero(x.contado * x.costo)}</td><td class="num ${x.dif < 0 ? 'neg' : x.dif > 0 ? 'pos' : ''}">${dinero(x.dif * x.costo)}</td></tr>`).join('')
-        || '<tr><td colspan="7" class="suave">Todavía no hay nada contado.</td></tr>'}</tbody></table></div></div>
-    <div id="reMsg"></div>
-    <div class="pie" style="justify-content:space-between"><button class="sec" id="reVolver">${abierto ? '← Seguir contando' : '← Volver a conteos'}</button>
-      ${abierto ? (r.puede_cerrar ? `<span style="display:flex;gap:8px;align-items:center"><input id="reNota" placeholder="Nota (opcional)" style="width:260px">
-        <button class="verde" id="reCerrar" ${contados.length ? '' : 'disabled'}>Cerrar y ajustar el inventario</button></span>`
-        : '<span class="msg aviso" style="margin:0">Lo contado ya quedó guardado. El propietario revisa y cierra el conteo para ajustar el inventario.</span>') : ''}</div>`;
+        || '<tr><td colspan="7" class="suave">Todavía no hay nada contado.</td></tr>'}</tbody></table></div></div>`;
   const filasX = orden.map(x => [x.codigo, x.nombre, x.sistema, x.contado, x.dif, Number(x.costo), Math.round(x.contado * x.costo * 100) / 100, Math.round(x.dif * x.costo * 100) / 100]);
   $('reExcel').onclick = () => descargarArchivo(XLSX_MINI.tabla(
     [`CONTEO DE INVENTARIO ${c.folio}: ${c.nombre}`, `${c.tienda} · ${fechaHora(c.creado_en)} · ${c.estado.toUpperCase()}${c.cerrado_por ? ' por ' + c.cerrado_por : ''}`,

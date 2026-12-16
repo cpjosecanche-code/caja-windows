@@ -222,3 +222,6 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (15) `avisar_fondo_mayor` avisa al propietario de más Y de menos; si en total sobra, la caja no le dice nada al cajero.
   (10) Corte X: botón "Ver ventas y cambiar pago" cuando la Clip no cuadra (lo demás ya estaba desde la 1.6.0). (4) ya estaba (paso 45).
   Panel → Cortes de caja: aviso de fondo distinto, billetes que no coincidieron y fondo que se quedó. Pruebas: `pruebas/paquete_b.py` 28/28.
+- Conteo de inventario (15 dic, solo caja/panel.html, va junto con la 1.12.0 para publicar una sola vez): "Revisar y cerrar" arriba en la captura
+  (`#cpBarra`) y "Cerrar y ajustar el inventario" arriba de la tabla en la revisión; "Cancelar este conteo" se queda abajo a propósito. Revisar espera
+  lo que se está guardando (`enCurso`), vuelve a leer `ver_conteo` y no pasa si una cantidad no se guardó. Pruebas: `pruebas/cerrar_conteo.py` 16/16.
