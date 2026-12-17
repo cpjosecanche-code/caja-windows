@@ -247,13 +247,19 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Conteo de inventario (15 dic, solo caja/panel.html, va junto con la 1.12.0 para publicar una sola vez): "Revisar y cerrar" arriba en la captura
   (`#cpBarra`) y "Cerrar y ajustar el inventario" arriba de la tabla en la revisión; "Cancelar este conteo" se queda abajo a propósito. Revisar espera
   lo que se está guardando (`enCurso`), vuelve a leer `ver_conteo` y no pasa si una cantidad no se guardó. Pruebas: `pruebas/cerrar_conteo.py` 16/16.
-- Créditos y adelantos (17 dic, rama panel-creditos, solo caja/panel.html + paso 77 en Supabase, ya instalado; sin versión nueva del programa):
+- Créditos y adelantos (17 dic, solo caja/panel.html + paso 77 en Supabase, ya instalado; sin versión nueva del programa):
   Propietario → "Créditos y adelantos" (`vistaCreditos`, `creditos_panel()`, solo `es_dueno()`). `cuentas_pagar` (tipo 'credito' o 'contado' = pedido que se
   paga al llegar; `vence` = día del pago), `pagos_proveedor` (efectivo / transferencia / deposito; lo no usado es ADELANTO a favor de esa tienda con ese
   proveedor) y `pagos_proveedor_uso`. Cuenta de la entrega = lo que vence ese día − adelantos (cubren primero lo que vence antes, `_vencimientos()`).
   `pagar_cuentas` usa adelantos + lo que se paga; `p_id` lo manda el panel para que el doble clic no duplique. Fotos en el almacén privado `comprobantes`.
   Tarjeta `#tbCred` en el Inicio (`pintarCreditoInicio`). Aviso al celular 7:00 am (`avisar_creditos`, pg_cron): 3 días, 1 día, hoy y vencidos.
   No mueve caja, cortes ni inventario. Pruebas: `pruebas/creditos.py` 52/52 (usa un Postgres local 't' con el paso 77).
+  PDF de BEES (paso 78, ya instalado): "📄 Subir PDF de BEES" (`formBees`, `renglonesPdf`, `leerBees`, `revisarBees`). SIN IA: reglas fijas sobre el texto del
+  PDF; si las cajas, las facturas, lo pagado o efectivo + transferencia no cuadran con los totales del documento, no deja guardar. Lector pdf.js 4.10.38 en
+  `caja/pdfjs/` (en el programa de Windows usa jsDelivr). `guardar_entrega_bees` guarda todo o nada: créditos nuevos (la orden que ya existe no se repite),
+  contado pagado (sustituye al pedido estimado de ese día), créditos anteriores (se eligen; lo no capturado queda como ya pagado) y pagos (primero los
+  adelantos, hasta lo que el documento trae por transferencia). El mismo documento no entra dos veces (`clave` = órdenes); `quitar_entrega_bees` deshace
+  todo. NO mete la mercancía al inventario. Pruebas: `pruebas/bees.py documento.pdf carpeta/pdfjs-dist` 48/48 (el PDF real no se sube al repositorio).
 - Fotos de productos (10 dic, solo caja/panel.html; sin versión nueva ni SQL): en el alta/edición de productos y kits (`htmlFoto`/`activarFoto`)
   hay "📷 Tomar foto" (input con `capture="environment"`, solo en pantallas táctiles: `esCelular()`) y "🖼️ De la galería". Casilla
   "Quitar el fondo" (marcada): `fotoSinFondo` usa @imgly/background-removal 1.7.0 desde jsDelivr (modelo `isnet_quint8`, en el navegador;

@@ -20,7 +20,7 @@ def rpc(nombre, a):
     return json.loads(sql(f"select {nombre}({', '.join(k + ' => ' + v(k, x) for k, x in (a or {}).items())})"))
 M = '5d104796-367f-4b23-b5c8-ccaf367c50dd'
 def arrancar():
-    sql('truncate cuentas_pagar, pagos_proveedor, pagos_proveedor_uso cascade')
+    sql('truncate entregas_proveedor, cuentas_pagar, pagos_proveedor, pagos_proveedor_uso cascade')
     for ref, m, f, n in (('3532141671', 41302.41, '2026-12-23', 'Modelo Especial Mega y Montejo Mega'), ('3532070101', 65675.67, '2026-12-30', 'Modelo Especial bote 147 cajas'),
                       ('3532074217', 39459.09, '2026-12-30', 'Victoria Mega, Corona Mega y Modelo bote'), ('3532141656', 21891.88, '2026-12-30', 'Modelo Especial bote 49 cajas')):
         sql(f"select guardar_cuenta_pagar(null,1::smallint,'{M}','credito','{ref}',{m},'{f}','2026-12-16','{n}')")

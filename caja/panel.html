@@ -192,6 +192,7 @@
   .tb-flechas button { width: 34px; height: 34px; padding: 0; }
   /* Créditos y adelantos (paso 77) */
   .cr-botones { display: flex; gap: 10px; flex-wrap: wrap; } .cr-botones button { flex: 0 1 auto; }
+  .cr-pdf { flex: 1 0 100% !important; } .bs-h { margin: 16px 0 6px; font-size: 16px; } .bs-op { display: flex; gap: 10px; align-items: center; color: var(--texto); padding: 8px 0; margin: 0; } .bs-op input { width: 20px; height: 20px; flex: none; } .bs-op span { flex: 1; }
   .cr-cuenta { background: var(--gris); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; } .cr-cuenta > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
   .cr-cuenta .tot { border-top: 1px solid var(--borde2); margin-top: 4px; padding-top: 8px; font-weight: 800; font-size: 18px; }
   .cr-cta { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linea); } .cr-cta small { display: block; color: var(--suave); font-size: 13px; overflow-wrap: anywhere; }
@@ -5095,7 +5096,7 @@ const horaArchivo = () => new Date().toLocaleTimeString('es-MX', { timeZone: 'Am
 const NOMBRE_TABLA = { productos: 'Productos', ventas: 'Ventas (tickets)', venta_renglones: 'Renglones de venta', turnos: 'Turnos', cortes: 'Cortes',
   existencias: 'Existencias', clientes: 'Clientes', empleados: 'Usuarios', promociones: 'Promociones', kit_componentes: 'Kits (componentes)',
   departamentos: 'Departamentos', proveedores: 'Proveedores', bitacora: 'Bitácora', conteos: 'Conteos de inventario', recepciones: 'Recepciones',
-  traspasos: 'Traspasos', cuentas_pagar: 'Créditos por pagar', pagos_proveedor: 'Pagos y adelantos a proveedores', retiros: 'Retiros', gastos: 'Gastos', cancelaciones: 'Cancelaciones' };
+  traspasos: 'Traspasos', cuentas_pagar: 'Créditos por pagar', pagos_proveedor: 'Pagos y adelantos a proveedores', entregas_proveedor: 'Entregas de proveedores', retiros: 'Retiros', gastos: 'Gastos', cancelaciones: 'Cancelaciones' };
 
 // Excel con varias hojas (una por tabla)
 XLSX_MINI.libroVarias = function (hojas) {
@@ -6275,7 +6276,8 @@ async function vistaCreditos(mensaje) {
     <p class="suave" style="margin-top:-2px">Lo que le debes a tus proveedores, lo que ya adelantaste y cuánto tienes que juntar para cada entrega.
       Aquí solo se lleva la cuenta: no mueve el dinero de las cajas.</p>
     <div id="crMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="crCuerpo"><p class="suave">Cargando…</p></div>`;
-  const r = await rpc('creditos_panel');
+  const [r, b] = await Promise.all([rpc('creditos_panel'), rpc('entregas_bees')]);
+  CR.bees = b && b.ok && b.entregas ? b : null;
   if (S.vista !== 'creditos' || !$('crCuerpo')) return;
   if (!r || !r.ok) { $('crCuerpo').innerHTML = `<div class="msg err">${esc(crFalta(r))}</div>`; return; }
   CR.datos = r; pintarCreditos();
@@ -6294,7 +6296,7 @@ function pintarCreditos() {
     <div class="tb-tarjetas">
       <div class="tb-t"><small>Debes en total</small><b>${dinero(total)}</b><span>${debo.length} cuenta${debo.length === 1 ? '' : 's'} por pagar</span></div>
       <div class="tb-t"><small>Adelantos a tu favor</small><b>${dinero(favor)}</b><span>${favor ? 'Se descuentan de lo que vence primero' : 'No tienes adelantos sin usar'}</span></div></div>
-    <div class="cr-botones"><button id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button></div>
+    <div class="cr-botones"><button id="crNuevoP" class="cr-pdf">📄 Subir PDF de BEES</button><button class="sec" id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button></div>
     <div id="crForm"></div>
     <h3 style="margin-top:20px">Próximos pagos</h3>
     ${ven.length ? ven.map((v, i) => `<div class="tarjeta cr-ven ${crNivel(v.dias)}">
@@ -6312,13 +6314,20 @@ function pintarCreditos() {
         <small>${esc(crFecha(g.fecha))} · ${esc(g.tienda)} · ${esc(crNombre(g.proveedor))}${g.referencia ? ' · Ref. ' + esc(g.referencia) : ''}</small>
         ${(g.usos || []).map(u => `<small>→ ${u.tipo === 'contado' ? 'Pedido' : 'Crédito'}${u.referencia ? ' ' + esc(u.referencia) : ''} (${esc(crFecha(u.vence))}): ${dinero(u.monto)}</small>`).join('')}
         ${Number(g.saldo) ? `<small style="color:var(--verde);font-weight:700">A favor: ${dinero(g.saldo)}</small>` : ''}${g.nota ? `<small>${esc(g.nota)}</small>` : ''}</div>
-        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> ` : ''}<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button></span></div></div></div>`).join('')
+        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> ` : ''}${g.nota === 'Del PDF de BEES' ? '' : `<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button>`}</span></div></div></div>`).join('')
       : '<p class="suave">Todavía no hay pagos registrados.</p>'}
+    ${crDe(CR.bees && CR.bees.entregas).length ? `<h3 style="margin-top:20px">Entregas de Grupo Modelo</h3>${crDe(CR.bees.entregas).map(e => `<div class="tarjeta cr-pago"><div class="cr-cta" style="border:0;padding:0"><div><b>${esc(crFecha(e.fecha))} · ${esc(e.tienda)}</b>
+        <small>Contado ${dinero(e.contado)} · A crédito ${dinero(e.credito)}</small>${Number(e.anteriores) ? `<small>Créditos anteriores pagados ${dinero(e.anteriores)}</small>` : ''}</div>
+        <div class="cr-der"><b>${dinero(Number(e.contado) + Number(e.credito))}</b><span>${e.pdf ? `<button class="sec chico" data-bsv="${e.id}">Ver PDF</button> ` : ''}<button class="sec chico" data-bsq="${e.id}">Deshacer</button></span></div></div></div>`).join('')}` : ''}
     ${pagadas.length ? `<details style="margin-top:14px"><summary><b>Cuentas ya pagadas (${pagadas.length})</b></summary>
       ${pagadas.slice().reverse().map(c => `<div class="cr-cta"><div><b>${c.tipo === 'contado' ? 'Pedido de contado' : 'Crédito'}${c.referencia ? ' · ' + esc(c.referencia) : ''}</b><small>${esc(c.tienda)} · vencía ${esc(crFecha(c.vence))}</small></div><div class="cr-der"><b>${dinero(c.monto)}</b></div></div>`).join('')}</details>` : ''}
     <p class="suave" style="font-size:12px;margin-top:16px">Te llega un aviso al celular a las 7 de la mañana: 3 días antes, 1 día antes, el mismo día y, si ya venció, todos los días hasta que registres el pago.</p>`;
   caja.querySelectorAll('[data-crt]').forEach(b => b.onclick = () => { CR.tienda = b.dataset.crt ? Number(b.dataset.crt) : null; pintarCreditos(); });
+  $('crNuevoP').onclick = () => formBees();
   $('crNuevoA').onclick = () => formAdelanto();
+  const ent = crDe(CR.bees && CR.bees.entregas);
+  caja.querySelectorAll('[data-bsv]').forEach(b => b.onclick = () => verPdfBees(ent.find(e => e.id === b.dataset.bsv)));
+  caja.querySelectorAll('[data-bsq]').forEach(b => b.onclick = () => quitarEntregaBees(ent.find(e => e.id === b.dataset.bsq)));
   $('crNuevoC').onclick = () => formCuenta(null);
   const busca = id => r.cuentas.find(c => c.id === id);
   caja.querySelectorAll('[data-cre]').forEach(b => b.onclick = () => formCuenta(busca(b.dataset.cre)));
@@ -6449,6 +6458,174 @@ async function quitarPagoProv(g) {
   if (!r || !r.ok) { msg('crMsg', esc(crFalta(r))); return; }
   if (!soltar && r.foto) sb.storage.from('comprobantes').remove([r.foto]).catch(() => {});
   vistaCreditos(soltar ? 'El adelanto quedó otra vez a tu favor.' : g.adelanto ? 'Adelanto borrado.' : 'Pago deshecho.');
+}
+
+// ---------- PDF de BEES (paso 78) ----------
+//  Lee el "Productos entregados" de Grupo Modelo con reglas fijas (sin inteligencia artificial). Si una sola suma no cuadra
+//  contra los totales del mismo documento, no deja guardar.
+Object.assign(MENSAJES, {
+  entrega_repetida: 'Ese documento ya se había subido. No se guardó otra vez.', no_cuadra: 'Lo pagado no cuadra con las facturas del documento.',
+  ya_hay_pagos: 'Ya hay pagos registrados a mano de ese día. Vuelve a abrir el documento.', entrega_con_pagos: 'Un crédito de esa entrega ya tiene otro pago. Primero deshaz ese pago.'
+});
+// Lector de PDF (pdf.js 4.10.38, Apache 2.0) incluido en caja/pdfjs; si no está (programa de Windows), el mismo de jsDelivr
+const PDFJS = [[new URL('pdfjs/', location.href).href, '.js'], ['https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/', '.mjs']];
+let pdfListo = null;
+const cargarPdfJs = () => pdfListo || (pdfListo = (async () => {
+  let falla; for (const [b, x] of PDFJS) try { const m = await import(b + 'pdf.min' + x); m.GlobalWorkerOptions.workerSrc = b + 'pdf.worker.min' + x; return m; } catch (e) { falla = e; }
+  throw falla;
+})().catch(e => { pdfListo = null; throw e; }));
+// Renglones del PDF: los textos que están a la misma altura, de izquierda a derecha
+async function renglonesPdf(archivo) {
+  const lib = await cargarPdfJs(), doc = await lib.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()), isEvalSupported: false }).promise, out = [];
+  for (let n = 1; n <= Math.min(doc.numPages, 40); n++) {
+    const t = (await (await doc.getPage(n)).getTextContent()).items.filter(i => i.str.trim()).map(i => ({ x: i.transform[4], y: i.transform[5], s: i.str.trim() })).sort((a, b) => b.y - a.y || a.x - b.x);
+    let r = null;
+    t.forEach(i => { if (!r || Math.abs(r.y - i.y) > 3) { r = { y: i.y, t: [] }; out.push(r); } r.t.push(i); });
+  }
+  return out.map(r => r.t.sort((a, b) => a.x - b.x).map(i => i.s).join(' ').replace(/\s+/g, ' '));
+}
+const bsCent = s => s === '-' ? 0 : Math.round(Number(String(s).replace(/,/g, '')) * 100);
+const bsFecha = s => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+function leerBees(ls) {
+  const mal = t => { const e = new Error(t); e.bees = true; throw e; };
+  const iProd = ls.findIndex(l => /^Productos entregados$/i.test(l)), iFin = ls.findIndex(l => /^Total de productos entregados/i.test(l));
+  if (iProd < 0 || iFin < iProd) mal('No parece el documento de entrega de BEES ("Productos entregados").');
+  const cab = ls.slice(0, iProd).join(' | '), fecha = bsFecha((/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/.exec(cab) || [])[0]);
+  if (!fecha) mal('No encontré la fecha de entrega.');
+  // Órdenes con sus productos
+  const ordenes = []; let o = null, cajas = 0;
+  for (const l of ls.slice(iProd + 1, iFin)) {
+    const n = /^Nro: ?(\d+)\b.*Vencimiento (\d{2}\/\d{2}\/\d{4})$/.exec(l);
+    if (n) { o = { nro: n[1], vence: bsFecha(n[2]), monto: 0, prod: [] }; ordenes.push(o); continue; }
+    const p = /^(.+?) (\S+) (\d+) ([A-Za-z]+) \$ ?(-|[\d,]+\.\d{2}) \$ ?(-|[\d,]+\.\d{2})$/.exec(l);
+    if (p && o) { o.monto += bsCent(p[6]); if (p[4].toUpperCase() === 'CS') { cajas += Number(p[3]); o.prod.push(`${p[3]} ${p[1]}`); } continue; }
+    if (l.includes('$')) mal('Hay un renglón de producto que no pude leer: ' + l.slice(0, 90));
+  }
+  if (!ordenes.length) mal('No encontré las órdenes.');
+  if (new Set(ordenes.map(x => x.nro)).size !== ordenes.length) mal('Viene una orden repetida.');
+  const decl = Number((/([\d,]+) unidades/.exec(ls[iFin]) || [])[1]?.replace(/,/g, ''));
+  if (decl !== cajas) mal(`Las cajas no cuadran: leí ${cajas} y el documento dice ${decl || '?'}.`);
+  // Facturas y envases por pagar
+  const iPag = ls.findIndex((l, i) => i > iFin && /^Pagos$/i.test(l)), iRes = ls.findIndex((l, i) => i > iPag && /^Resumen$/i.test(l));
+  if (iPag < 0 || iRes < 0) mal('No encontré la parte de los pagos.');
+  const fac = []; let f = null;
+  for (const l of ls.slice(iPag + 1, iRes)) {
+    if (/^(Factura|Envases)$/i.test(l)) { f = { env: /^Envases$/i.test(l), nro: null, total: null, vence: null }; fac.push(f); continue; }
+    if (!f) continue;
+    const n = /^Nro: ?(\d+)/.exec(l), v = /^Vencimiento (.+)$/.exec(l), t = /^Monto total (-? ?)\$ ?([\d,]+\.\d{2})$/.exec(l);
+    if (n) f.nro = n[1]; else if (v) f.vence = bsFecha(v[1]); else if (t) f.total = bsCent(t[2]) * (t[1].includes('-') ? -1 : 1);
+  }
+  if (fac.some(x => !x.nro || x.total == null || x.total < 0)) mal('Hay una factura que no pude leer completa.');
+  // Lo pagado
+  const res = ls.slice(iRes + 1), uno = k => { const l = res.find(x => x.startsWith(k)); const m = l && /\$ ?([\d,]+\.\d{2})/.exec(l); return m ? bsCent(m[1]) : 0; };
+  const pagado = uno('Monto pagado'); let efectivo = 0, otra = 0;
+  res.forEach(l => { const m = /^(.+?) \(\$ ?([\d,]+\.\d{2})\)$/.exec(l); if (m) { if (/^efectivo$/i.test(m[1])) efectivo += bsCent(m[2]); else otra += bsCent(m[2]); } });
+  const de = new Set(ordenes.map(x => x.nro)), propias = fac.filter(x => de.has(x.nro)), viejas = fac.filter(x => !de.has(x.nro));
+  const facturada = new Set(propias.filter(x => !x.env).map(x => x.nro)), contado = ordenes.filter(x => x.vence <= fecha), credito = ordenes.filter(x => x.vence > fecha);
+  for (const x of ordenes) {
+    const g = propias.filter(y => !y.env && y.nro === x.nro).reduce((s, y) => s + y.total, 0);
+    if (x.vence <= fecha && Math.abs(g - x.monto) > 2) mal(`La orden ${x.nro} suma ${dinero(x.monto / 100)} y su factura dice ${dinero(g / 100)}.`);
+    if (x.vence > fecha && facturada.has(x.nro)) mal(`La orden ${x.nro} es a crédito pero viene cobrada ese día.`);
+  }
+  const suma = l => l.reduce((s, x) => s + (x.total ?? x.monto), 0);
+  if (suma(fac) !== pagado) mal(`Las facturas suman ${dinero(suma(fac) / 100)} y lo pagado dice ${dinero(pagado / 100)}.`);
+  if (efectivo + otra !== pagado) mal(`Efectivo y transferencia suman ${dinero((efectivo + otra) / 100)} y lo pagado dice ${dinero(pagado / 100)}.`);
+  const txt = (cab + ' | ' + ls.slice(-12).join(' | ')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return { fecha, cliente: (/\bID: (\d+)/.exec(cab) || [])[1] || null, pista: /pionero/.test(txt) ? 'pioneros' : /san jose/.test(txt) ? 'san jose' : '', cajas, ordenes,
+    clave: ordenes.map(x => x.nro).sort().join('-'), contado: suma(propias) / 100, envases: suma(propias.filter(x => x.env)) / 100, credito: credito.map(x => ({ nro: x.nro, vence: x.vence, monto: x.monto / 100, nota: x.prod.join(', ') })),
+    nContado: contado.length, viejas: viejas.map(x => ({ nro: x.nro, vence: x.vence, total: x.total / 100 })), anteriores: suma(viejas) / 100, efectivo: efectivo / 100, transferencia: otra / 100, pagado: pagado / 100 };
+}
+
+function formBees() {
+  crAbrir(`<h3>Subir PDF de BEES</h3><p class="suave" style="margin-top:-4px">El documento de "Productos entregados" que te da Grupo Modelo. Primero te enseño lo que leí; nada se guarda hasta que lo confirmes.</p>
+    <input type="file" id="cfPdf" accept="application/pdf,.pdf"><div id="cfMsg"></div><div id="bsCuerpo"></div><div class="pie" id="bsPie"><button class="sec" id="cfNo">Cancelar</button></div>`);
+  $('cfPdf').onchange = async () => {
+    const a = $('cfPdf').files[0]; if (!a) return;
+    $('bsCuerpo').innerHTML = ''; msg('cfMsg', 'Leyendo el documento…', 'aviso');
+    let d;
+    try {
+      if (a.size > 5e6) { const e = new Error('El archivo pesa más de 5 MB.'); e.bees = true; throw e; }
+      d = leerBees(await renglonesPdf(a));
+    } catch (e) {
+      console.error(e);
+      msg('cfMsg', e.bees ? `<b>No lo guardé.</b> ${esc(e.message)}<br>Mándaselo a Claude en el chat para revisarlo.`
+        : /fetch|import|module|network/i.test(String(e && e.message)) ? 'No se pudo cargar el lector de PDF. Revisa el internet y vuelve a intentar.' : 'No pude abrir ese PDF. Mándaselo a Claude en el chat para revisarlo.');
+      return;
+    }
+    msg('cfMsg', ''); revisarBees(a, d);
+  };
+}
+function revisarBees(archivo, d) {
+  const r = CR.datos, B = CR.bees || { clientes: {}, entregas: [] }, id = crId(), prov = r.proveedores.find(p => /GRUPO MODELO/i.test(p.nombre));
+  if (!prov) { msg('cfMsg', 'No encontré a GRUPO MODELO en tus proveedores.'); return; }
+  const antes = B.entregas.find(e => e.clave === d.clave);
+  if (antes) { msg('cfMsg', `Ese documento ya está guardado (entrega del ${esc(crFecha(antes.fecha))}, ${esc(antes.tienda)}).`); return; }
+  const plano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const sug = r.tiendas.find(t => t.id === B.clientes[d.cliente]) || r.tiendas.find(t => d.pista && plano(t.nombre).includes(d.pista));
+  const sumCred = crSuma(d.credito, 'monto');
+  $('bsCuerpo').innerHTML = `<div class="msg ok">Leí ${d.ordenes.length} órdenes y ${entero(d.cajas)} cajas. Las sumas cuadran con el documento.</div>
+    <label>Tienda</label><select id="bsTienda">${sug ? '' : '<option value="">Elige la tienda</option>'}${crOpTiendas(sug && sug.id)}</select>
+    <h4 class="bs-h">Entrega del ${esc(crFecha(d.fecha))}</h4>
+    <div class="cr-cuenta"><div><span>Pedido de contado</span><span>${dinero(d.contado)}</span></div>${d.envases ? `<div><span><small>Incluye envases</small></span><span><small>${dinero(d.envases)}</small></span></div>` : ''}
+      <div><span>Créditos anteriores pagados</span><span>${dinero(d.anteriores)}</span></div><div class="tot"><span>Pagado ese día</span><span>${dinero(d.pagado)}</span></div>
+      <div><span>Por transferencia</span><span>${dinero(d.transferencia)}</span></div><div><span>En efectivo</span><span>${dinero(d.efectivo)}</span></div></div><div id="bsPagos"></div>
+    <h4 class="bs-h">A crédito: ${dinero(sumCred)}</h4><div id="bsCred"></div><div id="bsViejas"></div>`;
+  $('bsPie').innerHTML = '<button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar entrega</button>';
+  $('cfNo').onclick = () => { $('crForm').innerHTML = ''; };
+  let conPagos = true;
+  const pintar = () => {
+    const tid = Number($('bsTienda').value) || null, mias = l => l.filter(x => x.tienda_id === tid && x.proveedor_id === prov.id);
+    const ctas = mias(r.cuentas), pagos = mias(r.pagos); $('cfOk').disabled = !tid;
+    $('bsCred').innerHTML = d.credito.map(c => { const y = ctas.find(q => q.tipo === 'credito' && q.referencia === c.nro), igual = y && Number(y.monto) === c.monto && y.vence === c.vence;
+      return `<div class="cr-cta"><div><b>${esc(c.nro)} · vence ${esc(crFecha(c.vence))}</b><small>${esc(c.nota.slice(0, 110))}</small>
+        <small style="font-weight:700;color:${!y || igual ? 'var(--verde)' : 'var(--rojo)'}">${!y ? 'Nuevo' : igual ? 'Ya estaba capturado: no se repite' : `Está capturado distinto: ${dinero(y.monto)}, vence ${esc(crFecha(y.vence))}. No se cambia; corrígelo tú.`}</small></div><div class="cr-der"><b>${dinero(c.monto)}</b></div></div>`; }).join('') || '<p class="suave">No hay nada a crédito.</p>';
+    // ¿Ya se registró a mano el pago de ese día?
+    const aMano = pagos.filter(g => !g.adelanto && g.fecha === d.fecha && !/PDF de BEES/.test(g.nota || '')), contadoPagado = ctas.some(c => c.tipo === 'contado' && c.vence === d.fecha && Number(c.pagado) > 0);
+    conPagos = !aMano.length && !contadoPagado;
+    const favor = crSuma(pagos.filter(g => g.adelanto && g.fecha <= d.fecha), 'saldo');
+    $('bsPagos').innerHTML = !tid ? '' : !conPagos ? `<div class="msg aviso">Ya registraste pagos de ese día a mano, así que <b>no los repito</b>: solo guardo los créditos nuevos. El documento dice que se pagaron ${dinero(d.pagado)}; compáralo con lo que registraste.</div>`
+      : favor > d.transferencia ? `<div class="msg err">Registraste ${dinero(favor)} en adelantos, pero el documento solo reconoce ${dinero(d.transferencia)}. <b>Faltan ${dinero(favor - d.transferencia)}</b>: reclámalos con tu comprobante. Se quedan a tu favor.</div>`
+      : favor && favor === d.transferencia ? '<div class="msg ok">Tus adelantos coinciden con lo que reconoce el documento.</div>'
+      : d.transferencia ? `<div class="msg aviso">El documento trae ${dinero(d.transferencia)} por transferencia y tienes registrados ${dinero(favor)} en adelantos. Los ${dinero(d.transferencia - favor)} que faltan se guardan como transferencia.</div>` : '';
+    // Créditos anteriores: se proponen los que coinciden en cantidad o los que ya vencían ese día
+    if (!d.viejas.length || !conPagos || !tid) { $('bsViejas').innerHTML = ''; return; }
+    const abiertas = ctas.filter(c => c.tipo === 'credito' && Number(c.falta) > 0 && !d.credito.some(n => n.nro === c.referencia)), marca = new Set(), libres = d.viejas.map(v => v.total);
+    abiertas.forEach(c => { const i = libres.indexOf(Number(c.falta)); if (i >= 0) { marca.add(c.id); libres.splice(i, 1); } });
+    const vencidas = abiertas.filter(c => !marca.has(c.id) && c.vence <= d.fecha), queda = Math.round(libres.reduce((s, x) => s + x, 0) * 100) / 100;
+    if (vencidas.length && crSuma(vencidas, 'falta') <= queda) vencidas.forEach(c => marca.add(c.id));
+    $('bsViejas').innerHTML = `<h4 class="bs-h">Créditos anteriores que pagaste: ${dinero(d.anteriores)}</h4><p class="suave">${d.viejas.map(v => `${esc(v.nro)}: ${dinero(v.total)}`).join(' · ')}</p>
+      ${abiertas.length ? `<p style="margin:8px 0 4px">¿Cuáles de tus créditos capturados son?</p>${abiertas.map(c => `<label class="bs-op"><input type="checkbox" value="${c.id}" ${marca.has(c.id) ? 'checked' : ''}><span>${esc(c.referencia || 'Crédito')} · ${esc(crFecha(c.vence))}</span><b>${dinero(c.falta)}</b></label>`).join('')}` : ''}<p class="suave" id="bsSuma"></p>`;
+    const sumar = () => { const s = crSuma(abiertas.filter(c => $('bsViejas').querySelector(`input[value="${c.id}"]`).checked), 'falta'), q = Math.round((d.anteriores - s) * 100) / 100;
+      $('bsSuma').innerHTML = q > 0 ? `${s ? `Elegiste ${dinero(s)}. ` : ''}${dinero(q)} no estaban capturados: se guardan como ya pagados, solo para tu historial.` : q < 0 ? `<b style="color:var(--rojo)">Elegiste ${dinero(s)}, más de lo que pagaste: quedarían ${dinero(-q)} por pagar.</b>` : 'Coincide exacto con lo que pagaste.'; };
+    $('bsViejas').querySelectorAll('input').forEach(i => i.onchange = sumar); sumar();
+  };
+  $('bsTienda').onchange = pintar; pintar();
+  $('cfOk').onclick = async () => {
+    const tid = Number($('bsTienda').value); if (!tid) { msg('cfMsg', MENSAJES.sucursal_no_valida); return; }
+    $('cfOk').disabled = true; $('bsTienda').disabled = true; $('cfPdf').disabled = true;
+    const libre = () => { $('cfOk').disabled = false; $('bsTienda').disabled = false; $('cfPdf').disabled = false; };
+    let ruta = `bees/${id}.pdf`;
+    try { const { error } = await sb.storage.from('comprobantes').upload(ruta, archivo, { contentType: 'application/pdf', upsert: false }); if (error && !/exist/i.test(error.message || '')) throw error; }
+    catch (e) { console.error(e); if (!confirm('No se pudo subir el archivo. ¿Guardar los créditos y pagos sin el PDF?')) { libre(); return; } ruta = null; }
+    const g = await rpc('guardar_entrega_bees', { p_id: id, p_tienda: tid, p_proveedor: prov.id, p_fecha: d.fecha, p_cliente: d.cliente, p_clave: d.clave, p_creditos: d.credito, p_contado: d.contado, p_anteriores: d.anteriores,
+      p_anteriores_nota: d.viejas.map(v => `${v.nro} $${v.total.toFixed(2)}`).join(', '), p_cubre: [...$('bsViejas').querySelectorAll('input:checked')].map(i => i.value), p_efectivo: d.efectivo, p_transferencia: d.transferencia,
+      p_pagos: conPagos, p_pdf: ruta, p_datos: { cajas: d.cajas, ordenes: d.ordenes.map(x => ({ nro: x.nro, vence: x.vence, monto: x.monto / 100, productos: x.prod })), facturas_anteriores: d.viejas } });
+    if (!g || !g.ok) { libre(); $('cfMsg').innerHTML = `<div class="msg err">${esc(faltaFuncion(g) ? 'Falta instalar el paso 78 en Supabase.' : textoError(g))}</div>`; $('cfMsg').scrollIntoView({ block: 'center' }); return; }
+    vistaCreditos(`Entrega del ${esc(crFecha(d.fecha))} guardada: ${g.nuevos || 0} crédito${g.nuevos === 1 ? '' : 's'} nuevo${g.nuevos === 1 ? '' : 's'}${g.ya_estaban ? ` y ${g.ya_estaban} que ya estaba${g.ya_estaban === 1 ? '' : 'n'}` : ''}.${conPagos ? ` Pagado: ${dinero(d.pagado)}.` : ''}`);
+  };
+}
+async function verPdfBees(e) {
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(e.pdf, 600);
+  if (error || !data) { if (w) w.close(); msg('crMsg', 'No se pudo abrir el PDF. Revisa el internet.'); return; }
+  if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+}
+async function quitarEntregaBees(e) {
+  if (!confirm(`¿Deshacer la entrega del ${crFecha(e.fecha)} (${e.tienda})? Se quitan los créditos y pagos que creó este documento y tus adelantos regresan a tu favor.`)) return;
+  const r = await rpc('quitar_entrega_bees', { p_id: e.id });
+  if (!r || !r.ok) { msg('crMsg', esc(textoError(r))); $('crMsg').scrollIntoView({ block: 'center' }); return; }
+  if (r.pdf) sb.storage.from('comprobantes').remove([r.pdf]).catch(() => {});
+  vistaCreditos('Entrega deshecha.');
 }
 
 // Tarjeta del Inicio: va junto a "Por recoger" y respeta el filtro de sucursal
