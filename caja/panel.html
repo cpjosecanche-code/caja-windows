@@ -190,6 +190,18 @@
   .tb-mini div { background: var(--gris); border-radius: 10px; padding: 8px 10px; } .tb-mini small { display: block; color: var(--suave); font-size: 12px; } .tb-mini b { font-size: 17px; }
   .tb-tit { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; } .tb-tit h3 { margin: 0; }
   .tb-flechas button { width: 34px; height: 34px; padding: 0; }
+  /* Créditos y adelantos (paso 77) */
+  .cr-botones { display: flex; gap: 10px; flex-wrap: wrap; } .cr-botones button { flex: 0 1 auto; }
+  .cr-cuenta { background: var(--gris); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; } .cr-cuenta > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  .cr-cuenta .tot { border-top: 1px solid var(--borde2); margin-top: 4px; padding-top: 8px; font-weight: 800; font-size: 18px; }
+  .cr-cta { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--linea); } .cr-cta small { display: block; color: var(--suave); font-size: 13px; overflow-wrap: anywhere; }
+  .cr-der { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; } .cr-pago { margin: 8px 0; padding: 12px 14px; }
+  .cr-etq { font-size: 13px; font-weight: 700; border-radius: 99px; padding: 3px 10px; background: var(--gris); color: var(--suave); white-space: nowrap; }
+  .cr-etq.ambar { background: #FFF0CC; color: #7A4A00; } .cr-etq.rojo { background: #fde8e8; color: var(--rojo); }
+  .cr-ven.ambar { border: 1px solid #F5C66B; } .cr-ven.rojo { border: 1px solid var(--rojo); } .cr-form { border: 2px solid var(--azul2); scroll-margin-top: 80px; }
+  .cr-ini { cursor: pointer; } .tb-t.cr-ini .cr-sig { font-size: 13px; font-weight: 700; } .cr-ini.ambar { background: #FFF7E6; border: 1px solid #F5C66B; } .cr-ini.rojo { background: #FDF0EF; border: 1px solid var(--rojo); }
+  @media (min-width: 861px) { .tb-tarjetas:has(#tbRec):has(#tbCred) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 860px) { .cr-botones button { flex: 1; } .cr-der span { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; } }
   @media (max-width: 700px) { .tb-t b { font-size: 22px; } .tb-seg button { padding: 8px 10px; font-size: 13px; } }
   .rg-acc { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .rg-ic { font-size: 22px; } .rg-det { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-det b { font-size: 18px; }
@@ -350,6 +362,7 @@ const MENU = [
   { grupo: 'Propietario', items: [
     { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
     { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'creditos', nombre: 'Créditos y adelantos', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'sobrantes', nombre: 'Sobrantes y faltantes', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'cancelaciones', nombre: 'Cancelaciones por cajero', estado: 'listo', permiso: 'empresa', soloDueno: true },
@@ -401,6 +414,7 @@ const ICONOS = {
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   recoger: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="12" r="3"/><path d="M14 9v1M14 14v1M7 9v6"/>',
+  creditos: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4"/>',
   sobrantes: '<path d="M3 12h18"/><path d="M7 8l-4 4 4 4"/><path d="M17 8l4 4-4 4"/><circle cx="12" cy="12" r="2"/>',
   fotoscaja: '<path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/>',
   autorizaciones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M9.5 10l2 2 3.5-4"/>',
@@ -583,7 +597,7 @@ function vistaInicio() {
   $('contenido').querySelectorAll('.modulo').forEach(m => m.onclick = () => ir(m.dataset.v));
   if (S.yo.rol === 'dueno' || S.yo.rol === 'encargado') avisoOpsCaja();
   if (puedo('productos')) avisoBajoCosto();
-  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarTablero(); }
+  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarTablero(); cargarCreditoInicio(); }
 }
 
 // =====================================================================
@@ -708,6 +722,7 @@ function pintarTablero() {
   $('tbAnio').onchange = e => { TB.anio = Number(e.target.value); cargarTablero(); };
   $('tbAct').onclick = e => { e.preventDefault(); cargarTablero(); };
   if ($('tbRec')) { const irR = () => { if (TB.tienda) rgGuardar(RG_TIENDA, TB.tienda); ir('recoger'); }; $('tbRec').onclick = irR; $('tbRec').onkeydown = e => { if (e.key === 'Enter') irR(); }; }
+  pintarCreditoInicio();
 }
 
 // Espacio que usa la base de datos (paso 30)
@@ -5080,7 +5095,7 @@ const horaArchivo = () => new Date().toLocaleTimeString('es-MX', { timeZone: 'Am
 const NOMBRE_TABLA = { productos: 'Productos', ventas: 'Ventas (tickets)', venta_renglones: 'Renglones de venta', turnos: 'Turnos', cortes: 'Cortes',
   existencias: 'Existencias', clientes: 'Clientes', empleados: 'Usuarios', promociones: 'Promociones', kit_componentes: 'Kits (componentes)',
   departamentos: 'Departamentos', proveedores: 'Proveedores', bitacora: 'Bitácora', conteos: 'Conteos de inventario', recepciones: 'Recepciones',
-  traspasos: 'Traspasos', retiros: 'Retiros', gastos: 'Gastos', cancelaciones: 'Cancelaciones' };
+  traspasos: 'Traspasos', cuentas_pagar: 'Créditos por pagar', pagos_proveedor: 'Pagos y adelantos a proveedores', retiros: 'Retiros', gastos: 'Gastos', cancelaciones: 'Cancelaciones' };
 
 // Excel con varias hojas (una por tabla)
 XLSX_MINI.libroVarias = function (hojas) {
@@ -6230,6 +6245,232 @@ async function noChecadores() {
   });
 }
 VISTAS_VENTAS.nomina = () => vistaNomina();
+
+// =====================================================================
+//  CRÉDITOS Y ADELANTOS con proveedores (paso 77, 17 dic) — solo el propietario
+//  Lo que se debe (créditos y pedidos de contado), lo que se adelantó (transferencia o depósito en cajero)
+//  y cuánto hay que juntar para cada entrega. No mueve la caja, los cortes ni el inventario.
+// =====================================================================
+Object.assign(MENSAJES, {
+  falta_proveedor: 'Elige el proveedor.', tipo_no_valido: 'Elige si es crédito o pedido de contado.', monto_no_valido: 'Escribe una cantidad mayor a cero.',
+  falta_fecha: 'Elige la fecha.', fecha_futura: 'La fecha del pago no puede ser después de hoy.', forma_no_valida: 'Elige cómo se pagó.',
+  cuenta_repetida: 'Ese número de orden ya está capturado.', menos_de_lo_pagado: 'La cantidad no puede ser menor a lo que ya se abonó.',
+  cuenta_con_pagos: 'Ya tiene pagos. Primero deshaz el pago.', cuentas_mezcladas: 'Solo se pueden pagar juntas las cuentas de la misma tienda y proveedor.',
+  ya_pagada: 'Ya está pagada.', mas_de_lo_que_falta: 'Es más de lo que falta por pagar. Si mandaste de más, registra la diferencia como adelanto.'
+});
+const CR = { tienda: null, datos: null };
+const CR_FORMA = { efectivo: 'Efectivo', transferencia: 'Transferencia', deposito: 'Depósito en cajero' };
+const crHoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
+const crFecha = iso => { if (!iso) return ''; const f = fDia(iso); return `${DIAS_C[f.dw]} ${f.d} ${MESES_C[f.m - 1]}`; };
+const crCuando = d => d < -1 ? `venció hace ${-d} días` : d === -1 ? 'venció ayer' : d === 0 ? 'hoy' : d === 1 ? 'mañana' : `faltan ${d} días`;
+const crNivel = d => d <= 0 ? 'rojo' : d <= 3 ? 'ambar' : '';
+const crDe = l => (l || []).filter(x => CR.tienda == null || x.tienda_id === CR.tienda);
+const crSuma = (l, k) => l.reduce((s, x) => s + Math.round(Number(x[k] || 0) * 100), 0) / 100;
+const crId = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+const crNombre = p => String(p || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+const crFalta = r => faltaFuncion(r) ? 'Falta instalar el paso 77 en Supabase.' : textoError(r);
+
+async function vistaCreditos(mensaje) {
+  $('contenido').innerHTML = `<h2>Créditos y adelantos</h2>
+    <p class="suave" style="margin-top:-2px">Lo que le debes a tus proveedores, lo que ya adelantaste y cuánto tienes que juntar para cada entrega.
+      Aquí solo se lleva la cuenta: no mueve el dinero de las cajas.</p>
+    <div id="crMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="crCuerpo"><p class="suave">Cargando…</p></div>`;
+  const r = await rpc('creditos_panel');
+  if (S.vista !== 'creditos' || !$('crCuerpo')) return;
+  if (!r || !r.ok) { $('crCuerpo').innerHTML = `<div class="msg err">${esc(crFalta(r))}</div>`; return; }
+  CR.datos = r; pintarCreditos();
+}
+function pintarCreditos() {
+  const r = CR.datos, caja = $('crCuerpo'); if (!r || !caja) return;
+  const ven = crDe(r.vencimientos), debo = crDe(r.cuentas).filter(c => Number(c.falta) > 0), pagadas = crDe(r.cuentas).filter(c => Number(c.falta) <= 0);
+  const pagos = crDe(r.pagos), favor = crSuma(pagos, 'saldo'), total = crSuma(debo, 'falta');
+  const cuenta = c => `<div class="cr-cta"><div><b>${c.tipo === 'contado' ? 'Pedido de contado' : 'Crédito'}${c.referencia ? ' · ' + esc(c.referencia) : ''}</b>
+      ${c.nota ? `<small>${esc(c.nota)}</small>` : ''}${Number(c.pagado) ? `<small>Abonado ${dinero(c.pagado)} de ${dinero(c.monto)}</small>` : ''}</div>
+      <div class="cr-der"><b>${dinero(c.falta)}</b><span><button class="sec chico" data-cre="${c.id}">Corregir</button> <button class="sec chico" data-crp="${c.id}">Pagar</button></span></div></div>`;
+  caja.innerHTML = `
+    <div class="tb-seg" role="group" aria-label="Sucursal" style="width:fit-content;max-width:100%;margin-bottom:12px">
+      <button data-crt="" class="${CR.tienda == null ? 'sel' : ''}">Las dos tiendas</button>
+      ${r.tiendas.map(t => `<button data-crt="${t.id}" class="${CR.tienda === t.id ? 'sel' : ''}">${esc(t.nombre)}</button>`).join('')}</div>
+    <div class="tb-tarjetas">
+      <div class="tb-t"><small>Debes en total</small><b>${dinero(total)}</b><span>${debo.length} cuenta${debo.length === 1 ? '' : 's'} por pagar</span></div>
+      <div class="tb-t"><small>Adelantos a tu favor</small><b>${dinero(favor)}</b><span>${favor ? 'Se descuentan de lo que vence primero' : 'No tienes adelantos sin usar'}</span></div></div>
+    <div class="cr-botones"><button id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button></div>
+    <div id="crForm"></div>
+    <h3 style="margin-top:20px">Próximos pagos</h3>
+    ${ven.length ? ven.map((v, i) => `<div class="tarjeta cr-ven ${crNivel(v.dias)}">
+      <div class="tb-tit"><h3>${esc(crFecha(v.vence))} <span class="cr-etq ${crNivel(v.dias)}">${crCuando(v.dias)}</span></h3><span class="suave">${esc(v.tienda)} · ${esc(crNombre(v.proveedor))}</span></div>
+      <div class="cr-cuenta">
+        ${Number(v.contado) ? `<div><span>Pedido de contado</span><span>${dinero(v.contado)}</span></div>` : ''}
+        ${Number(v.credito) ? `<div><span>Créditos que vencen</span><span>${dinero(v.credito)}</span></div>` : ''}
+        ${Number(v.adelanto) ? `<div><span>Adelantos</span><span>− ${dinero(v.adelanto)}</span></div>` : ''}
+        <div class="tot"><span>${Number(v.por_juntar) ? 'Te falta juntar' : 'Cubierto con tus adelantos'}</span><span>${dinero(v.por_juntar)}</span></div></div>
+      ${debo.filter(c => c.vence === v.vence && c.tienda_id === v.tienda_id && c.proveedor_id === v.proveedor_id).map(cuenta).join('')}
+      <div class="pie"><button class="verde" data-crv="${i}">${v.cuentas > 1 ? `Pagar las ${v.cuentas}` : 'Registrar pago'}</button></div></div>`).join('')
+      : '<div class="msg ok">No debes nada. 👍</div>'}
+    <h3 style="margin-top:20px">Pagos y adelantos (últimos 60 días)</h3>
+    ${pagos.length ? pagos.map(g => `<div class="tarjeta cr-pago"><div class="cr-cta" style="border:0;padding:0"><div><b>${g.adelanto ? 'Adelanto' : 'Pago'} · ${CR_FORMA[g.forma] || esc(g.forma)}</b>
+        <small>${esc(crFecha(g.fecha))} · ${esc(g.tienda)} · ${esc(crNombre(g.proveedor))}${g.referencia ? ' · Ref. ' + esc(g.referencia) : ''}</small>
+        ${(g.usos || []).map(u => `<small>→ ${u.tipo === 'contado' ? 'Pedido' : 'Crédito'}${u.referencia ? ' ' + esc(u.referencia) : ''} (${esc(crFecha(u.vence))}): ${dinero(u.monto)}</small>`).join('')}
+        ${Number(g.saldo) ? `<small style="color:var(--verde);font-weight:700">A favor: ${dinero(g.saldo)}</small>` : ''}${g.nota ? `<small>${esc(g.nota)}</small>` : ''}</div>
+        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> ` : ''}<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button></span></div></div></div>`).join('')
+      : '<p class="suave">Todavía no hay pagos registrados.</p>'}
+    ${pagadas.length ? `<details style="margin-top:14px"><summary><b>Cuentas ya pagadas (${pagadas.length})</b></summary>
+      ${pagadas.slice().reverse().map(c => `<div class="cr-cta"><div><b>${c.tipo === 'contado' ? 'Pedido de contado' : 'Crédito'}${c.referencia ? ' · ' + esc(c.referencia) : ''}</b><small>${esc(c.tienda)} · vencía ${esc(crFecha(c.vence))}</small></div><div class="cr-der"><b>${dinero(c.monto)}</b></div></div>`).join('')}</details>` : ''}
+    <p class="suave" style="font-size:12px;margin-top:16px">Te llega un aviso al celular a las 7 de la mañana: 3 días antes, 1 día antes, el mismo día y, si ya venció, todos los días hasta que registres el pago.</p>`;
+  caja.querySelectorAll('[data-crt]').forEach(b => b.onclick = () => { CR.tienda = b.dataset.crt ? Number(b.dataset.crt) : null; pintarCreditos(); });
+  $('crNuevoA').onclick = () => formAdelanto();
+  $('crNuevoC').onclick = () => formCuenta(null);
+  const busca = id => r.cuentas.find(c => c.id === id);
+  caja.querySelectorAll('[data-cre]').forEach(b => b.onclick = () => formCuenta(busca(b.dataset.cre)));
+  caja.querySelectorAll('[data-crp]').forEach(b => b.onclick = () => formPagar([busca(b.dataset.crp)]));
+  caja.querySelectorAll('[data-crv]').forEach(b => b.onclick = () => { const v = ven[+b.dataset.crv];
+    formPagar(debo.filter(c => c.vence === v.vence && c.tienda_id === v.tienda_id && c.proveedor_id === v.proveedor_id)); });
+  caja.querySelectorAll('[data-crf]').forEach(b => b.onclick = () => verComprobante(r.pagos.find(g => g.id === b.dataset.crf)));
+  caja.querySelectorAll('[data-crq]').forEach(b => b.onclick = () => quitarPagoProv(r.pagos.find(g => g.id === b.dataset.crq)));
+}
+function crAbrir(html) {
+  $('crForm').innerHTML = `<div class="tarjeta cr-form">${html}</div>`;
+  $('crForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if ($('cfNo')) $('cfNo').onclick = () => { $('crForm').innerHTML = ''; };
+}
+const crOpTiendas = sel => CR.datos.tiendas.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('');
+const crOpProv = sel => CR.datos.proveedores.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(crNombre(p.nombre))}</option>`).join('');
+const crOpForma = sel => Object.entries(CR_FORMA).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+const crFoto = '<div><label>Foto del comprobante (opcional)</label><input type="file" id="cfFoto" accept="image/*"></div>';
+
+// Crédito o pedido de contado: alta y corrección
+function formCuenta(c) {
+  const id = c ? c.id : crId();
+  crAbrir(`<h3>${c ? 'Corregir cuenta' : 'Crédito o pedido nuevo'}</h3><div class="rej2">
+      <div><label>¿Qué es?</label><select id="cfTipo"><option value="credito">Crédito (vence después)</option><option value="contado" ${c && c.tipo === 'contado' ? 'selected' : ''}>Pedido de contado (se paga al llegar)</option></select></div>
+      <div><label>Tienda</label><select id="cfTienda">${crOpTiendas(c ? c.tienda_id : CR.tienda || CR.datos.tiendas[0].id)}</select></div>
+      <div><label>Proveedor</label><select id="cfProv">${crOpProv(c && c.proveedor_id)}</select></div>
+      <div><label>Cantidad</label><input id="cfMonto" inputmode="decimal" placeholder="0.00" value="${c ? Number(c.monto).toFixed(2) : ''}"></div>
+      <div><label id="cfVenceL"></label><input type="date" id="cfVence" value="${c ? c.vence : ''}"></div>
+      <div><label>Número de orden (opcional)</label><input id="cfRef" value="${esc(c && c.referencia || '')}"></div></div>
+      <label>Nota (opcional)</label><input id="cfNota" value="${esc(c && c.nota || '')}">
+      <div id="cfMsg"></div><div class="pie">${c && !Number(c.pagado) ? '<button class="rojo" id="cfBorrar" style="margin-right:auto">Borrar</button>' : ''}<button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar</button></div>`);
+  const eti = () => { $('cfVenceL').textContent = $('cfTipo').value === 'contado' ? 'Día de la entrega' : 'Fecha en que vence'; }; eti(); $('cfTipo').onchange = eti;
+  $('cfOk').onclick = async () => {
+    const monto = num($('cfMonto').value);
+    if (!(monto > 0)) { msg('cfMsg', MENSAJES.monto_no_valido); return; }
+    if (!$('cfVence').value) { msg('cfMsg', MENSAJES.falta_fecha); return; }
+    $('cfOk').disabled = true;
+    const r = await rpc('guardar_cuenta_pagar', { p_id: id, p_tienda: Number($('cfTienda').value), p_proveedor: $('cfProv').value, p_tipo: $('cfTipo').value, p_referencia: $('cfRef').value,
+      p_monto: monto, p_vence: $('cfVence').value, p_fecha_compra: c ? c.fecha_compra : crHoy(), p_nota: $('cfNota').value });
+    if (!r || !r.ok) { $('cfOk').disabled = false; msg('cfMsg', esc(crFalta(r))); return; }
+    vistaCreditos(c ? 'Cuenta corregida.' : 'Cuenta guardada.');
+  };
+  if ($('cfBorrar')) $('cfBorrar').onclick = async () => {
+    if (!confirm(`¿Borrar esta cuenta de ${dinero(c.monto)}? Ya no te va a avisar.`)) return;
+    const r = await rpc('borrar_cuenta_pagar', { p_id: c.id });
+    if (!r || !r.ok) { msg('cfMsg', esc(crFalta(r))); return; }
+    vistaCreditos('Cuenta borrada.');
+  };
+}
+
+// Foto del comprobante: hasta 1400 px para que se lea; va al almacén privado "comprobantes"
+async function subirComprobante(id) {
+  const a = $('cfFoto') && $('cfFoto').files[0]; if (!a) return null;
+  const img = await createImageBitmap(a), f = Math.min(1, 1400 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82)), ruta = `${id}/${Date.now()}.jpg`;
+  const { error } = await sb.storage.from('comprobantes').upload(ruta, blob, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  return ruta;
+}
+async function verComprobante(g) {
+  const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(g.foto, 600);
+  if (error || !data) { msg('crMsg', 'No se pudo abrir la foto. Revisa el internet.'); return; }
+  verFotoCaja(encodeURIComponent(data.signedUrl));
+}
+// Guarda un pago con su foto. Si la foto no sube, pregunta antes de seguir sin ella.
+async function crGuardarPago(id, llamar) {
+  $('cfOk').disabled = true; msg('cfMsg', 'Guardando…', 'aviso');
+  let foto = null;
+  try { foto = await subirComprobante(id); } catch (e) {
+    console.error(e);
+    if (!confirm('No se pudo subir la foto. ¿Guardar sin la foto?')) { $('cfOk').disabled = false; msg('cfMsg', ''); return null; }
+  }
+  const r = await llamar(foto);
+  if (!r || !r.ok) { $('cfOk').disabled = false; msg('cfMsg', esc(crFalta(r))); return null; }
+  return r;
+}
+
+function formAdelanto() {
+  const id = crId();
+  crAbrir(`<h3>Registrar adelanto</h3><p class="suave" style="margin-top:-4px">Lo que depositaste o transferiste antes de la entrega.</p><div class="rej2">
+      <div><label>Cantidad</label><input id="cfMonto" inputmode="decimal" placeholder="0.00"></div>
+      <div><label>¿Cómo lo mandaste?</label><select id="cfForma">${crOpForma('deposito')}</select></div>
+      <div><label>Tienda</label><select id="cfTienda">${crOpTiendas(CR.tienda || CR.datos.tiendas[0].id)}</select></div>
+      <div><label>Proveedor</label><select id="cfProv">${crOpProv()}</select></div>
+      <div><label>Fecha</label><input type="date" id="cfFecha" max="${crHoy()}" value="${crHoy()}"></div>
+      <div><label>Referencia o folio (opcional)</label><input id="cfRef"></div></div>${crFoto}
+      <div id="cfMsg"></div><div class="pie"><button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar adelanto</button></div>`);
+  $('cfOk').onclick = async () => {
+    const monto = num($('cfMonto').value); if (!(monto > 0)) { msg('cfMsg', MENSAJES.monto_no_valido); return; }
+    const r = await crGuardarPago(id, foto => rpc('registrar_adelanto', { p_id: id, p_tienda: Number($('cfTienda').value), p_proveedor: $('cfProv').value, p_forma: $('cfForma').value,
+      p_monto: monto, p_fecha: $('cfFecha').value || null, p_referencia: $('cfRef').value, p_foto: foto }));
+    if (r) vistaCreditos(`Adelanto de ${dinero(monto)} guardado. Ya se descontó de lo que te falta juntar.`);
+  };
+}
+
+function formPagar(cs) {
+  const id = crId(), falta = crSuma(cs, 'falta'), c0 = cs[0];
+  const favor = crSuma(CR.datos.pagos.filter(g => g.tienda_id === c0.tienda_id && g.proveedor_id === c0.proveedor_id), 'saldo'), usa = Math.min(favor, falta);
+  const resto = () => Math.round((falta - ($('cfUsa') && $('cfUsa').checked ? usa : 0)) * 100) / 100;
+  crAbrir(`<h3>Registrar pago</h3><p class="suave" style="margin-top:-4px">${esc(c0.tienda)} · ${esc(crNombre(c0.proveedor))} · ${cs.length === 1 ? esc(c0.referencia || (c0.tipo === 'contado' ? 'Pedido de contado' : 'Crédito')) : cs.length + ' cuentas'}</p>
+      <div class="cr-cuenta"><div><span>Por pagar</span><span>${dinero(falta)}</span></div></div>
+      ${usa ? `<label style="display:flex;gap:8px;align-items:center;color:var(--texto)"><input type="checkbox" id="cfUsa" checked style="width:20px;height:20px"> Usar ${dinero(usa)} de tus adelantos</label>` : ''}
+      <div class="rej2"><div><label>Pagas ahora</label><input id="cfMonto" inputmode="decimal"></div>
+      <div><label>¿Cómo lo pagaste?</label><select id="cfForma">${crOpForma('efectivo')}</select></div>
+      <div><label>Fecha</label><input type="date" id="cfFecha" max="${crHoy()}" value="${crHoy()}"></div>
+      <div><label>Referencia (opcional)</label><input id="cfRef"></div></div>${crFoto}
+      <p class="suave" id="cfQueda"></p><div id="cfMsg"></div><div class="pie"><button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar pago</button></div>`);
+  const queda = () => { const q = Math.round((resto() - num($('cfMonto').value)) * 100) / 100;
+    $('cfQueda').innerHTML = q > 0 ? `Es un abono: te quedarían por pagar <b>${dinero(q)}</b>.` : q < 0 ? `<b style="color:var(--rojo)">Son ${dinero(-q)} de más.</b>` : 'Con esto queda pagado.'; };
+  const poner = () => { $('cfMonto').value = resto().toFixed(2); queda(); }; poner();
+  $('cfMonto').oninput = queda; if ($('cfUsa')) $('cfUsa').onchange = poner;
+  $('cfOk').onclick = async () => {
+    const monto = num($('cfMonto').value), conAd = !!($('cfUsa') && $('cfUsa').checked);
+    if (monto < 0 || (!monto && !conAd)) { msg('cfMsg', MENSAJES.monto_no_valido); return; }
+    if (monto > resto()) { msg('cfMsg', MENSAJES.mas_de_lo_que_falta); return; }
+    const r = await crGuardarPago(id, foto => rpc('pagar_cuentas', { p_id: id, p_cuentas: cs.map(c => c.id), p_usar_adelantos: conAd, p_monto: monto, p_forma: $('cfForma').value,
+      p_fecha: $('cfFecha').value || null, p_referencia: $('cfRef').value, p_foto: foto }));
+    if (r) vistaCreditos(Number(r.falta) > 0 ? `Abono guardado. Te faltan ${dinero(r.falta)}.` : 'Pago guardado: ya quedó pagado.');
+  };
+}
+async function quitarPagoProv(g) {
+  const usos = (g.usos || []).length, soltar = g.adelanto && usos;
+  if (!confirm(soltar ? `¿Regresar el adelanto de ${dinero(g.monto)} a tu favor? Las cuentas que cubrió vuelven a quedar por pagar.`
+    : g.adelanto ? `¿Borrar el adelanto de ${dinero(g.monto)}?` : `¿Deshacer el pago de ${dinero(g.monto)}? Las cuentas vuelven a quedar por pagar.`)) return;
+  const r = await rpc('quitar_pago_proveedor', { p_id: g.id, p_borrar: !soltar });
+  if (!r || !r.ok) { msg('crMsg', esc(crFalta(r))); return; }
+  if (!soltar && r.foto) sb.storage.from('comprobantes').remove([r.foto]).catch(() => {});
+  vistaCreditos(soltar ? 'El adelanto quedó otra vez a tu favor.' : g.adelanto ? 'Adelanto borrado.' : 'Pago deshecho.');
+}
+
+// Tarjeta del Inicio: va junto a "Por recoger" y respeta el filtro de sucursal
+async function cargarCreditoInicio() {
+  const r = await rpc('creditos_panel'); if (!r || !r.ok || !r.vencimientos) return;
+  CR.inicio = r; pintarCreditoInicio();
+}
+function pintarCreditoInicio() {
+  const r = CR.inicio, lugar = $('tbInicio') && $('tbInicio').querySelector('.tb-tarjetas'); if (!r || !lugar) return;
+  if ($('tbCred')) $('tbCred').remove();
+  const ven = r.vencimientos.filter(v => TB.tienda == null || v.tienda_id === TB.tienda); if (!ven.length) return;
+  const p = ven[0], mismo = ven.filter(v => v.vence === p.vence), n = crNivel(p.dias), d = document.createElement('div');
+  d.className = 'tb-t cr-ini ' + n; d.id = 'tbCred'; d.setAttribute('role', 'button'); d.tabIndex = 0;
+  d.innerHTML = `<small>Créditos por pagar</small><b>${dinero(crSuma(ven, 'total'))}</b>
+    <span><b class="cr-sig">${esc(crFecha(p.vence))}: ${dinero(crSuma(mismo, 'total'))}</b> · ${crCuando(p.dias)}</span>
+    ${crSuma(mismo, 'adelanto') ? `<span>Te falta juntar ${dinero(crSuma(mismo, 'por_juntar'))}</span>` : ''}<span style="font-weight:700">Ver créditos →</span>`;
+  const abrir = () => { CR.tienda = TB.tienda; ir('creditos'); };
+  d.onclick = abrir; d.onkeydown = e => { if (e.key === 'Enter') abrir(); };
+  lugar.appendChild(d);
+}
+Object.assign(VISTAS_VENTAS, { creditos: () => vistaCreditos() });
+
 
 iniciar();
 </script>
