@@ -266,3 +266,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   la primera vez descarga ~40 MB de staticimgly.com), centra el producto en un cuadro blanco de 480 px y deja elegir "Usar sin fondo" o
   "Dejar la original". Si falla (sin internet, no encuentra el producto) sube la original. La subida de fotos en grupo no cambió.
   Licencia de la librería: AGPL-3.0 (uso interno del propietario, sin modificarla).
+- App de Android del panel (17 dic, rama android-panel; carpeta `android-panel/`, Capacitor 9, va con el paso 79 en Supabase):
+  APK `mx.modelorama.panel` que abre https://caja-modelorama-sanjose.netlify.app/panel.html (server.url; sin internet muestra
+  www/sin-internet.html). Workflow `.github/workflows/panel-android.yml` (cambios en android-panel/ en main o ramas `android-*`):
+  arma la APK firmada con `android/app/panel.keystore` (firma fija para instalar encima) y versionCode = número de corrida; la deja
+  en la rama `panel-apk` (sin historial) → github.com/cpjosecanche-code/caja-windows/raw/panel-apk/Panel-Modelorama.apk.
+  NO crea Releases (los Releases son del programa de Windows). Firebase: proyecto panel-modelorama, `android/app/google-services.json`.
+  Nativo: canal "autorizaciones" (prioridad alta) e ícono `ic_stat_aviso` (MainActivity), ligas intent:// (DMSS) las abre Android,
+  complemento `Descargas` (guarda Excel/fotos en Descargas y los abre). Panel: `APP`/`PUSH_APP`/`DESC_APP` (junto a `sb`),
+  `pintarAvisosApp`, `renovarAvisosApp` (al entrar), clic en ligas de descarga → `guardarEnCelular`; en la app no se registra sw.js.
+  Nube (paso 79): `suscripciones_push.tipo` 'web'|'fcm', endpoint 'fcm:<token>', `push_suscribir_fcm`; la función `avisos`
+  manda por FCM API v1 con el secreto `FCM_CUENTA` (json de la cuenta de servicio). En la app no funcionan imprimir ni "Punto de venta".
