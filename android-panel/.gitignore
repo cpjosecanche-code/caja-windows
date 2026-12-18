@@ -1,0 +1,3 @@
+node_modules/
+# la raíz del repo ignora "app/" (lo arma el programa de Windows); aquí sí se necesita
+!android/app/

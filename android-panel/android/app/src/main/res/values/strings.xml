@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Panel Modelorama</string>
+    <string name="title_activity_main">Panel Modelorama</string>
+    <string name="package_name">mx.modelorama.panel</string>
+    <string name="custom_url_scheme">mx.modelorama.panel</string>
+</resources>

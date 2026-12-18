@@ -1,0 +1,14 @@
+{
+  "appId": "mx.modelorama.panel",
+  "appName": "Panel Modelorama",
+  "webDir": "www",
+  "server": {
+    "url": "https://caja-modelorama-sanjose.netlify.app/panel.html",
+    "allowNavigation": ["caja-modelorama-sanjose.netlify.app", "jzcmrayjrasehkqjuqbw.supabase.co"],
+    "errorPath": "sin-internet.html"
+  },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+  }
+}

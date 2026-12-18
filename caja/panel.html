@@ -314,6 +314,12 @@ const SUPABASE_URL = 'https://jzcmrayjrasehkqjuqbw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_1r7ml7Uw9-tWAV2pSwNUUw_9Xihgqvq';
 // Sesión compartida con promociones.html y aparte de la caja (no la cierra)
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'modelorama-panel' } });
+// ¿Está abierto dentro de la app de Android (android-panel/)? Ver "App de Android del panel" más abajo.
+const APP = (() => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } })();
+const complementoApp = n => { try { return (Capacitor.Plugins && Capacitor.Plugins[n]) || Capacitor.registerPlugin(n); } catch (e) { return null; } };
+const PUSH_APP = APP ? complementoApp('PushNotifications') : null;
+const DESC_APP = APP ? complementoApp('Descargas') : null;
+const TOKEN_APP = 'panel-fcm';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -550,6 +556,7 @@ async function entrarAlPanel(nuevaEntrada) {
   }
   S.yo = { nombre: r.nombre, rol: r.rol }; S.permisos = r.permisos || [];
   const pe = await rpc('pendientes_panel'); guardarAvisos(pe);
+  if (APP) renovarAvisosApp();
   if (nuevaEntrada) rpc('registrar_entrada', { p_pantalla: 'panel' });
   $('vLogin').classList.add('oculto'); $('vApp').classList.remove('oculto'); $('btnSalir').classList.remove('oculto');
   $('btnMenu').classList.remove('oculto');
@@ -5363,8 +5370,64 @@ Object.assign(MENSAJES, {
 const TIPO_AUT = { entrada: 'Entrada de efectivo', fondo_menor: 'Abrir con menos fondo', mayoreo: 'Venta de mayoreo', cancelacion: 'Cancelación',
   pago_proveedor: 'Pago a proveedor', gasto: 'Gasto', retiro: 'Retiro voluntario' };
 const AU = { timer: null, firma: '', instalar: null };
+
+// ---------- App de Android del panel (carpeta android-panel/ del repositorio, Capacitor) ----------
+// Abre este mismo panel de Netlify. Los avisos llegan por Firebase (paso 79: push_suscribir_fcm) en vez de Web Push,
+// y los archivos (Excel, fotos) se guardan en Descargas con el complemento nativo "Descargas".
+// (APP, PUSH_APP, DESC_APP y TOKEN_APP están arriba, junto a la conexión con Supabase)
+function tokenApp() {
+  return new Promise(async (ok, mal) => {
+    const hs = [];
+    const fin = () => { clearTimeout(t); hs.forEach(h => { try { h.remove(); } catch (e) {} }); };
+    const t = setTimeout(() => { fin(); mal(new Error('Firebase no contestó. Revisa el internet y vuelve a intentar.')); }, 20000);
+    try {
+      hs.push(await PUSH_APP.addListener('registration', x => { fin(); ok(x.value); }));
+      hs.push(await PUSH_APP.addListener('registrationError', e => { fin(); mal(new Error((e && e.error) || 'Firebase rechazó el registro')); }));
+      await PUSH_APP.register();
+    } catch (e) { fin(); mal(e); }
+  });
+}
+async function suscribirApp(token) {
+  const g = await rpc('push_suscribir_fcm', { p_token: token, p_dispositivo: 'App Android · ' + navigator.userAgent.slice(0, 160) });
+  if (faltaFuncion(g)) return { ok: false, texto: 'Falta instalar el paso 79 en Supabase (avisos por Firebase).' };
+  if (!g || g.ok === false) return { ok: false, texto: textoError(g) };
+  try { localStorage.setItem(TOKEN_APP, token); } catch (e) {}
+  return { ok: true };
+}
+// Al entrar: si los avisos ya estaban prendidos, vuelve a mandar el token (Firebase a veces lo cambia).
+async function renovarAvisosApp() {
+  try {
+    if (!PUSH_APP || !localStorage.getItem(TOKEN_APP) || (S.yo && S.yo.rol !== 'dueno')) return;
+    const p = await PUSH_APP.checkPermissions();
+    if (p.receive !== 'granted') return;
+    const t = await tokenApp();
+    if (t && t !== localStorage.getItem(TOKEN_APP)) await suscribirApp(t);
+  } catch (e) {}
+}
+if (PUSH_APP) {
+  // Al tocar el aviso: abre la pantalla que dice el aviso (casi siempre Autorizaciones)
+  PUSH_APP.addListener('pushNotificationActionPerformed', a => {
+    const u = String((a && a.notification && a.notification.data && a.notification.data.url) || 'panel.html#autorizaciones');
+    const v = u.split('#')[1]; if (v) location.hash = v;
+  });
+}
+async function guardarEnCelular(url, nombre) {
+  try {
+    const blob = await (await fetch(url)).blob();
+    const base64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
+    await DESC_APP.guardar({ nombre, tipo: blob.type || 'application/octet-stream', base64 });
+  } catch (e) { alert('No se pudo guardar el archivo en el celular: ' + (e.message || e)); }
+}
+// Dentro de la app no hay Chrome que descargue: toda liga de descarga (Excel, plantillas, fotos) se guarda en Descargas.
+if (DESC_APP) document.addEventListener('click', e => {
+  const a = e.target && e.target.closest ? e.target.closest('a') : null; if (!a) return;
+  const href = a.getAttribute('href') || '', m = href.match(/[?&]download=([^&]+)/);
+  if (!a.hasAttribute('download') && !m) return;
+  e.preventDefault();
+  guardarEnCelular(a.href, a.getAttribute('download') || (m ? decodeURIComponent(m[1]) : 'archivo'));
+}, true);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); AU.instalar = e; if (S.vista === 'autorizaciones') pintarAvisosCelular(); });
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!APP && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Al tocar una notificación con el panel abierto, cambia la dirección (#autorizaciones)
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (S.yo && v && v !== S.vista && buscarItem(v) && veo(buscarItem(v))) ir(v); });
 const haceCuanto = f => { const m = Math.max(0, Math.round((Date.now() - new Date(f)) / 60000)); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : fechaHora(f); };
@@ -5438,8 +5501,52 @@ function base64AUint8(b64) {
 async function suscripcionActual() {
   try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (e) { return null; }
 }
+async function pintarAvisosApp(mensaje) {
+  let permiso = 'prompt'; try { permiso = (await PUSH_APP.checkPermissions()).receive; } catch (e) {}
+  let token = null; try { token = localStorage.getItem(TOKEN_APP); } catch (e) {}
+  const activas = !!token && permiso === 'granted';
+  const r = AU.datos || {};
+  $('auCel').innerHTML = `<div class="tarjeta" style="margin-top:18px">
+    <h3 style="margin-top:0">📱 Notificaciones en este celular (app)</h3>
+    ${mensaje || ''}
+    ${permiso === 'denied' ? `<div class="msg err">Las notificaciones de la app están <b>bloqueadas</b>. En el celular: Ajustes → Aplicaciones → <b>Panel Modelorama</b> →
+        Notificaciones → Permitir. Luego vuelve a tocar Activar.</div>`
+      : activas ? '<div class="msg ok">Activadas en este celular. Te avisa aunque la app esté cerrada.</div>'
+      : '<p>Actívalas para que te llegue un aviso cada vez que una caja pida autorización.</p>'}
+    <p class="suave" style="margin:6px 0">${r.celulares ? `Celulares con avisos: <b>${r.celulares}</b>.` : 'Todavía no hay ningún celular con avisos.'}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      ${!activas ? '<button class="verde" id="auActivar">🔔 Activar notificaciones</button>' : ''}
+      ${activas ? '<button class="sec" id="auProbar">Mandar una prueba</button><button class="sec" id="auQuitar">Desactivar en este celular</button>' : ''}
+    </div>
+    <p class="suave" style="margin-bottom:0">Si no te llegan con la pantalla apagada: Ajustes → Aplicaciones → Panel Modelorama → Batería → <b>Sin restricciones</b>.</p>
+  </div>`;
+  if ($('auActivar')) $('auActivar').onclick = async () => {
+    const aviso = t => pintarAvisosApp(`<div class="msg err">${t}</div>`);
+    try {
+      const p = await PUSH_APP.requestPermissions();
+      if (p.receive !== 'granted') { aviso('No diste permiso de notificaciones. Toca Activar otra vez y elige <b>Permitir</b>.'); return; }
+      const g = await suscribirApp(await tokenApp());
+      if (!g.ok) { aviso(g.texto); return; }
+      AU.firma = ''; await cargarAutorizaciones();
+      const q = await rpc('push_probar');
+      pintarAvisosApp(`<div class="msg ok">¡Listo! Te mandé una notificación de prueba.${q && q.ultimo_error ? `<br><small>Último error: ${esc(q.ultimo_error)}</small>` : ''}</div>`);
+    } catch (e) { aviso('No se pudo activar: ' + esc(e.message || e)); }
+  };
+  if ($('auProbar')) $('auProbar').onclick = async () => {
+    const g = await rpc('push_probar');
+    pintarAvisosApp(g && g.ok !== false ? `<div class="msg ok">Prueba enviada: en unos segundos te debe llegar una notificación.
+      ${g.ultimo_error ? `<br><small>Último error: ${esc(g.ultimo_error)}</small>` : ''}</div>` : `<div class="msg err">${textoError(g)}</div>`);
+  };
+  if ($('auQuitar')) $('auQuitar').onclick = async () => {
+    await rpc('push_quitar', { p_endpoint: 'fcm:' + token });
+    try { await PUSH_APP.unregister(); } catch (e) {}
+    try { localStorage.removeItem(TOKEN_APP); } catch (e) {}
+    AU.firma = ''; await cargarAutorizaciones(); pintarAvisosApp('<div class="msg aviso">Desactivadas en este celular.</div>');
+  };
+}
 async function pintarAvisosCelular(mensaje) {
   if (!$('auCel')) return;
+  if (APP) return pintarAvisosApp(mensaje);
   const soporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const sub = soporta ? await suscripcionActual() : null;
   const r = AU.datos || {};

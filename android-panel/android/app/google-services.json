@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "964041544717",
+    "project_id": "panel-modelorama",
+    "storage_bucket": "panel-modelorama.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:964041544717:android:0ae7d87fd1f5b42c717144",
+        "android_client_info": {
+          "package_name": "mx.modelorama.panel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_jz7KuG-osF9wmMzBWzTRe03QQb5k4-0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
