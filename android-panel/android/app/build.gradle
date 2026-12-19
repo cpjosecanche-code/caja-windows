@@ -23,13 +23,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Firma fija (panel.keystore): así cada APK nueva se instala encima de la anterior sin borrar la sesión.
+    // Firma: la llave NO está en el repositorio (es público). GitHub Actions la arma desde los secretos
+    // PANEL_KEYSTORE_B64 y PANEL_KEYSTORE_CLAVE y pasa aquí la ruta y la contraseña. Misma llave siempre =
+    // cada APK nueva se instala encima sin borrar la sesión. Llave de dic 2026 (la del repo quedó retirada).
     signingConfigs {
         panel {
-            storeFile file('panel.keystore')
-            storePassword 'modelorama-panel'
-            keyAlias 'panel'
-            keyPassword 'modelorama-panel'
+            def llave = System.getenv("PANEL_KEYSTORE")
+            if (llave) {
+                storeFile file(llave)
+                storePassword System.getenv("PANEL_KEYSTORE_CLAVE")
+                keyAlias 'panel'
+                keyPassword System.getenv("PANEL_KEYSTORE_CLAVE")
+            }
         }
     }
     buildTypes {

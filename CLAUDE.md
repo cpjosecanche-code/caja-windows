@@ -279,7 +279,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - App de Android del panel (17 dic, rama android-panel; carpeta `android-panel/`, Capacitor 9, va con el paso 79 en Supabase):
   APK `mx.modelorama.panel` que abre https://caja-modelorama-sanjose.netlify.app/panel.html (server.url; sin internet muestra
   www/sin-internet.html). Workflow `.github/workflows/panel-android.yml` (cambios en android-panel/ en main o ramas `android-*`):
-  arma la APK firmada con `android/app/panel.keystore` (firma fija para instalar encima) y versionCode = número de corrida; la deja
+  arma la APK firmada con la llave de los secretos `PANEL_KEYSTORE_B64` / `PANEL_KEYSTORE_CLAVE` (firma fija para instalar encima;
+  desde el 19 dic 2026 la llave NO está en el repo: la vieja `panel.keystore` quedó pública y se retiró; huella nueva SHA-256 82:DD:A0:06…) y versionCode = número de corrida; la deja
   en la rama `panel-apk` (sin historial) → github.com/cpjosecanche-code/caja-windows/raw/panel-apk/Panel-Modelorama.apk.
   NO crea Releases (los Releases son del programa de Windows). Firebase: proyecto panel-modelorama, `android/app/google-services.json`.
   Nativo: canal "autorizaciones" (prioridad alta) e ícono `ic_stat_aviso` (MainActivity), ligas intent:// (DMSS) las abre Android,

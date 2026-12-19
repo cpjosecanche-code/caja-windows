@@ -33,14 +33,32 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
       - run: npx cap sync android
+      # La llave de firma vive en los secretos del repositorio (Settings → Secrets and variables → Actions),
+      # nunca en el código. Sin los secretos NO se arma la APK (una firmada con otra llave no se instalaría encima).
+      - name: Preparar la llave de firma
+        env:
+          LLAVE_B64: ${{ secrets.PANEL_KEYSTORE_B64 }}
+          LLAVE_CLAVE: ${{ secrets.PANEL_KEYSTORE_CLAVE }}
+        run: |
+          if [ -z "$LLAVE_B64" ] || [ -z "$LLAVE_CLAVE" ]; then
+            echo "::error::Faltan los secretos PANEL_KEYSTORE_B64 y PANEL_KEYSTORE_CLAVE"; exit 1
+          fi
+          echo "$LLAVE_B64" | base64 -d > "$RUNNER_TEMP/panel.jks"
+          keytool -list -keystore "$RUNNER_TEMP/panel.jks" -storepass "$LLAVE_CLAVE" -alias panel > /dev/null
       - name: Armar la APK
         working-directory: android-panel/android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          PANEL_KEYSTORE: ${{ runner.temp }}/panel.jks
+          PANEL_KEYSTORE_CLAVE: ${{ secrets.PANEL_KEYSTORE_CLAVE }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Panel-Modelorama.apk"
+          rm -f "$PANEL_KEYSTORE"
+          # Que la APK salga con la llave nueva (huella SHA-256 82:DD:A0:06…), no con la vieja del repo (2C:A6:C5:C3…)
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$GITHUB_WORKSPACE/Panel-Modelorama.apk" | tee /tmp/firma.txt
+          grep -qi "82dda00600901a05" /tmp/firma.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Panel-Modelorama-${{ github.run_number }}
