@@ -294,6 +294,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Pruebas: `pruebas/no_se_guardo.py` 22/22 (con la 1.14.1 falla), `operaciones_atoradas.py` 9/9, `tickets_anteriores.py` 16/16,
   `probar-base.js` 16, venta_local 22/22, premio_modelo 31/31, subida_trabada 8/8, situaciones_dificiles --rapido 47/47, efectivo_absurdo 7/7,
   paquete_b 28/28, paquete_c 28/28, paquete_d 30/30, reinicio 19/19, codigo_retiros 16/16.
+- Resumen ejecutivo (19 dic, solo caja/panel.html + paso 81 en Supabase, ya instalado; se publicó junto con la 1.15.0): arriba del Inicio del
+  propietario (`#reInicio`, `cargarResumen` / `pintarResumen`, filtro en `resumen-filtro`: Hoy, Esta semana, 7 días, Este mes, Mes pasado, Fechas…;
+  Las dos / cada tienda). `resumen_ejecutivo(desde, hasta, tienda)` (solo `es_dueno()`, solo lectura; `_re_periodo` interna sin permiso para nadie):
+  8 tarjetas con confianza REAL/ESTIMADO/INCOMPLETO (ventas, utilidad bruta con el costo guardado en cada renglón, gastos de caja + comisión,
+  utilidad neta estimada, flujo de efectivo, dinero disponible hoy por partes, valor del inventario hoy, cuentas por pagar), comparación con el
+  periodo anterior del mismo largo (null si no hay ventas después del reinicio), reparto por tienda y alertas de datos (negativos, sin costo,
+  vencidos, sin conteo en 8 días). Ventas, costo, tickets, comisión y gastos dan IGUAL que `rep_estadisticas` (comprobado 13–19 dic).
+  Origen: propuesta de ChatGPT de un "panel gerencial" de 9 secciones; lo demás (productos, inventario, caja, compras, personal, alertas) queda por etapas.
 - App de Android del panel (17 dic, rama android-panel; carpeta `android-panel/`, Capacitor 9, va con el paso 79 en Supabase):
   APK `mx.modelorama.panel` que abre https://caja-modelorama-sanjose.netlify.app/panel.html (server.url; sin internet muestra
   www/sin-internet.html). Workflow `.github/workflows/panel-android.yml` (cambios en android-panel/ en main o ramas `android-*`):

@@ -201,6 +201,24 @@
   .cr-etq.ambar { background: #FFF0CC; color: #7A4A00; } .cr-etq.rojo { background: #fde8e8; color: var(--rojo); }
   .cr-ven.ambar { border: 1px solid #F5C66B; } .cr-ven.rojo { border: 1px solid var(--rojo); } .cr-form { border: 2px solid var(--azul2); scroll-margin-top: 80px; }
   .cr-ini { cursor: pointer; } .tb-t.cr-ini .cr-sig { font-size: 13px; font-weight: 700; } .cr-ini.ambar { background: #FFF7E6; border: 1px solid #F5C66B; } .cr-ini.rojo { background: #FDF0EF; border: 1px solid var(--rojo); }
+  /* Resumen ejecutivo (paso 81) */
+  .re-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  .re-filtros input[type=date] { width: auto; padding: 7px 8px; font-size: 14px; }
+  .re-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .re-t { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); padding: 0; min-width: 0; } .re-t[open] { grid-column: 1 / -1; }
+  .re-t > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .re-t > summary::-webkit-details-marker { display: none; }
+  .re-t small { color: var(--suave); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 6px; align-items: center; }
+  .re-t b { font-size: 24px; font-weight: 800; color: var(--texto); } .re-t b.neg { color: var(--rojo); }
+  .re-t span { font-size: 13px; color: var(--suave); } .re-t .sube { color: var(--verde); font-weight: 600; } .re-t .baja { color: var(--rojo); font-weight: 600; }
+  .re-t .re-det { padding: 0 16px 12px; font-size: 13px; color: var(--texto); border-top: 1px solid var(--linea); }
+  .re-t .re-det b { font-size: inherit; font-weight: 700; }
+  .re-det div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; } .re-det p { margin: 6px 0 0; color: var(--suave); }
+  .re-conf { font-size: 11px; font-weight: 800; letter-spacing: .03em; border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+  .re-conf.REAL { background: #E1F2EA; color: #14523A; } .re-conf.ESTIMADO { background: #FFF0CC; color: #7A4A00; }
+  .re-conf.INCOMPLETO { background: #fde8e8; color: var(--rojo); } .re-conf.NO_DISPONIBLE { background: var(--gris); color: var(--suave); }
+  .re-al { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--linea); font-size: 14px; } .re-al:last-child { border: 0; }
+  @media (max-width: 700px) { .re-t b { font-size: 18px; } .re-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .re-t > summary { padding: 10px 12px; } .re-t span { font-size: 12px; } .re-conf { font-size: 10px; padding: 1px 6px; } .re-t .re-det { padding: 0 12px 10px; } }
   @media (min-width: 861px) { .tb-tarjetas:has(#tbRec):has(#tbCred) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 860px) { .cr-botones button { flex: 1; } .cr-der span { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; } }
   @media (max-width: 700px) { .tb-t b { font-size: 22px; } .tb-seg button { padding: 8px 10px; font-size: 13px; } }
@@ -339,6 +357,7 @@ document.addEventListener('focusin', e => {
 }, true);
 const msg = (id, t, tipo = 'err') => { const e = $(id); if (e) e.innerHTML = t ? `<div class="msg ${tipo}">${t}</div>` : ''; };
 const MENSAJES = {
+  periodo_muy_largo: 'El periodo es muy largo: elige 400 días o menos.',
   sin_permiso: 'No tienes permiso para esto. Pídeselo al propietario.',
   falta_nombre: 'Escribe el nombre.',
   nombre_repetido: 'Ya existe uno con ese nombre.',
@@ -569,7 +588,7 @@ async function entrarAlPanel(nuevaEntrada) {
 // ---------- Vistas generales ----------
 function vistaInicio() {
   $('contenido').innerHTML = `<h2>Hola, ${esc(S.yo.nombre)}</h2>
-    ${S.yo.rol === 'dueno' ? '<div id="tbInicio"><p class="suave">Cargando el resumen…</p></div>' : '<p class="suave">Elige un módulo del menú o de aquí abajo.</p>'}
+    ${S.yo.rol === 'dueno' ? '<div id="reInicio"></div><div id="tbInicio"><p class="suave">Cargando el resumen…</p></div>' : '<p class="suave">Elige un módulo del menú o de aquí abajo.</p>'}
     ${S.pendientes ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center">
       <span>Tienes <b>${S.pendientes}</b> cambio${S.pendientes === 1 ? '' : 's'} de precio por aprobar.</span>
       <button class="chico" onclick="ir('catalogo')">Revisar</button></div>` : ''}
@@ -605,7 +624,122 @@ function vistaInicio() {
   $('contenido').querySelectorAll('.modulo').forEach(m => m.onclick = () => ir(m.dataset.v));
   if (S.yo.rol === 'dueno' || S.yo.rol === 'encargado') avisoOpsCaja();
   if (puedo('productos')) avisoBajoCosto();
-  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarTablero(); cargarCreditoInicio(); }
+  if (S.yo.rol === 'dueno') { avisoAutorizaciones(); avisoTamanoBase(); avisoRecoger(); cargarResumen(); cargarTablero(); cargarCreditoInicio(); }
+}
+
+// =====================================================================
+//  Paso 81 (19 dic): RESUMEN EJECUTIVO. Solo el propietario (la nube lo revisa con es_dueno()).
+//  Utilidad, flujo de efectivo y dinero disponible son TRES cosas distintas y así se enseñan.
+//  Cada tarjeta dice qué tan confiable es: REAL / ESTIMADO / INCOMPLETO / NO DISPONIBLE (toca la tarjeta para ver de qué sale).
+// =====================================================================
+const RE = Object.assign({ periodo: 'mes', tienda: null, desde: null, hasta: null },
+  (() => { try { return JSON.parse(localStorage.getItem('resumen-filtro')) || {}; } catch (e) { return {}; } })());
+const fISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function reFechas() {
+  const h = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Merida' })), y = h.getFullYear(), m = h.getMonth(), d = h.getDate();
+  switch (RE.periodo) {
+    case 'hoy': return [fISO(h), fISO(h)];
+    case 'semana': { const dw = (h.getDay() + 6) % 7; return [fISO(new Date(y, m, d - dw)), fISO(h)]; }
+    case '7': return [fISO(new Date(y, m, d - 6)), fISO(h)];
+    case 'mes_pasado': return [fISO(new Date(y, m - 1, 1)), fISO(new Date(y, m, 0))];
+    case 'rango': if (RE.desde && RE.hasta) return [RE.desde, RE.hasta]; return [fISO(new Date(y, m, 1)), fISO(h)];
+    default: return [fISO(new Date(y, m, 1)), fISO(h)];
+  }
+}
+const reFecha = iso => { const f = fDia(iso); return `${f.d} ${MESES_C[f.m - 1]}`; };
+async function cargarResumen() {
+  const caja = $('reInicio'); if (!caja) return;
+  const [desde, hasta] = reFechas();
+  if (!RE.datos) caja.innerHTML = '<div class="tarjeta"><p class="suave" style="margin:0">Cargando el resumen ejecutivo…</p></div>';
+  const pedido = RE.pedido = JSON.stringify([desde, hasta, RE.tienda]);
+  const r = await rpc('resumen_ejecutivo', { p_desde: desde, p_hasta: hasta, p_tienda: RE.tienda });
+  if (!$('reInicio') || S.vista !== 'inicio' || RE.pedido !== pedido) return;
+  if (!r || !r.ok) {
+    caja.innerHTML = faltaFuncion(r) ? '<div class="msg aviso">Falta instalar el paso 81 en Supabase para ver el resumen ejecutivo.</div>'
+      : r && r.motivo === 'error_red' ? '<div class="msg aviso">Sin internet: no se pudo cargar el resumen ejecutivo.</div>'
+      : `<div class="msg err">Resumen ejecutivo: ${esc(textoError(r))}</div>`;
+    return;
+  }
+  RE.datos = r; pintarResumen();
+}
+function reCambio(x, y, menosEsMejor) {
+  if (y == null) return '<span>Sin periodo anterior para comparar</span>';
+  x = Number(x || 0); y = Number(y || 0);
+  if (!y) return '<span>El periodo anterior fue $0</span>';
+  const c = (x - y) / Math.abs(y) * 100, bien = menosEsMejor ? c <= 0 : c >= 0;
+  return `<span class="${bien ? 'sube' : 'baja'}">${c >= 0 ? '▲' : '▼'} ${pct1(Math.abs(c))} vs. periodo anterior</span>`;
+}
+function pintarResumen() {
+  const caja = $('reInicio'), r = RE.datos; if (!caja || !r) return;
+  const a = r.actual, p = r.previo, cf = r.confianza, f = a.flujo, dn = r.dinero, inv = r.inventario, cx = r.cuentas_pagar;
+  const pv = k => p ? p[k] : null;
+  const conf = c => `<span class="re-conf ${String(c).replace(' ', '_')}">${esc(c)}</span>`;
+  const fila = (t, v, fuerte) => `<div><span>${t}</span><span${fuerte ? ' style="font-weight:700;color:var(--texto)"' : ''}>${v}</span></div>`;
+  const tarjeta = (tit, c, valor, sub, det) => `<details class="re-t"><summary><small>${tit} ${conf(c)}</small>
+      <b class="${Number(valor) < 0 ? 'neg' : ''}">${dinero(valor)}</b>${sub}</summary><div class="re-det">${det}</div></details>`;
+  const per = r.desde === r.hasta ? reFecha(r.desde) : `${reFecha(r.desde)} al ${reFecha(r.hasta)}`;
+  const nomTienda = RE.tienda ? ((r.tiendas.find(t => t.tienda_id === RE.tienda) || {}).tienda || '') : 'Las dos tiendas';
+  const PER = [['hoy', 'Hoy'], ['semana', 'Esta semana'], ['7', '7 días'], ['mes', 'Este mes'], ['mes_pasado', 'Mes pasado'], ['rango', 'Fechas…']];
+  const TIENDAS = [[null, 'Las dos'], ...((TB.datos && TB.datos.tiendas) || [{ id: 1, nombre: 'San José' }, { id: 2, nombre: 'Pioneros' }]).map(t => [t.id, t.nombre])];
+  caja.innerHTML = `<div class="tarjeta" style="margin-bottom:14px">
+    <div class="tb-tit"><h3>📊 Resumen ejecutivo</h3><span class="suave">${esc(per)} · ${esc(nomTienda)} · <a href="#" id="reAct">Actualizar</a></span></div>
+    <div class="re-filtros">
+      <div class="tb-seg" role="group" aria-label="Periodo">${PER.map(([k, t]) => `<button data-rep="${k}" class="${RE.periodo === k ? 'sel' : ''}">${t}</button>`).join('')}</div>
+      <div class="tb-seg" role="group" aria-label="Sucursal">${TIENDAS.map(([k, t]) => `<button data-ret="${k == null ? '' : k}" class="${RE.tienda === k ? 'sel' : ''}">${t}</button>`).join('')}</div>
+      ${RE.periodo === 'rango' ? `<input type="date" id="reDesde" value="${esc(r.desde)}"> a <input type="date" id="reHasta" value="${esc(r.hasta)}"> <button class="chico" id="reVer">Ver</button>` : ''}
+    </div>
+    <p class="suave" style="margin:0 0 10px;font-size:13px">Toca una tarjeta para ver de dónde sale. <b>Utilidad</b> (cuánto ganas), <b>flujo</b> (cuánto dinero entró y salió) y <b>dinero disponible</b> (lo que tienes hoy) son tres cosas distintas.</p>
+    <div class="re-cards">
+      ${tarjeta('Ventas', cf.ventas, a.venta, `<span>${entero(a.tickets)} tickets · promedio ${dinero(a.ticket_promedio || 0)}</span>${reCambio(a.venta, pv('venta'))}`,
+        fila('Productos vendidos (sin cancelaciones)', dinero(a.venta), true) + fila('Tickets', entero(a.tickets)) + fila('Ticket promedio', dinero(a.ticket_promedio || 0))
+        + fila('Depósitos de envase cobrados (no son venta)', dinero(a.depositos)) + (Number(a.premio) ? fila('Pagado con Premio Modelo', dinero(a.premio)) : '')
+        + (p ? fila('Periodo anterior (' + reFecha(r.anterior.desde) + ' al ' + reFecha(r.anterior.hasta) + ')', dinero(p.venta)) : '')
+        + '<p>Mismo cálculo que Estadísticas: precio cobrado de cada producto, ya sin lo cancelado o devuelto.</p>')}
+      ${tarjeta('Utilidad bruta', cf.utilidad_bruta, a.utilidad_bruta, `<span>Margen ${pct1(a.margen_bruto || 0)}</span>${reCambio(a.utilidad_bruta, pv('utilidad_bruta'))}`,
+        fila('Ventas', dinero(a.venta)) + fila('Costo de lo vendido', dinero(-a.costo)) + fila('Utilidad bruta', dinero(a.utilidad_bruta), true)
+        + `<p>El costo es el que tenía cada producto <b>al momento de venderse</b>.${Number(a.renglones_sin_costo) ? ` Ojo: se vendieron ${dinero(a.venta_sin_costo)} de productos sin costo (cuentan como ganancia completa); por eso es ESTIMADO.` : ''} No incluye los envases.</p>`)}
+      ${tarjeta('Gastos', cf.gastos, a.gastos_total, `<span>${(a.gastos_categoria || []).map(g => esc(g.categoria)).join(', ') || 'Sin gastos registrados'}</span>${reCambio(a.gastos_total, pv('gastos_total'), true)}`,
+        (a.gastos_categoria || []).map(g => fila('Gasto: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + fila('Total', dinero(a.gastos_total), true)
+        + '<p>Solo lo que se registró en las cajas como gasto, más la comisión de la Clip. <b>No incluye</b> luz, agua, renta, internet ni sueldos que pagues fuera del sistema: por eso es INCOMPLETO.</p>')}
+      ${tarjeta('Utilidad neta (estimada)', cf.utilidad_neta, a.utilidad_neta, `<span>Margen neto ${pct1(a.margen_neto || 0)}</span>${reCambio(a.utilidad_neta, pv('utilidad_neta'))}`,
+        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila('Gastos registrados + comisión', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
+        + '<p>Es ESTIMADA porque faltan los gastos que no pasan por la caja. No es la utilidad real final.</p>')}
+      ${tarjeta('Flujo de efectivo', cf.flujo, f.neto, `<span>Entró ${dinero(f.entradas)} · salió ${dinero(f.salidas)}</span>${reCambio(f.neto, p ? p.flujo.neto : null)}`,
+        fila('Cobrado en efectivo', dinero(f.cobrado_efectivo)) + fila('Cobrado con tarjeta', dinero(f.cobrado_tarjeta)) + fila('Comisión de tarjeta', dinero(-f.comision))
+        + (Number(f.otros_ingresos) ? fila('Otros ingresos', dinero(f.otros_ingresos)) : '')
+        + fila('Gastos', dinero(-f.gastos)) + fila('Pagos a proveedor desde la caja', dinero(-f.pagos_caja))
+        + fila('Tus pagos a proveedores (Créditos)', dinero(-f.pagos_propietario)) + fila('Depósitos de envase devueltos', dinero(-f.depositos_devueltos))
+        + (Number(f.envase_comprado) ? fila('Compra de envase', dinero(-f.envase_comprado)) : '') + fila('Flujo neto', dinero(f.neto), true)
+        + `<p>Es ESTIMADO: solo cuenta tus pagos a proveedores si los registraste en <b>Créditos y adelantos</b>${Number(f.pagos_propietario) ? '' : ' (en este periodo no hay ninguno, por eso sale tan alto: falta restar lo que pagaste de cerveza)'}. La tarjeta llega al banco después; los movimientos entre cajas y caja fuerte no cuentan.</p>`)}
+      ${tarjeta('Dinero disponible hoy', cf.dinero, dn.disponible, `<span>Cajas ${dinero(Number(dn.en_cajas) - Number(dn.fondo_cajas))} + sobres ${dinero(dn.por_recoger)} − por pagar 7 días</span>`,
+        fila('Efectivo en cajas abiertas (' + entero(dn.cajas_abiertas) + ')', dinero(dn.en_cajas)) + fila('Menos el fondo que se queda en caja', dinero(-dn.fondo_cajas))
+        + fila('Sobres por recoger en caja fuerte', dinero(dn.por_recoger)) + fila('Por pagar a proveedores en 7 días', dinero(-dn.por_pagar_7))
+        + (Number(dn.adelantos) ? fila('Adelantos a tu favor (ya pagados)', dinero(dn.adelantos)) : '') + fila('Disponible', dinero(dn.disponible), true)
+        + '<p>Es INCOMPLETO: el sistema no sabe tu saldo del banco, lo que la Clip te ha depositado ni el efectivo que ya recogiste y guardas tú. Es una foto de <b>ahora</b>, no del periodo.</p>')}
+      ${tarjeta('Valor del inventario hoy', cf.inventario, inv.valor, `<span>${entero(inv.productos)} productos con existencia${Number(inv.negativos) ? ` · ${entero(inv.negativos)} en negativo` : ''}</span>`,
+        fila('Existencia × costo actual', dinero(inv.valor), true) + fila('Productos con existencia', entero(inv.productos))
+        + fila('Con existencia pero sin costo', entero(inv.sin_costo)) + fila('En negativo (piezas)', entero(inv.negativos) + ' (' + entero(inv.negativos_piezas) + ' pzas)')
+        + fila('Valor a costo de lo negativo', dinero(inv.negativos_valor)) + fila('Último conteo cerrado', inv.ultimo_conteo ? new Date(inv.ultimo_conteo).toLocaleDateString('es-MX') : 'ninguno')
+        + '<p>Mientras haya productos en negativo o sin costo, este valor no es exacto (INCOMPLETO). No se corrige nada solo: hay que capturar entradas o contar.</p>')}
+      ${tarjeta('Cuentas por pagar', cf.cuentas_pagar, cx.total, `<span>${Number(cx.vencido) ? `<b style="font-size:13px;color:var(--rojo)">Vencido ${dinero(cx.vencido)}</b> · ` : ''}7 días: ${dinero(Number(cx.hoy) + Number(cx.semana))}</span>`,
+        fila('Vencido', dinero(cx.vencido)) + fila('Vence hoy', dinero(cx.hoy)) + fila('En los próximos 7 días', dinero(cx.semana)) + fila('Después', dinero(cx.despues))
+        + (cx.proveedores || []).map(x => fila(esc(x.proveedor) + ' (desde ' + reFecha(x.vence) + ')', dinero(x.falta))).join('') + fila('Total', dinero(cx.total), true)
+        + '<p>Lo que registraste en Créditos y adelantos, ya restando lo pagado y los adelantos.</p>'
+        + '<p><a href="#" onclick="ir(\'creditos\');return false">Ir a Créditos y adelantos →</a></p>')}
+    </div>
+    ${!RE.tienda && r.tiendas.length > 1 ? `<div class="tb-mini" style="grid-template-columns:repeat(${r.tiendas.length}, minmax(0,1fr))">${r.tiendas.map(t => `<div><small>${esc(t.tienda)} · ${pct1(Number(a.venta) ? t.venta / a.venta * 100 : 0)} de la venta</small>
+        <b>${dinero(t.venta)}</b><small>Utilidad bruta ${dinero(t.utilidad_bruta)} · neta est. ${dinero(t.utilidad_neta)} · ${entero(t.tickets)} tickets</small></div>`).join('')}</div>` : ''}
+    ${(r.alertas || []).length ? `<div style="margin-top:4px">${r.alertas.map(x => `<div class="re-al"><span>${x.nivel === 'urgente' ? '🔴' : x.nivel === 'aviso' ? '🟠' : 'ℹ️'}</span><span>${esc(x.texto)}</span></div>`).join('')}</div>` : ''}
+  </div>`;
+  const guardarF = () => rgGuardar('resumen-filtro', { periodo: RE.periodo, tienda: RE.tienda, desde: RE.desde, hasta: RE.hasta });
+  caja.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { RE.periodo = b.dataset.rep;
+    if (RE.periodo === 'rango' && !(RE.desde && RE.hasta)) { RE.desde = r.desde; RE.hasta = r.hasta; } guardarF(); cargarResumen(); });
+  caja.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { RE.tienda = b.dataset.ret ? Number(b.dataset.ret) : null; guardarF(); cargarResumen(); });
+  if ($('reVer')) $('reVer').onclick = () => {
+    const d = $('reDesde').value, h = $('reHasta').value;
+    if (!d || !h || h < d) { alert('Revisa las fechas: la final no puede ser antes de la inicial.'); return; }
+    RE.desde = d; RE.hasta = h; guardarF(); cargarResumen(); };
+  $('reAct').onclick = e => { e.preventDefault(); cargarResumen(); };
 }
 
 // =====================================================================
