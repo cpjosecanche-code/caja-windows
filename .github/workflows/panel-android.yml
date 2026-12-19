@@ -58,7 +58,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Panel-Modelorama.apk"
           rm -f "$PANEL_KEYSTORE"
           # Que la APK salga con la llave nueva (huella SHA-256 82:DD:A0:06…), no con la vieja del repo (2C:A6:C5:C3…)
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$GITHUB_WORKSPACE/Panel-Modelorama.apk" | tee /tmp/firma.txt
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "$GITHUB_WORKSPACE/Panel-Modelorama.apk" | tee /tmp/firma.txt
           grep -qi "82dda00600901a05" /tmp/firma.txt
       - uses: actions/upload-artifact@v4
         with:
