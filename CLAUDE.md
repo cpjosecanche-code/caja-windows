@@ -328,3 +328,15 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   viejo) y el panel trae `<meta name="panel-version">`: si en Netlify hay otra, sale abajo "Hay una versión nueva del panel · Actualizar"
   (`revisarVersionPanel`: al abrir, al volver a la app y cada 30 min; solo en http/https). CAMBIAR `panel-version` en cada publicación del panel.
   Pruebas: paso 82 en Supabase dentro de una transacción deshecha 27/27; `pruebas/salidas.py` 56/56 (celular y PC).
+- Ficha del empleado (19 dic, en la MISMA rama `salidas-dinero`, solo caja/panel.html + paso 83 en Supabase; NO publicada ni instalado el paso 83; sin versión
+  nueva del programa): Asistencia y nómina → pestaña "🪪 Fichas" (`noFichas`, `formFicha`, `FI`, `rpc83`; solo `es_dueno()`). Decisión del propietario (19 dic):
+  USUARIO = 10 primeras letras de la CURP en minúsculas (4 letras + AAMMDD, ej. camm830813) → `empleados.usuario` (único; si dos coinciden la segunda lleva 2);
+  en tickets, retiros y cortes sale SOLO `empleados.nombre` = nombre corto (vacío = primer nombre; si ya existe, "Ana P."). La caja de hoy ya imprime
+  `empleados.nombre`, así que el ticket con primer nombre funciona sin versión nueva; mostrar el usuario en "¿Quién eres?" SÍ necesita versión nueva
+  (leer `usuario` en `leerCatalogo`: el paso 83 ya da `grant select (usuario)`). CURP, RFC, NSS, teléfono, nombre completo, puesto y fecha de ingreso/baja en
+  `empleados_ficha` (RLS sin políticas, sin bitácora automática; la bitácora solo dice QUÉ campos cambiaron: `detalleB` modulo 'empleados_ficha').
+  Pago por hora con "vigente desde" en `empleados_pago_hora` (no futuro; misma fecha = corrige; "Quitar" = `borrar_pago_hora`); `empleados.pago_hora` = el de hoy,
+  así que nomina_semana (paso 39) no cambia. La pestaña "Checador y turno" (antes "Empleados") ya no deja escribir el pago: manda el de la ficha.
+  Aviso en Fichas: no editar "Cajero"/"Pionero" para convertirlos en una persona (sus turnos viejos le quedarían); dar de alta a cada persona y desactivarlos después.
+  CURP: formato estricto; dígito verificador y RFC ≠ CURP solo avisan. `panel-version` = 2026-12-19-ficha.
+  Pruebas: paso 83 en Supabase dentro de una transacción deshecha 40/40; `pruebas/fichas.py` 54/54 (celular y PC); salidas 56/56, recoger_retiros 22/22.

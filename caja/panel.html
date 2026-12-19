@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-19-salidas">
+<meta name="panel-version" content="2026-12-19-ficha">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#1F6B4F">
 <link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
@@ -3134,7 +3134,7 @@ const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Us
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
   turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', compras_envase: 'Compra de envase',
   depositos_envase: 'Depósito de envase', autorizaciones: 'Autorización', devoluciones: 'Devolución', configuracion: 'Configuración',
-  permisos_puesto: 'Permiso', empresa: 'Empresa', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
+  permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
 const CAMPO_B = { precio_venta: 'Precio', costo: 'Costo', nombre: 'Nombre', activo: 'Activo', activa: 'Activa', foto: 'Foto', estado: 'Estado',
   codigo_barras: 'Código', existencia_minima: 'Existencia mínima', piezas_por_caja: 'Piezas por caja', departamento_id: 'Departamento', tienda_id: 'Sucursal',
   rol: 'Puesto', auth_user_id: 'Correo (cuenta)', aviso_camaras_aceptado_en: 'Aviso de cámaras', total: 'Total', monto: 'Monto', folio: 'Folio',
@@ -3143,6 +3143,8 @@ const valorB = v => v === null || v === undefined ? '—' : v === true ? 'sí' :
   : typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? fechaHora(v) : typeof v === 'object' ? JSON.stringify(v) : String(v);
 function detalleB(m) {
   const d = m.detalle; if (!d || typeof d !== 'object') return '';
+  // Ficha del empleado (paso 83): solo QUÉ cambió, nunca los datos personales
+  if (m.modulo === 'empleados_ficha') return `<span style="font-size:13px">${d.empleado ? esc(d.empleado) + ': ' : ''}${esc((d.campos || []).join(', '))}</span>`;
   if (m.accion === 'cambio') return Object.entries(d).map(([k, v]) => `<div><b>${esc(CAMPO_B[k] || k.replace(/_/g, ' '))}:</b> ${esc(valorB(v && v.antes))} → <b>${esc(valorB(v && v.despues))}</b></div>`).join('');
   const claves = Object.keys(d).filter(k => !/(^id$|_id$|creado_en|actualizado_en|desglose|nip)/.test(k) && d[k] !== null && d[k] !== '');
   const corto = claves.slice(0, 5).map(k => `${esc(CAMPO_B[k] || k.replace(/_/g, ' '))}: ${esc(valorB(d[k]))}`).join(' · ');
@@ -6359,13 +6361,13 @@ async function rpcNo(nombre, args = {}) {
 MENSAJES.falta_39 = 'Falta instalar el paso 39 (39_checador.sql) en Supabase.';
 
 async function vistaNomina(mensaje) {
-  const pes = [['semana', '📅 Semana'], ['empleados', '👥 Empleados'], ['reglas', '⚙️ Reglas y horarios'], ['checadores', '🖐 Checadores']];
+  const pes = [['semana', '📅 Semana'], ['fichas', '🪪 Fichas'], ['empleados', '👥 Checador y turno'], ['reglas', '⚙️ Reglas y horarios'], ['checadores', '🖐 Checadores']];
   $('contenido').innerHTML = `<h2>Asistencia y nómina</h2>
     <p class="suave">Las checadas llegan solas del checador. Se paga por hora: horas dentro del turno × pago por hora − descuentos por retardo.</p>
     <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap">${pes.map(([k, t]) => `<button class="${NO.pestana === k ? '' : 'sec'}" data-np="${k}">${t}</button>`).join('')}</div>
     <div id="noMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="noCuerpo"><p class="suave">Cargando…</p></div>`;
   $('contenido').querySelectorAll('[data-np]').forEach(b => b.onclick = () => { NO.pestana = b.dataset.np; vistaNomina(); });
-  ({ semana: noSemana, empleados: noEmpleados, reglas: noReglas, checadores: noChecadores })[NO.pestana]();
+  ({ semana: noSemana, fichas: noFichas, empleados: noEmpleados, reglas: noReglas, checadores: noChecadores })[NO.pestana]();
 }
 
 // ---------- Semana ----------
@@ -6449,7 +6451,7 @@ async function noEmpleados() {
     <table><thead><tr><th>Empleado</th><th>Núm. checador</th><th>Pago por hora</th><th>Turno</th><th>Descansa</th><th></th></tr></thead>
     <tbody>${r.empleados.map(e => `<tr data-e="${e.id}"><td><b>${esc(e.nombre)}</b><br><small class="suave">${esc(PUESTO[e.rol] || e.rol)}</small></td>
       <td><input data-k="num" value="${e.numero_checador ?? ''}" inputmode="numeric" style="width:90px"></td>
-      <td><input data-k="pago" value="${e.pago_hora ?? ''}" inputmode="decimal" placeholder="$" style="width:100px"></td>
+      <td data-pago="${e.pago_hora ?? ''}">${e.pago_hora != null ? dinero(e.pago_hora) : '<span class="suave">—</span>'}<br><small class="suave">se cambia en Fichas</small></td>
       <td><select data-k="hor" style="width:auto"><option value="">—</option>${r.horarios.map(h => `<option value="${h.id}" ${h.id === e.horario_id ? 'selected' : ''}>${esc(h.nombre)} (${h.entrada.slice(0, 5)}–${h.salida.slice(0, 5)})</option>`).join('')}</select></td>
       <td style="white-space:nowrap">${[1, 2, 3, 4, 5, 6, 7].map(d => `<label style="display:inline-flex;flex-direction:column;align-items:center;margin:0 2px;font-size:12px">${DIAS_NO[d]}
         <input type="checkbox" data-d="${d}" ${(e.dias_descanso || []).includes(d) ? 'checked' : ''} style="width:18px;height:18px"></label>`).join('')}</td>
@@ -6457,7 +6459,7 @@ async function noEmpleados() {
   $('noCuerpo').querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
     const tr = $('noCuerpo').querySelector(`tr[data-e="${b.dataset.g}"]`), v = k => tr.querySelector(`[data-k="${k}"]`).value.trim();
     const r2 = await rpcNo('guardar_empleado_nomina', { p_empleado: b.dataset.g, p_numero: v('num') ? parseInt(v('num'), 10) : null,
-      p_pago_hora: v('pago') ? Number(v('pago').replace(/[$,\s]/g, '')) : null, p_horario: v('hor') ? parseInt(v('hor'), 10) : null,
+      p_pago_hora: tr.querySelector('[data-pago]').dataset.pago ? Number(tr.querySelector('[data-pago]').dataset.pago) : null, p_horario: v('hor') ? parseInt(v('hor'), 10) : null,
       p_descanso: [...tr.querySelectorAll('[data-d]:checked')].map(c => parseInt(c.dataset.d, 10)) });
     if (!r2 || r2.ok === false) { msg('noMsg', textoError(r2)); return; }
     msg('noMsg', 'Guardado: ' + esc(tr.querySelector('b').textContent) + '.', 'ok');
@@ -6526,6 +6528,180 @@ async function noChecadores() {
   });
 }
 VISTAS_VENTAS.nomina = () => vistaNomina();
+// =====================================================================
+//  FICHA DEL EMPLEADO (paso 83, 19 dic) — solo el propietario
+//  Usuario = 10 primeras letras de la CURP en minúsculas (ej. camm830813): para entrar.
+//  En tickets, retiros y cortes sale solo el nombre corto (empleados.nombre = primer nombre).
+//  CURP, RFC, NSS y nombre completo solo aquí (tabla aparte, fuera de la bitácora).
+// =====================================================================
+Object.assign(MENSAJES, {
+  falta_83: 'Falta instalar el paso 83 (83_ficha_empleado.sql) en Supabase.',
+  falta_nombres: 'Escribe el nombre o los nombres.', falta_apellido: 'Escribe el apellido paterno.',
+  curp_no_valida: 'La CURP no es válida: son 18 letras y números (ej. CAMM830813HCCNNN08).', curp_repetida: 'Esa CURP ya la tiene otro empleado.',
+  rfc_no_valido: 'El RFC no es válido: son 13 letras y números (ej. CAMM830813AB1).', nss_no_valido: 'El número de seguro social (NSS) son 11 números.',
+  telefono_no_valido: 'El teléfono son 10 números.', fecha_ingreso_no_valida: 'Revisa la fecha de ingreso (no puede ser después de hoy).',
+  pago_no_valido: 'Escribe el pago por hora (mayor a cero).', pago_futuro: '"Vigente desde" no puede ser después de hoy.',
+  pago_muy_viejo: '"Vigente desde" es de hace más de un año.', nombre_largo: 'El nombre para los tickets es muy largo (máximo 30 letras).',
+  dato_repetido: 'Ese dato ya lo tiene otro empleado.'
+});
+const FI = { datos: null };
+const LETRAS_CURP = '0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
+const limpiarCurp = t => String(t || '').toUpperCase().replace(/[\s-]/g, '');
+const CURP_RE = /^[A-Z][AEIOUX][A-Z]{2}[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])[HMX][A-Z]{5}[0-9A-Z][0-9]$/;
+function curpDigitoOk(c) {
+  let suma = 0;
+  for (let i = 0; i < 17; i++) suma += LETRAS_CURP.indexOf(c[i]) * (18 - i);
+  return (10 - suma % 10) % 10 === Number(c[17]);
+}
+// Lo que se deduce de la CURP: usuario y fecha de nacimiento
+function datosCurp(t) {
+  const c = limpiarCurp(t);
+  if (!CURP_RE.test(c)) return null;
+  const aa = Number(c.slice(4, 6)), siglo = /[0-9]/.test(c[16]) ? 1900 : 2000;
+  return { curp: c, usuario: c.slice(0, 10).toLowerCase(), nacimiento: `${c.slice(8, 10)}/${c.slice(6, 8)}/${siglo + aa}`, digito: curpDigitoOk(c) };
+}
+async function rpc83(nombre, args = {}) {
+  const { data, error } = await sb.rpc(nombre, args);
+  if (error) { console.error(nombre, error); return { ok: false, motivo: error.code === 'PGRST202' ? 'falta_83' : 'error_red' }; }
+  return data;
+}
+const GENERICO_FI = /^(cajero|pionero)\s*\d*$/i;
+
+async function noFichas(mensaje) {
+  const r = await rpc83('ficha_empleados');
+  if (!r || r.ok === false) { $('noCuerpo').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
+  FI.datos = r;
+  const es = r.empleados, genericos = es.filter(e => e.activo && e.rol === 'cajero' && GENERICO_FI.test(e.nombre));
+  const sinUsuario = es.filter(e => e.activo && !e.usuario).length;
+  $('noCuerpo').innerHTML = `<div id="fiForm"></div>
+    ${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}
+    <div class="tarjeta">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px">
+        <p class="suave" style="margin:0">El <b>usuario</b> sale solo de la CURP (4 letras + fecha de nacimiento, ej. <b>camm830813</b>) y es con el que se entra.
+        En tickets, retiros y cortes sale <b>solo el nombre corto</b>. CURP, RFC y NSS solo los ves tú.</p></div>
+        <button class="verde" id="fiNuevo">+ Nuevo empleado</button></div>
+      ${genericos.length ? `<div class="msg aviso" style="margin-top:10px">👥 ${genericos.map(e => '<b>' + esc(e.nombre) + '</b>').join(', ')}
+        ${genericos.length === 1 ? 'es un usuario general' : 'son usuarios generales'}. Te recomiendo dar de alta a <b>cada persona</b> con <b>+ Nuevo empleado</b>
+        (y ponerle su NIP) y, cuando todos ya entren con lo suyo, desactivar ${genericos.length === 1 ? 'ese usuario' : 'esos usuarios'}.
+        Si en vez de eso editas "${esc(genericos[0].nombre)}", todos sus turnos y cortes de antes le quedarían a esa persona.</div>` : ''}
+      ${sinUsuario ? `<p class="suave" style="margin-top:10px">${sinUsuario} activo${sinUsuario === 1 ? '' : 's'} todavía sin usuario (falta su CURP).</p>` : ''}
+      <table style="margin-top:8px"><thead><tr><th>Usuario</th><th>En tickets</th><th>Nombre completo</th><th>Sucursal</th><th class="num">Pago/hora</th><th>Le falta</th><th></th></tr></thead>
+      <tbody>${es.map(e => `<tr style="${e.activo ? '' : 'opacity:.55'}">
+        <td>${e.usuario ? `<b style="font-family:monospace">${esc(e.usuario)}</b>` : '<span class="suave">—</span>'}</td>
+        <td><b>${esc(e.nombre)}</b> <span class="etq gris">${(PUESTO[e.rol] || e.rol).toUpperCase()}</span>${e.activo ? '' : ' <span class="etq no">INACTIVO</span>'}
+          ${e.tiene_nip ? '' : ' <span class="etq gris">SIN NIP</span>'}</td>
+        <td>${e.nombre_completo ? esc(e.nombre_completo) : '<span class="suave">—</span>'}${e.puesto ? `<br><small class="suave">${esc(e.puesto)}</small>` : ''}</td>
+        <td>${esc(e.tienda || 'Todas')}</td>
+        <td class="num">${e.pago_hora != null ? dinero(e.pago_hora) : '<span class="suave">—</span>'}</td>
+        <td style="font-size:14px">${e.faltan && e.faltan.length ? `<span class="neg">${e.faltan.map(esc).join(', ')}</span>` : '<span class="etq si">COMPLETA</span>'}</td>
+        <td><button class="sec chico" data-fi="${e.id}">${e.nombre_completo ? 'Abrir ficha' : 'Llenar ficha'}</button></td></tr>`).join('')}</tbody></table></div>`;
+  $('fiNuevo').onclick = () => formFicha(null);
+  $('noCuerpo').querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const f = await rpc83('ficha_empleado', { p_id: b.dataset.fi });
+    b.disabled = false;
+    if (!f || f.ok === false) { msg('noMsg', textoError(f)); return; }
+    formFicha(f);
+  });
+}
+
+function formFicha(f) {
+  const d = FI.datos, nuevo = !f, hoy = d.hoy;
+  f = f || { rol: 'cajero', activo: true, tienda_id: null, dias_descanso: [], pagos: [] };
+  const esDueno = f.rol === 'dueno', v = x => esc(x == null ? '' : x);
+  const nombreCorto = f.nombre && f.nombres && f.nombre !== f.nombres.split(' ')[0] ? f.nombre : '';
+  $('fiForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2)">
+    <h3>${nuevo ? 'Nuevo empleado' : 'Ficha de ' + esc(f.nombre)}</h3>
+    <p class="suave">🔒 Estos datos solo los ves tú. En la caja nadie ve la CURP, el RFC ni el NSS.</p>
+    <h4 style="margin:14px 0 4px">Nombre</h4>
+    <div class="rej3">
+      <div><label>Nombre(s)</label><input id="fi_nom" value="${v(f.nombres || (nuevo ? '' : f.nombre))}" autocomplete="off"></div>
+      <div><label>Apellido paterno</label><input id="fi_pat" value="${v(f.apellido_paterno)}" autocomplete="off"></div>
+      <div><label>Apellido materno</label><input id="fi_mat" value="${v(f.apellido_materno)}" autocomplete="off"></div>
+    </div>
+    <div class="rej2">
+      <div><label>Nombre en tickets, retiros y cortes</label><input id="fi_corto" value="${v(nombreCorto)}" placeholder="Vacío = su primer nombre" maxlength="30"></div>
+      <div><label>&nbsp;</label><p class="suave" id="fi_cortoAy" style="margin:6px 0 0"></p></div>
+    </div>
+    <h4 style="margin:14px 0 4px">Datos oficiales</h4>
+    <div class="rej3">
+      <div><label>CURP</label><input id="fi_curp" value="${v(f.curp)}" maxlength="18" autocomplete="off" style="text-transform:uppercase;font-family:monospace"></div>
+      <div><label>RFC</label><input id="fi_rfc" value="${v(f.rfc)}" maxlength="13" autocomplete="off" style="text-transform:uppercase;font-family:monospace"></div>
+      <div><label>Número de seguro social (NSS)</label><input id="fi_nss" value="${v(f.nss)}" inputmode="numeric" maxlength="13" autocomplete="off"></div>
+    </div>
+    <div id="fi_usu" class="msg" style="margin-top:6px"></div>
+    <h4 style="margin:14px 0 4px">Trabajo</h4>
+    <div class="rej3">
+      <div><label>Puesto</label><select id="fi_rol" ${esDueno ? 'disabled' : ''}>${esDueno ? '<option value="dueno">Propietario</option>'
+        : `<option value="cajero">Cajero</option><option value="encargado" ${f.rol === 'encargado' ? 'selected' : ''}>Encargado</option>`}</select></div>
+      <div><label>Sucursal</label><select id="fi_tienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${t.id === f.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      ${esDueno ? '<div></div>' : `<div><label>Estado</label><select id="fi_activo"><option value="true">Activo</option><option value="false" ${f.activo ? '' : 'selected'}>Ya no trabaja (no puede entrar)</option></select></div>`}
+      <div><label>Descripción del puesto (opcional)</label><input id="fi_puesto" value="${v(f.puesto)}" placeholder="Ej. Cajero de la mañana"></div>
+      <div><label>Fecha de ingreso</label><input type="date" id="fi_ing" value="${v(f.fecha_ingreso)}" max="${hoy}"></div>
+      <div><label>Teléfono (opcional)</label><input id="fi_tel" value="${v(f.telefono)}" inputmode="tel" maxlength="14"></div>
+      <div><label>Horario</label><select id="fi_hor"><option value="">—</option>${d.horarios.map(h => `<option value="${h.id}" ${h.id === f.horario_id ? 'selected' : ''}>${esc(h.nombre)} (${String(h.entrada).slice(0, 5)}–${String(h.salida).slice(0, 5)})</option>`).join('')}</select></div>
+      <div style="grid-column:span 2"><label>Descansa</label><div>${[1, 2, 3, 4, 5, 6, 7].map(x => `<label style="display:inline-flex;flex-direction:column;align-items:center;margin:0 4px;font-size:13px;color:var(--texto)">${DIAS_NO[x]}
+        <input type="checkbox" data-fd="${x}" ${(f.dias_descanso || []).includes(x) ? 'checked' : ''} style="width:20px;height:20px"></label>`).join('')}</div></div>
+    </div>
+    ${esDueno ? '' : `<h4 style="margin:14px 0 4px">Pago por hora</h4>
+    <div class="rej3">
+      <div><label>Pago por hora</label><input id="fi_pago" inputmode="decimal" value="${v(f.pago_hora)}" placeholder="$"></div>
+      <div><label>Vigente desde</label><input type="date" id="fi_desde" value="${hoy}" max="${hoy}"></div>
+      <div><label>&nbsp;</label><p class="suave" style="margin:6px 0 0">Si lo cambias, el anterior se queda guardado con su fecha.</p></div>
+    </div>
+    ${f.pagos.length ? `<table style="margin-top:6px"><thead><tr><th>Vigente desde</th><th class="num">Pago por hora</th><th></th></tr></thead><tbody>
+      ${f.pagos.map((p, i) => `<tr><td>${esc(p.vigente_desde)}${i === 0 && p.vigente_desde <= hoy ? ' <span class="etq si">EL DE HOY</span>' : ''}</td><td class="num">${dinero(p.pago_hora)}</td>
+        <td><button class="sec chico" data-qp="${p.id}" title="Si se capturó mal">Quitar</button></td></tr>`).join('')}</tbody></table>` : ''}`}
+    <div id="fiMsg"></div>
+    <div class="pie"><button class="sec" id="fiCancelar">Cancelar</button><button class="verde" id="fiGuardar">${nuevo ? 'Dar de alta' : 'Guardar'}</button></div></div>`;
+  const pintarCurp = () => {
+    const t = $('fi_curp').value, c = datosCurp(t), caja = $('fi_usu');
+    if (!limpiarCurp(t)) { caja.className = 'msg aviso'; caja.innerHTML = 'Sin CURP no tiene usuario todavía: en la caja sale con su nombre corto.'; return; }
+    if (!c) { caja.className = 'msg err'; caja.innerHTML = limpiarCurp(t).length < 18 ? `Faltan ${18 - limpiarCurp(t).length} letras o números de la CURP.` : MENSAJES.curp_no_valida; return; }
+    caja.className = c.digito ? 'msg ok' : 'msg aviso';
+    caja.innerHTML = `Usuario para entrar: <b style="font-family:monospace;font-size:1.1em">${c.usuario}</b> · nacimiento ${c.nacimiento}`
+      + (c.digito ? '' : '<br>⚠️ El último número de la CURP no cuadra con las demás letras: revisa que esté bien escrita (sí se puede guardar).')
+      + (limpiarCurp($('fi_rfc').value).length >= 10 && limpiarCurp($('fi_rfc').value).slice(0, 10) !== c.curp.slice(0, 10)
+        ? '<br>⚠️ Las 10 primeras letras del RFC no son iguales a las de la CURP: revisa los dos.' : '');
+  };
+  const pintarCorto = () => {
+    const corto = $('fi_corto').value.trim(), primero = $('fi_nom').value.trim().split(/\s+/)[0] || '';
+    $('fi_cortoAy').innerHTML = corto ? `En el ticket: <b>Cajero: ${esc(corto)}</b>`
+      : primero ? `En el ticket: <b>Cajero: ${esc(primero.charAt(0).toUpperCase() + primero.slice(1).toLowerCase())}</b> (si ya hay otro igual, se le agrega la inicial del apellido)` : '';
+  };
+  $('fi_curp').oninput = pintarCurp; $('fi_rfc').oninput = pintarCurp; pintarCurp();
+  $('fi_corto').oninput = pintarCorto; $('fi_nom').oninput = pintarCorto; pintarCorto();
+  $('fiCancelar').onclick = () => { $('fiForm').innerHTML = ''; };
+  $('fiForm').querySelectorAll('[data-qp]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Quitar este pago por hora? Úsalo solo si se capturó mal.')) return;
+    const r = await rpc83('borrar_pago_hora', { p_id: Number(b.dataset.qp) });
+    if (!r || r.ok === false) { msg('fiMsg', textoError(r)); return; }
+    const f2 = await rpc83('ficha_empleado', { p_id: f.id });
+    if (f2 && f2.ok) formFicha(f2);
+  });
+  $('fiGuardar').onclick = async () => {
+    const curp = limpiarCurp($('fi_curp').value);
+    if (curp && !CURP_RE.test(curp)) { msg('fiMsg', MENSAJES.curp_no_valida); $('fi_curp').focus(); return; }
+    const activo = $('fi_activo') ? $('fi_activo').value === 'true' : true;
+    if (!nuevo && f.activo && !activo && !confirm(`¿${f.nombre} ya no trabaja contigo? Ya no podrá entrar a la caja ni al panel. Su ficha y sus turnos se quedan guardados.`)) return;
+    const pago = $('fi_pago') ? $('fi_pago').value.replace(/[$,\s]/g, '') : '';
+    const datos = { nombres: $('fi_nom').value, apellido_paterno: $('fi_pat').value, apellido_materno: $('fi_mat').value, nombre_caja: $('fi_corto').value,
+      curp, rfc: $('fi_rfc').value, nss: $('fi_nss').value, telefono: $('fi_tel').value, puesto: $('fi_puesto').value, fecha_ingreso: $('fi_ing').value,
+      rol: $('fi_rol').value, tienda_id: $('fi_tienda').value, activo, horario_id: $('fi_hor').value,
+      dias_descanso: [...$('fiForm').querySelectorAll('[data-fd]:checked')].map(c => Number(c.dataset.fd)),
+      pago_hora: pago, pago_desde: $('fi_desde') ? $('fi_desde').value : '' };
+    $('fiGuardar').disabled = true;
+    const r = await rpc83('guardar_ficha_empleado', { p_id: nuevo ? null : f.id, p_datos: datos });
+    if ($('fiGuardar')) $('fiGuardar').disabled = false;
+    if (!r || r.ok === false) { msg('fiMsg', textoError(r)); return; }
+    const avisos = (r.avisos || []).map(a => a === 'curp_digito' ? ' Revisa la CURP: el último número no cuadra.' : a === 'rfc_distinto' ? ' Revisa el RFC: no empieza igual que la CURP.' : '').join('');
+    noFichas((nuevo ? `Alta de <b>${esc(r.nombre)}</b> lista.` : `Ficha de <b>${esc(r.nombre)}</b> guardada.`)
+      + (r.usuario ? ` Usuario: <b style="font-family:monospace">${esc(r.usuario)}</b>.` : '')
+      + (nuevo ? ' Ahora ponle su NIP en Usuarios → Catálogo de usuarios (botón NIP).' : '') + avisos);
+  };
+  setTimeout(() => { const el = $('fi_nom'); if (el) { el.focus(); $('fiForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 50);
+}
+
 
 // =====================================================================
 //  CRÉDITOS Y ADELANTOS con proveedores (paso 77, 17 dic) — solo el propietario
