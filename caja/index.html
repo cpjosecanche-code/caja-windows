@@ -954,7 +954,8 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.14.0';
+const VERSION_CAJA = '1.14.1';
+const LIMITE_PAGO = 100000;   // 1.14.1: tope de efectivo o tarjeta en un cobro (la nube tiene el mismo, 18 dic)
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
 const verFolio = (f, num) => {
@@ -2037,6 +2038,15 @@ function abrirCobro(yaConfirmado) {
       if ($('cbOk')) $('cbOk').disabled = false;
       if (u) { msg('cbMsg', textoCuponUsado(u)); $('cbCupon').select(); return; }
       msg('cbMsg', '');
+    }
+    // 18 dic (San José C1-1577): se escaneó una lata con el cursor en "Efectivo" y entró 7,500,810,024,560 como dinero.
+    // Ningún cobro lleva más de $100,000 en efectivo ni en tarjeta: se rechaza ANTES de imprimir o guardar (igual que la nube).
+    for (const [campo, txt] of [forma !== 'tarjeta' && ['cbRecibido', 'efectivo'], forma === 'combinado' && ['cbTarjeta', 'tarjeta']].filter(Boolean)) {
+      const v = $(campo) ? num($(campo).value) : 0;
+      if (v < 0 || v > LIMITE_PAGO) {
+        msg('cbMsg', `La cantidad de ${txt} (${dinero(v)}) no es válida: máximo ${dinero(LIMITE_PAGO)}. ¿Se escaneó un código de barras en ese campo? Bórrala y escribe lo que entregó el cliente.`);
+        $(campo).select(); $(campo).focus(); return;
+      }
     }
     $('cbOk').disabled = true;
     S.cobrando = true; S.cobroPend = { id: idCobro, firma };

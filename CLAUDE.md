@@ -266,3 +266,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   la primera vez descarga ~40 MB de staticimgly.com), centra el producto en un cuadro blanco de 480 px y deja elegir "Usar sin fondo" o
   "Dejar la original". Si falla (sin internet, no encuentra el producto) sube la original. La subida de fotos en grupo no cambió.
   Licencia de la librería: AGPL-3.0 (uso interno del propietario, sin modificarla).
+- Versión 1.14.1 (18 dic, solo caja/index.html): TOPE DE PAGO. San José C1-1577 (18 dic 13:25): se escaneó una lata con el cursor en "Efectivo";
+  la venta local imprimió "Efectivo $7,500,810,024,560" y la nube la rechazó (`ventas.recibido` es numeric(10,2): numeric field overflow), así que
+  el folio quedó sin venta (al final la venta se canceló). Ahora `cbOk` rechaza efectivo (si no es tarjeta) o tarjeta (combinado) mayor a
+  `LIMITE_PAGO` (100,000) o negativo ANTES de imprimir o guardar, con aviso "¿Se escaneó un código de barras…?". Pruebas: `pruebas/efectivo_absurdo.py`
+  7/7 (con la 1.14.0 falla), venta_local 22/22, premio_modelo 31/31, subida_trabada 8/8.
+  OJO en Supabase (hecho por ChatGPT el 18 dic, migración `guard_cobrar_cash_amount`): la función original se RENOMBRÓ a
+  `cobrar_sin_validacion_20261218` y `cobrar(...)` ahora es una envoltura que rechaza `p_recibido` fuera de 0–100,000 y llama a la original.
+  Un paso futuro que parche el texto de `cobrar(uuid,jsonb,uuid,numeric,numeric,uuid,text)` (como `_p64_cambiar`) debe parchar
+  `cobrar_sin_validacion_20261218` (o regresar el tope adentro de la original y borrar la envoltura).
+  También (`allow_cancelled_cash_operations`): `operaciones_caja.estado` acepta 'cancelada'; la operación de la C1-1577 quedó así.
