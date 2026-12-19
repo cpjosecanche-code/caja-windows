@@ -58,6 +58,30 @@ caso('respaldo diario', () => {
   assert.strictEqual(b.respaldarHoy(), nombre);   // una sola copia por día
 });
 
+caso('1.15.0: la copia del día se rehace (trae lo nuevo) y no deja .tmp', () => {
+  const dir = path.join(carpeta, 'respaldos');
+  b.guardar('caja-prueba-copia', 'antes');
+  const nombre = b.respaldarHoy();
+  b.guardar('caja-prueba-copia', 'despues');
+  assert.strictEqual(b.respaldarHoy(), nombre);
+  const { DatabaseSync } = require('node:sqlite');
+  const c = new DatabaseSync(path.join(dir, nombre));
+  assert.strictEqual(c.prepare("SELECT valor FROM datos WHERE clave = 'caja-prueba-copia'").get().valor, 'despues');
+  c.close();
+  assert.deepStrictEqual(fs.readdirSync(dir).filter(x => x.endsWith('.tmp')), []);
+  assert.ok(b.resumen().ultima_copia);
+  b.borrar('caja-prueba-copia');
+});
+
+caso('1.15.0: se quedan solo 14 copias', () => {
+  const dir = path.join(carpeta, 'respaldos');
+  for (let i = 1; i <= 20; i++) fs.writeFileSync(path.join(dir, `caja-2020-01-${String(i).padStart(2, '0')}.db`), 'x');
+  b.respaldarHoy();
+  const l = b.listaRespaldos();
+  assert.strictEqual(l.length, 14);
+  assert.ok(!l.includes('caja-2020-01-01.db') && l.includes('caja-2020-01-20.db'));
+});
+
 caso('sobrevive a cerrar y abrir el programa', () => {
   b.cerrar();
   b = new BaseLocal(carpeta);
@@ -81,7 +105,7 @@ function cargarPuente(base, lsInicial) {
     get length() { return this.m.size; }
     key(i) { return [...this.m.keys()][i] ?? null; }
     getItem(k) { return this.m.has(String(k)) ? this.m.get(String(k)) : null; }
-    setItem(k, v) { this.m.set(String(k), String(v)); }
+    setItem(k, v) { if (this.lleno) throw new Error('QuotaExceededError'); this.m.set(String(k), String(v)); }
     removeItem(k) { this.m.delete(String(k)); }
   }
   const ls = new Storage(lsInicial);
@@ -142,6 +166,29 @@ caso('si la base falla, la caja sigue guardando como antes', () => {
   win.localStorage.setItem('caja-cola', '[1]');
   assert.strictEqual(ls.m.get('caja-cola'), '[1]');
   assert.strictEqual(win.localStorage.getItem('caja-cola'), '[1]');
+});
+
+caso('1.15.0: localStorage lleno pero la base sí guarda → no truena y se lee lo nuevo', () => {
+  const { win, ls } = cargarPuente(b2, {});
+  win.localStorage.setItem('caja-cola', '["A"]');
+  ls.lleno = true;
+  win.localStorage.setItem('caja-cola', '["A","B"]');          // no lanza error
+  assert.strictEqual(win.localStorage.getItem('caja-cola'), '["A","B"]');
+  assert.strictEqual(b2.leer('caja-cola'), '["A","B"]');
+  assert.strictEqual(ls.m.get('caja-cola'), '["A"]');           // la copia quedó vieja
+});
+
+caso('1.15.0: sin base ni localStorage → lanza error y NO regresa la copia vieja', () => {
+  let falla = false;
+  const base = { ok: true, motor: 'x', todo: () => ({}), borrar: () => true,
+    guardar: (k, v) => { if (falla) throw new Error('disco lleno'); return true; } };
+  const { win, ls } = cargarPuente(base, {});
+  win.localStorage.setItem('caja-cola', '["A"]');
+  ls.lleno = true;
+  win.localStorage.setItem('caja-cola', '["A","B"]');          // base sí, localStorage no
+  falla = true;
+  assert.throws(() => win.localStorage.setItem('caja-cola', '["A","B","C"]'));
+  assert.strictEqual(win.localStorage.getItem('caja-cola'), '["A","B"]');   // lo último que sí se guardó
 });
 
 b.cerrar(); b2.cerrar();

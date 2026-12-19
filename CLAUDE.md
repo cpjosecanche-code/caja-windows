@@ -276,6 +276,24 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Un paso futuro que parche el texto de `cobrar(uuid,jsonb,uuid,numeric,numeric,uuid,text)` (como `_p64_cambiar`) debe parchar
   `cobrar_sin_validacion_20261218` (o regresar el tope adentro de la original y borrar la envoltura).
   También (`allow_cancelled_cash_operations`): `operaciones_caja.estado` acepta 'cancelada'; la operación de la C1-1577 quedó así.
+- Versión 1.15.0 (19 dic, rama prueba-1.15.0; NO publicada; sin cambios en Supabase): ETAPA 4 del plan de corrección (claude/plan_1_15_0.md).
+  (1) `encolar()` regresa null si NO se pudo guardar (antes: alert y seguía): no se imprime ni se da por hecha; venta → `motivo: 'no_guardado'`
+  (el carrito se queda, se regresa el folio de la caja o el SI-, y el reintento usa el MISMO id), retiro, cancelación (`idCancela`), Corte X,
+  `operacionSinInternet` (gastos, entradas, pagos, recepciones, envase), abrir y corte (`S.idCorteSI`) avisan `MENSAJES.no_guardado`.
+  `encolar` no repite un id que ya está en la cola. app-puente.js: si fallan la base Y localStorage, lanza el error y ya NO borra lo que tenía
+  en memoria (antes leía la copia vieja de localStorage y podía perder operaciones en la siguiente escritura).
+  (2) Operaciones atoradas: el paso 75 ya avisa al celular (pendientes > `minutos_aviso_sin_internet` con señal). La caja ahora pinta
+  `#avisoRed.atorada` (rojo) si la más vieja de la cola lleva ≥ 30 min con internet (`masViejaMin`, `MIN_ATORADA`; se repinta cada minuto) y
+  manda `mas_vieja_min` en `caja_folio(p_info)` (queda en `cajas.info_caja`).
+  (3) `respaldarHoy` REHACE la copia del día cada hora (VACUUM INTO .tmp + rename) y 5 s después de `dvr-foto` con tipo 'cerrar_turno'
+  (`respaldoPronto` en main.js; la caja lo manda con y sin internet). 14 copias. Ctrl+Shift+U enseña la hora de la última copia.
+  (4) Ventas → "🔎 Tickets de otros días" (`abrirTicketsAnteriores`, `reimprimirTicketNube`): por día (medianoche a medianoche local) o folio,
+  lee `ventas`/`venta_renglones` de la nube (RLS: solo las de ESA caja), solo con internet, no en modo propietario; el ticket sale
+  *** REIMPRESIÓN ***, con el cajero que cobró y "VENTA CANCELADA" / "CON DEVOLUCIÓN" si aplica (`imprimirVenta` lee `r.estado`).
+  No queda en la bitácora (`rep_ticket` pide `puede('ventas')`, que la caja no tiene).
+  Pruebas: `pruebas/no_se_guardo.py` 22/22 (con la 1.14.1 falla), `operaciones_atoradas.py` 9/9, `tickets_anteriores.py` 16/16,
+  `probar-base.js` 16, venta_local 22/22, premio_modelo 31/31, subida_trabada 8/8, situaciones_dificiles --rapido 47/47, efectivo_absurdo 7/7,
+  paquete_b 28/28, paquete_c 28/28, paquete_d 30/30, reinicio 19/19, codigo_retiros 16/16.
 - App de Android del panel (17 dic, rama android-panel; carpeta `android-panel/`, Capacitor 9, va con el paso 79 en Supabase):
   APK `mx.modelorama.panel` que abre https://caja-modelorama-sanjose.netlify.app/panel.html (server.url; sin internet muestra
   www/sin-internet.html). Workflow `.github/workflows/panel-android.yml` (cambios en android-panel/ en main o ramas `android-*`):

@@ -87,10 +87,20 @@ ipcMain.on('db-borrar', (e, k) => {
   catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; }
 });
 app.on('will-quit', () => { if (base) base.cerrar(); });
+let respaldoEspera = null;
+function respaldoPronto() {
+  if (!base || !base.ok || respaldoEspera) return;
+  respaldoEspera = setTimeout(() => { respaldoEspera = null; try { if (base && base.ok) base.respaldarHoy(); } catch (e) {} }, 5000);
+}
 
 // ---------- Cámara de la caja (versión 1.11.0) ----------
 // La caja manda 'dvr-foto' SIN esperar respuesta (ipcRenderer.send): nunca detiene el cobro.
-ipcMain.on('dvr-foto', (e, meta) => { try { if (camara) camara.pedir(meta); } catch (x) {} });
+ipcMain.on('dvr-foto', (e, meta) => {
+  try { if (camara) camara.pedir(meta); } catch (x) {}
+  // 1.15.0: la caja avisa 'cerrar_turno' (con y sin internet) después de guardar el corte → copia de la base al cerrar turno.
+  // Se hace unos segundos después, para no estorbar la impresión del corte.
+  try { if (meta && meta.tipo === 'cerrar_turno') respaldoPronto(); } catch (x) {}
+});
 ipcMain.handle('dvr-pendientes', () => { try { return camara ? camara.pendientes(10) : []; } catch (x) { return []; } });
 ipcMain.handle('dvr-leer', (e, nombre) => { try { return camara ? camara.leer(nombre) : null; } catch (x) { return null; } });
 ipcMain.handle('dvr-subida', (e, nombre) => { try { return camara ? camara.borrar(nombre) : false; } catch (x) { return false; } });
@@ -135,7 +145,7 @@ function arrancar() {
   } catch (e) { console.error('Cámara:', e); camara = null; }
   if (base.ok) {
     base.respaldarHoy();
-    setInterval(() => base.respaldarHoy(), 60 * 60 * 1000);   // revisa cada hora si ya toca la copia del día
+    setInterval(() => base.respaldarHoy(), 60 * 60 * 1000);   // 1.15.0: rehace la copia del día cada hora
   } else {
     console.error('Base local:', base.error);
   }
@@ -748,7 +758,8 @@ function textoBase() {
     + `· Subidas hoy (hechas sin internet): ${r.subidas_hoy}\n`
     + (r.rechazadas_7d ? `· Rechazadas por la nube en 7 días: ${r.rechazadas_7d} (revísalas en el Panel → Inicio)\n` : '')
     + `· Catálogo y precios guardados: ${fecha(r.catalogo)}\n`
-    + `· Último respaldo diario: ${r.ultimo_respaldo ? r.ultimo_respaldo.replace(/^caja-|\.db$/g, '') : 'todavía no'}`;
+    + `· Copia de respaldo: ${r.ultima_copia ? fecha(r.ultima_copia) : (r.ultimo_respaldo ? r.ultimo_respaldo.replace(/^caja-|\.db$/g, '') : 'todavía no')}`
+    + ' (se rehace cada hora y al cerrar turno; se guardan 14 días)';
 }
 
 // ---------- Ctrl+Shift+C: cámara de la caja (versión 1.11.0) ----------

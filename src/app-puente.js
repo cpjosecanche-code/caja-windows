@@ -195,7 +195,10 @@
     if (enBase) memoria.set(k, v);
     else console.error('Base local: no se pudo guardar ' + k, g && g.error);
     try { orig.setItem.call(ls, k, v); } catch (e) { errLS = e; }
-    if (!enBase) { memoria.delete(k); if (errLS) throw errLS; }   // sin base ni localStorage: la caja avisa
+    // 1.15.0: sin base ni localStorage NO se borra lo que había en memoria (es lo último que sí quedó en la base);
+    // si se borrara, la caja leería la copia vieja de localStorage y en la siguiente escritura podría perder operaciones.
+    // Se lanza el error para que la caja sepa que NO se guardó (encolar → "No se guardó").
+    if (!enBase) { if (errLS) throw errLS; memoria.delete(k); }
   };
   proto.removeItem = function (k) {
     if (this === ls && CLAVES.test(String(k))) { k = String(k); memoria.delete(k); app.db.borrar(k); }

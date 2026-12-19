@@ -49,7 +49,7 @@ const hace = m => new Date(Date.now() - m * 60000).toISOString();
 guardarLS('caja-red-ini', { d: hace(40), s: false }); marcarRed(true);
 ok('14b al regresar queda de cuándo a cuándo', leerLS('caja-red', []).length === 1 && !leerLS('caja-red-ini', null), leerLS('caja-red', []));
 await actualizarFolioCaja(); let inf = ultimo('caja_folio').a.p_info;
-ok('14c se manda a la nube', inf.cortes_red && inf.cortes_red.length === 1 && inf.version === '1.14.0', inf);
+ok('14c se manda a la nube', inf.cortes_red && inf.cortes_red.length === 1 && inf.version === VERSION_CAJA, inf);
 ok('14d si la nube no lo confirma, no se borra', leerLS('caja-red', []).length === 1);
 window.CONRED = true; await actualizarFolioCaja(); ok('14e confirmado: se borra de aquí', leerLS('caja-red', []).length === 0, leerLS('caja-red', []));
 marcarRed(false); guardarLS('caja-red-ini', { d: hace(0.3), s: false }); marcarRed(true);

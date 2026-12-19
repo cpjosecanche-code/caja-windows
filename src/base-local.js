@@ -13,7 +13,8 @@
 //
 //  Además se lleva un registro permanente de cada operación hecha sin internet
 //  (tabla operaciones): cuándo se hizo, si ya subió, con qué folio o por qué se rechazó.
-//  Cada día se guarda una copia de la base en la carpeta "respaldos" (14 días).
+//  Se guarda una copia de la base en la carpeta "respaldos": una por día (14 días), que se rehace
+//  cada hora y al cerrar turno (1.15.0).
 // =====================================================================
 const fs = require('fs');
 const path = require('path');
@@ -175,11 +176,12 @@ class BaseLocal {
       rechazadas_7d: uno("SELECT COUNT(*) AS n FROM operaciones WHERE estado = 'rechazada' AND guardada_en >= ?", hace7).n,
       total: uno('SELECT COUNT(*) AS n FROM operaciones').n,
       catalogo: (uno("SELECT actualizado FROM datos WHERE clave = 'caja-datos'") || {}).actualizado || null,
-      ultimo_respaldo: respaldos.length ? respaldos[respaldos.length - 1] : null
+      ultimo_respaldo: respaldos.length ? respaldos[respaldos.length - 1] : null,
+      ultima_copia: this.ultimaCopia || null
     };
   }
 
-  // ---------- Respaldo diario (copia completa de la base) ----------
+  // ---------- Respaldo (copia completa de la base; una por día, se rehace cada hora) ----------
   listaRespaldos() {
     try { return fs.readdirSync(this.carpetaRespaldos).filter(n => /^caja-\d{4}-\d{2}-\d{2}\.db$/.test(n)).sort(); }
     catch (e) { return []; }
@@ -190,12 +192,13 @@ class BaseLocal {
       fs.mkdirSync(this.carpetaRespaldos, { recursive: true });
       const nombre = `caja-${hoyLocal()}.db`;
       const destino = path.join(this.carpetaRespaldos, nombre);
-      if (!fs.existsSync(destino)) {
-        const tmp = destino + '.tmp';
-        try { fs.rmSync(tmp, { force: true }); } catch (e) {}
-        this.db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-        fs.renameSync(tmp, destino);
-      }
+      // 1.15.0: la copia del día se REHACE cada vez (cada hora y al cerrar turno), no solo la primera vez.
+      // Se escribe primero a .tmp y luego se renombra: si se va la luz a medias, la copia anterior sigue entera.
+      const tmp = destino + '.tmp';
+      try { fs.rmSync(tmp, { force: true }); } catch (e) {}
+      this.db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      fs.renameSync(tmp, destino);   // en Windows también reemplaza la que ya existía
+      this.ultimaCopia = ahora();
       const lista = this.listaRespaldos();
       for (const viejo of lista.slice(0, Math.max(0, lista.length - DIAS_RESPALDO))) {
         try { fs.rmSync(path.join(this.carpetaRespaldos, viejo), { force: true }); } catch (e) {}
