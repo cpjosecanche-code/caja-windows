@@ -4,6 +4,7 @@ name: App de Android del panel
 # La APK queda en la rama "panel-apk" (sin historial) para bajarla directo desde el celular:
 #   https://github.com/cpjosecanche-code/caja-windows/raw/panel-apk/Panel-Modelorama.apk
 # NO crea Releases (esos son del programa de Windows y las cajas los leen para actualizarse).
+# Firma: secretos PANEL_KEYSTORE_B64 y PANEL_KEYSTORE_CLAVE (llave de dic 2026; copia en la computadora del propietario).
 on:
   push:
     branches: [main, 'android-*']
