@@ -1,0 +1,14 @@
+{
+  "name": "panel-modelorama-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App de Android del panel del propietario (abre el panel de Netlify y recibe avisos por Firebase)",
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/push-notifications": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

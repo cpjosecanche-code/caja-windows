@@ -1,0 +1,57 @@
+name: App de Android del panel
+
+# Arma la APK del panel (carpeta android-panel/) cuando algo cambia ahí, o con "Run workflow".
+# La APK queda en la rama "panel-apk" (sin historial) para bajarla directo desde el celular:
+#   https://github.com/cpjosecanche-code/caja-windows/raw/panel-apk/Panel-Modelorama.apk
+# NO crea Releases (esos son del programa de Windows y las cajas los leen para actualizarse).
+on:
+  push:
+    branches: [main, 'android-*']
+    paths: ['android-panel/**', '.github/workflows/panel-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-panel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      # El Android SDK ya viene en ubuntu-latest; Gradle baja solo la versión que falte.
+      - name: Aceptar licencias del Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Armar la APK
+        working-directory: android-panel/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Panel-Modelorama.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Panel-Modelorama-${{ github.run_number }}
+          path: Panel-Modelorama.apk
+      - name: Dejarla en la rama panel-apk (para descargarla desde el celular)
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir /tmp/apk && cp Panel-Modelorama.apk /tmp/apk/
+          cd /tmp/apk
+          printf 'Versión %s (rama %s, %s)\n' "${{ github.run_number }}" "${{ github.ref_name }}" "$(date -u +%Y-%m-%dT%H:%MZ)" > VERSION.txt
+          git init -q -b panel-apk
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "APK del panel ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" panel-apk
