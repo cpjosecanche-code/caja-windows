@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="panel-version" content="2026-12-19-salidas">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#1F6B4F">
 <link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
@@ -191,6 +192,15 @@
   .tb-tit { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; } .tb-tit h3 { margin: 0; }
   .tb-flechas button { width: 34px; height: 34px; padding: 0; }
   /* Créditos y adelantos (paso 77) */
+  .sd-cats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin: 4px 0 12px; }
+  .sd-cats button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; font-size: 14px; line-height: 1.15; }
+  .sd-cats button span { font-size: 22px; }
+  .sd-emp { display: grid; grid-template-columns: 1fr 130px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .sd-emp small { display: block; color: var(--suave); font-size: 12px; } .sd-emp input { margin: 0; text-align: right; } .sd-emp input[data-sdpn] { text-align: left; }
+  .sd-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 8px; } .sd-chips button { padding: 6px 10px; font-size: 13px; }
+  .sd-etq { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #EEF2F7; color: var(--suave); margin-left: 4px; }
+  .sd-etq.per { background: #FFF3D6; color: #8A5A00; } .sd-etq.caja { background: #E6F4EA; color: #1E7B3A; }
+  @media (max-width: 860px) { .sd-emp { grid-template-columns: 1fr 110px; } }
   .cr-botones { display: flex; gap: 10px; flex-wrap: wrap; } .cr-botones button { flex: 0 1 auto; }
   .cr-pdf { flex: 1 0 100% !important; } .bs-h { margin: 16px 0 6px; font-size: 16px; } .bs-op { display: flex; gap: 10px; align-items: center; color: var(--texto); padding: 8px 0; margin: 0; } .bs-op input { width: 20px; height: 20px; flex: none; } .bs-op span { flex: 1; }
   .cr-cuenta { background: var(--gris); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; } .cr-cuenta > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
@@ -389,6 +399,7 @@ const MENU = [
     { id: 'autorizaciones', nombre: 'Autorizaciones', estado: 'listo', permiso: 'empresa' },
     { id: 'recoger', nombre: 'Recoger retiros', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'creditos', nombre: 'Créditos y adelantos', estado: 'listo', permiso: 'empresa', soloDueno: true },
+    { id: 'salidas', nombre: 'Tus salidas de dinero', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'fotoscaja', nombre: 'Fotos de la caja', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'sobrantes', nombre: 'Sobrantes y faltantes', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'cancelaciones', nombre: 'Cancelaciones por cajero', estado: 'listo', permiso: 'empresa', soloDueno: true },
@@ -440,6 +451,7 @@ const ICONOS = {
   cortex: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   etiquetas: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   recoger: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="12" r="3"/><path d="M14 9v1M14 14v1M7 9v6"/>',
+  salidas: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M10 3.5l2-1.5 2 1.5"/>',
   creditos: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15.5l2 2 4-4"/>',
   sobrantes: '<path d="M3 12h18"/><path d="M7 8l-4 4 4 4"/><path d="M17 8l4 4-4 4"/><circle cx="12" cy="12" r="2"/>',
   fotoscaja: '<path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/>',
@@ -521,6 +533,27 @@ async function ir(vista) {
 }
 
 // ---------- Entrada ----------
+// 19 dic: si en Netlify hay un panel más nuevo que el que está abierto (p. ej. la app del celular se quedó con el viejo),
+// avisa arriba con un botón para cargarlo. Revisa al abrir, al volver a la app y cada 30 min. Solo en la web.
+const PANEL_VER = (document.querySelector('meta[name="panel-version"]') || {}).content || '';
+let verRevisada = 0;
+async function revisarVersionPanel() {
+  if (!/^https?:/.test(location.protocol) || !PANEL_VER || Date.now() - verRevisada < 5 * 60e3 || $('avisoVer')) return;
+  verRevisada = Date.now();
+  try {
+    const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/<meta name="panel-version" content="([^"]+)"/);
+    if (!m || m[1] === PANEL_VER) return;
+    const d = document.createElement('div'); d.id = 'avisoVer';
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#1F3A5F;color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 4px 16px rgba(0,0,0,.25)';
+    d.innerHTML = '<span>Hay una versión nueva del panel.</span><button class="verde chico" style="flex-shrink:0">Actualizar</button>';
+    d.querySelector('button').onclick = () => { location.href = location.pathname + '?v=' + Date.now() + location.hash; };
+    document.body.appendChild(d);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersionPanel(); });
+setInterval(revisarVersionPanel, 30 * 60e3);
+setTimeout(revisarVersionPanel, 4000);
 async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (data.session) await entrarAlPanel(false); else mostrarLogin();
@@ -682,7 +715,7 @@ function pintarResumen() {
   const PER = [['hoy', 'Hoy'], ['semana', 'Esta semana'], ['7', '7 días'], ['mes', 'Este mes'], ['mes_pasado', 'Mes pasado'], ['rango', 'Fechas…']];
   const TIENDAS = [[null, 'Las dos'], ...((TB.datos && TB.datos.tiendas) || [{ id: 1, nombre: 'San José' }, { id: 2, nombre: 'Pioneros' }]).map(t => [t.id, t.nombre])];
   caja.innerHTML = `<div class="tarjeta" style="margin-bottom:14px">
-    <div class="tb-tit"><h3>📊 Resumen ejecutivo</h3><span class="suave">${esc(per)} · ${esc(nomTienda)} · <a href="#" id="reAct">Actualizar</a></span></div>
+    <div class="tb-tit"><h3>📊 Resumen ejecutivo</h3><span class="suave">${esc(per)} · ${esc(nomTienda)} · <a href="#" id="reAct">Actualizar</a> <button class="chico" id="reSalida" style="margin-left:6px">＋ Salida</button></span></div>
     <div class="re-filtros">
       <div class="tb-seg" role="group" aria-label="Periodo">${PER.map(([k, t]) => `<button data-rep="${k}" class="${RE.periodo === k ? 'sel' : ''}">${t}</button>`).join('')}</div>
       <div class="tb-seg" role="group" aria-label="Sucursal">${TIENDAS.map(([k, t]) => `<button data-ret="${k == null ? '' : k}" class="${RE.tienda === k ? 'sel' : ''}">${t}</button>`).join('')}</div>
@@ -699,17 +732,22 @@ function pintarResumen() {
         fila('Ventas', dinero(a.venta)) + fila('Costo de lo vendido', dinero(-a.costo)) + fila('Utilidad bruta', dinero(a.utilidad_bruta), true)
         + `<p>El costo es el que tenía cada producto <b>al momento de venderse</b>.${Number(a.renglones_sin_costo) ? ` Ojo: se vendieron ${dinero(a.venta_sin_costo)} de productos sin costo (cuentan como ganancia completa); por eso es ESTIMADO.` : ''} No incluye los envases.</p>`)}
       ${tarjeta('Gastos', cf.gastos, a.gastos_total, `<span>${(a.gastos_categoria || []).map(g => esc(g.categoria)).join(', ') || 'Sin gastos registrados'}</span>${reCambio(a.gastos_total, pv('gastos_total'), true)}`,
-        (a.gastos_categoria || []).map(g => fila('Gasto: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + fila('Total', dinero(a.gastos_total), true)
-        + '<p>Solo lo que se registró en las cajas como gasto, más la comisión de la Clip. <b>No incluye</b> luz, agua, renta, internet ni sueldos que pagues fuera del sistema: por eso es INCOMPLETO.</p>')}
+        (a.gastos_categoria || []).map(g => fila('Gasto de caja: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision))
+        + (a.salidas_categoria || []).map(g => fila('Tus salidas: ' + esc((SD_CAT[g.categoria] || ['', g.categoria])[1]), dinero(g.monto))).join('') + fila('Total', dinero(a.gastos_total), true)
+        + (Number(a.salidas_n) ? `<p>Gastos de la caja + comisión de la Clip + lo que registraste en <b>Tus salidas de dinero</b> (sin lo personal${Number(a.salidas_de_caja) ? ' y sin ' + dinero(a.salidas_de_caja) + ' que salieron de la caja, que ya están arriba' : ''}). Es ESTIMADO: solo cuenta lo que registres.</p>`
+          : '<p>Solo lo que se registró en las cajas como gasto, más la comisión de la Clip. Todavía <b>no hay salidas registradas</b> (nómina, gasolina, luz, renta…) en este periodo: por eso es INCOMPLETO.</p>')
+        + '<p><a href="#" onclick="ir(\'salidas\');return false">Ir a Tus salidas de dinero →</a></p>')}
       ${tarjeta('Utilidad neta (estimada)', cf.utilidad_neta, a.utilidad_neta, `<span>Margen neto ${pct1(a.margen_neto || 0)}</span>${reCambio(a.utilidad_neta, pv('utilidad_neta'))}`,
-        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila('Gastos registrados + comisión', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
-        + '<p>Es ESTIMADA porque faltan los gastos que no pasan por la caja. No es la utilidad real final.</p>')}
-      ${tarjeta('Flujo de efectivo', cf.flujo, f.neto, `<span>Entró ${dinero(f.entradas)} · salió ${dinero(f.salidas)}</span>${reCambio(f.neto, p ? p.flujo.neto : null)}`,
+        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila('Gastos (caja, comisión y tus salidas)', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
+        + `<p>Es ESTIMADA: ${Number(a.salidas_n) ? 'solo resta las salidas que registraste' : 'faltan los gastos que no pasan por la caja'}. Lo que tomas para ti (${dinero(a.personal || 0)}) no se resta: no es gasto del negocio.</p>`)}
+      ${tarjeta('Flujo de efectivo', cf.flujo, f.neto, `<span>Entró ${dinero(f.entradas)} · salió ${dinero(f.salidas)}</span>${Number(f.retiros_personales) ? `<span>Lo que tomaste: ${dinero(f.retiros_personales)}</span>` : ''}${reCambio(f.neto, p ? p.flujo.neto : null)}`,
         fila('Cobrado en efectivo', dinero(f.cobrado_efectivo)) + fila('Cobrado con tarjeta', dinero(f.cobrado_tarjeta)) + fila('Comisión de tarjeta', dinero(-f.comision))
         + (Number(f.otros_ingresos) ? fila('Otros ingresos', dinero(f.otros_ingresos)) : '')
         + fila('Gastos', dinero(-f.gastos)) + fila('Pagos a proveedor desde la caja', dinero(-f.pagos_caja))
         + fila('Tus pagos a proveedores (Créditos)', dinero(-f.pagos_propietario)) + fila('Depósitos de envase devueltos', dinero(-f.depositos_devueltos))
-        + (Number(f.envase_comprado) ? fila('Compra de envase', dinero(-f.envase_comprado)) : '') + fila('Flujo neto', dinero(f.neto), true)
+        + (Number(f.envase_comprado) ? fila('Compra de envase', dinero(-f.envase_comprado)) : '')
+        + (Number(f.salidas_propietario) ? fila('Tus salidas (nómina, gasolina, servicios…)', dinero(-f.salidas_propietario)) : '')
+        + (Number(f.retiros_personales) ? fila('Lo que tomaste para ti', dinero(-f.retiros_personales)) : '') + fila('Flujo neto', dinero(f.neto), true)
         + `<p>Es ESTIMADO: solo cuenta tus pagos a proveedores si los registraste en <b>Créditos y adelantos</b>${Number(f.pagos_propietario) ? '' : ' (en este periodo no hay ninguno, por eso sale tan alto: falta restar lo que pagaste de cerveza)'}. La tarjeta llega al banco después; los movimientos entre cajas y caja fuerte no cuentan.</p>`)}
       ${tarjeta('Dinero disponible hoy', cf.dinero, dn.disponible, `<span>Cajas ${dinero(Number(dn.en_cajas) - Number(dn.fondo_cajas))} + sobres ${dinero(dn.por_recoger)} − por pagar 7 días</span>`,
         fila('Efectivo en cajas abiertas (' + entero(dn.cajas_abiertas) + ')', dinero(dn.en_cajas)) + fila('Menos el fondo que se queda en caja', dinero(-dn.fondo_cajas))
@@ -740,6 +778,7 @@ function pintarResumen() {
     if (!d || !h || h < d) { alert('Revisa las fechas: la final no puede ser antes de la inicial.'); return; }
     RE.desde = d; RE.hasta = h; guardarF(); cargarResumen(); };
   $('reAct').onclick = e => { e.preventDefault(); cargarResumen(); };
+  $('reSalida').onclick = () => { SD.tienda = RE.tienda; ir('salidas'); };
 }
 
 // =====================================================================
@@ -6888,6 +6927,205 @@ function pintarCreditoInicio() {
   lugar.appendChild(d);
 }
 Object.assign(VISTAS_VENTAS, { creditos: () => vistaCreditos() });
+
+// =====================================================================
+//  Tus salidas de dinero (paso 82). Solo el propietario.
+//  Nómina por persona, gasolina y transporte, servicios, otros gastos y lo que tomas para ti.
+//  Los pagos a proveedores siguen en Créditos y adelantos (para no tener dos lugares).
+//  Lo que salió del CAJÓN ya lo registró el cajero como gasto: aquí solo queda el detalle y no se vuelve a restar.
+// =====================================================================
+Object.assign(MENSAJES, {
+  usa_creditos: 'Los pagos a proveedores se registran en Créditos y adelantos.', categoria_no_valida: 'Elige qué fue.',
+  origen_no_valido: 'Elige de dónde salió el dinero.', caja_sin_tienda: 'Si salió de la caja, elige de qué tienda.',
+  personal_de_caja: 'Lo que tomas para ti no puede salir de la caja: haz un retiro y regístralo como "Sobres recogidos".',
+  falta_concepto: 'Escribe qué se pagó (por ejemplo: luz, renta).', falta_renglones: 'Pon cuánto se le pagó a cada persona.',
+  empleado_no_valido: 'Esa persona ya no está en la lista.', gasto_no_valido: 'Ese gasto de la caja no es de esta tienda.',
+  gasto_ya_ligado: 'Ese gasto de la caja ya está ligado a otra salida.', fecha_muy_vieja: 'La fecha es de hace más de un año.'
+});
+const SD = Object.assign({ periodo: 'semana', tienda: null, desde: null, hasta: null }, (() => { try { return JSON.parse(localStorage.getItem('salidas-filtro')) || {}; } catch (e) { return {}; } })());
+const SD_CAT = {
+  nomina: ['👥', 'Nómina'], gasolina: ['⛽', 'Gasolina y transporte'], servicios: ['💡', 'Servicios'],
+  otro: ['🧾', 'Otro gasto del negocio'], personal: ['🏠', 'Para ti (personal)']
+};
+const SD_ORIGEN = { sobres: 'Sobres recogidos (efectivo)', caja: 'De la caja de la tienda', banco: 'Transferencia o banco', tarjeta: 'Dinero de la tarjeta (Clip)' };
+const SD_ORIGEN_C = { sobres: 'Sobres', caja: 'Caja', banco: 'Banco', tarjeta: 'Tarjeta' };
+const sdFalta = r => faltaFuncion(r) ? 'Falta instalar el paso 82 en Supabase.' : textoError(r);
+function sdFechas() {
+  const h = new Date(crHoy() + 'T12:00:00'), y = h.getFullYear(), m = h.getMonth(), d = h.getDate();
+  switch (SD.periodo) {
+    case 'hoy': return [fISO(h), fISO(h)];
+    case 'semana': { const dw = (h.getDay() + 6) % 7; return [fISO(new Date(y, m, d - dw)), fISO(h)]; }
+    case 'mes_pasado': return [fISO(new Date(y, m - 1, 1)), fISO(new Date(y, m, 0))];
+    case 'rango': if (SD.desde && SD.hasta) return [SD.desde, SD.hasta]; return [fISO(new Date(y, m, 1)), fISO(h)];
+    default: return [fISO(new Date(y, m, 1)), fISO(h)];
+  }
+}
+async function vistaSalidas(mensaje) {
+  $('contenido').innerHTML = `<h2>Tus salidas de dinero</h2>
+    <p class="suave" style="margin-top:-2px">Todo el dinero que sale del negocio fuera de la caja: nómina, gasolina, servicios y lo que tomas para ti. Solo tú lo ves.</p>
+    <div id="sdMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div>
+    <h3 style="margin:6px 0 4px">＋ Registrar una salida</h3>
+    <div class="sd-cats">${Object.entries(SD_CAT).map(([k, [ic, t]]) => `<button class="sec" data-sdn="${k}"><span>${ic}</span>${t}</button>`).join('')}
+      <button class="sec" id="sdProv"><span>🚚</span>Pago a proveedor</button></div>
+    <div id="crForm"></div>
+    <div id="sdCuerpo"><p class="suave">Cargando…</p></div>`;
+  $('contenido').querySelectorAll('[data-sdn]').forEach(b => b.onclick = () => sdNueva(b.dataset.sdn));
+  $('sdProv').onclick = () => { CR.tienda = SD.tienda; ir('creditos'); };
+  const [desde, hasta] = sdFechas();
+  const [d, l] = await Promise.all([SD.datos ? Promise.resolve(SD.datos) : rpc('salidas_datos'), rpc('salidas_lista', { p_desde: desde, p_hasta: hasta, p_tienda: SD.tienda })]);
+  if (S.vista !== 'salidas' || !$('sdCuerpo')) return;
+  if (!d || !d.ok) { $('sdCuerpo').innerHTML = `<div class="msg err">${esc(sdFalta(d))}</div>`; return; }
+  SD.datos = d;
+  if (!l || !l.ok) { $('sdCuerpo').innerHTML = `<div class="msg err">${esc(sdFalta(l))}</div>`; return; }
+  SD.lista = l; pintarSalidas();
+  if (SD.abrir) { const k = SD.abrir; SD.abrir = null; sdNueva(k); }
+}
+function pintarSalidas() {
+  const l = SD.lista, d = SD.datos, caja = $('sdCuerpo'); if (!l || !caja) return;
+  const PER = [['hoy', 'Hoy'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['mes_pasado', 'Mes pasado'], ['rango', 'Fechas…']];
+  const per = l.desde === l.hasta ? crFecha(l.desde) : `${crFecha(l.desde)} al ${crFecha(l.hasta)}`;
+  const cat = k => (SD_CAT[k] || ['', k]);
+  const grupo = g => {
+    const n = (g.renglones || []).length, [ic, t] = cat(g.categoria);
+    return `<div class="tarjeta cr-pago"><div class="cr-cta" style="border:0;padding:0"><div>
+        <b>${ic} ${esc(t)}${g.concepto ? ' · ' + esc(g.concepto) : ''}</b>
+        <small>${esc(crFecha(g.fecha))} · ${esc(g.tienda || 'General')} · ${esc(SD_ORIGEN_C[g.origen] || g.origen)}
+          ${g.origen === 'caja' ? '<span class="sd-etq caja">ya está en el corte</span>' : ''}${g.categoria === 'personal' ? '<span class="sd-etq per">personal</span>' : ''}</small>
+        ${g.categoria === 'nomina' ? (g.renglones || []).map(r => `<small>${esc(r.quien || '—')}: ${dinero(r.monto)}</small>`).join('') : ''}
+        ${g.referencia ? `<small>Ref. ${esc(g.referencia)}</small>` : ''}${g.nota && g.categoria !== 'nomina' ? `<small>${esc(g.nota)}</small>` : ''}</div>
+      <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-sdf="${g.grupo_id}">Ver foto</button> ` : ''}<button class="sec chico" data-sdq="${g.grupo_id}">Deshacer</button></span>
+        ${g.categoria === 'nomina' ? `<small class="suave">${n} persona${n === 1 ? '' : 's'}</small>` : ''}</div></div></div>`;
+  };
+  caja.innerHTML = `
+    <div class="re-filtros" style="margin:14px 0 10px">
+      <div class="tb-seg" role="group" aria-label="Periodo">${PER.map(([k, t]) => `<button data-sdp="${k}" class="${SD.periodo === k ? 'sel' : ''}">${t}</button>`).join('')}</div>
+      <div class="tb-seg" role="group" aria-label="Sucursal"><button data-sdt="" class="${SD.tienda == null ? 'sel' : ''}">Todo</button>${d.tiendas.map(t => `<button data-sdt="${t.id}" class="${SD.tienda === t.id ? 'sel' : ''}">${esc(t.nombre)}</button>`).join('')}</div>
+      ${SD.periodo === 'rango' ? `<input type="date" id="sdDesde" value="${esc(l.desde)}"> a <input type="date" id="sdHasta" value="${esc(l.hasta)}"> <button class="chico" id="sdVer">Ver</button>` : ''}
+    </div>
+    <p class="suave" style="margin:0 0 8px">${esc(per)}${SD.tienda == null ? ' · las dos tiendas y lo general' : ' · solo esta tienda (sin lo general)'}</p>
+    <div class="tb-tarjetas">
+      <div class="tb-t"><small>Gastos del negocio</small><b>${dinero(l.negocio)}</b><span>Nómina, gasolina, servicios y otros. Bajan tu utilidad.</span></div>
+      <div class="tb-t"><small>Lo que tomaste para ti</small><b>${dinero(l.personal)}</b><span>No es gasto del negocio, pero sí dinero que salió.</span></div>
+      <div class="tb-t"><small>Pagado desde la caja</small><b>${dinero(l.desde_caja)}</b><span>Solo el detalle: ya está en los gastos del corte.</span></div>
+      <div class="tb-t" role="button" tabindex="0" id="sdIrCred"><small>Pagos a proveedores</small><b>${dinero(l.pagos_proveedor)}</b><span style="font-weight:700">En Créditos y adelantos →</span></div>
+    </div>
+    ${(l.por_categoria || []).length ? `<div class="cr-cuenta" style="margin:12px 0">${l.por_categoria.map(c => `<div><span>${cat(c.categoria)[0]} ${esc(cat(c.categoria)[1])}${Number(c.de_caja) ? ` <small class="suave">(${dinero(c.de_caja)} de la caja)</small>` : ''}</span><span>${dinero(c.monto)}</span></div>`).join('')}
+      <div class="tot"><span>Total registrado</span><span>${dinero(l.total)}</span></div></div>` : ''}
+    <div class="tb-tit" style="margin-top:16px"><h3>Movimientos</h3>${(l.grupos || []).length ? '<button class="sec chico" id="sdExcel">⬇ Excel</button>' : ''}</div>
+    ${(l.grupos || []).length ? l.grupos.map(grupo).join('') : '<p class="suave">No hay salidas registradas en estas fechas.</p>'}
+    <p class="suave" style="font-size:12px;margin-top:16px">Los viernes y domingos a las 8 de la noche te llega un aviso al celular si esa tienda no tiene la nómina registrada (aquí o como gasto de "sueldos" en la caja).</p>`;
+  const guardarF = () => rgGuardar('salidas-filtro', { periodo: SD.periodo, tienda: SD.tienda, desde: SD.desde, hasta: SD.hasta });
+  caja.querySelectorAll('[data-sdp]').forEach(b => b.onclick = () => { SD.periodo = b.dataset.sdp;
+    if (SD.periodo === 'rango' && !(SD.desde && SD.hasta)) { SD.desde = l.desde; SD.hasta = l.hasta; } guardarF(); vistaSalidas(); });
+  caja.querySelectorAll('[data-sdt]').forEach(b => b.onclick = () => { SD.tienda = b.dataset.sdt ? Number(b.dataset.sdt) : null; guardarF(); vistaSalidas(); });
+  if ($('sdVer')) $('sdVer').onclick = () => { const a = $('sdDesde').value, b = $('sdHasta').value;
+    if (!a || !b || b < a) { alert('Revisa las fechas: la final no puede ser antes de la inicial.'); return; } SD.desde = a; SD.hasta = b; guardarF(); vistaSalidas(); };
+  const irCred = () => { CR.tienda = SD.tienda; ir('creditos'); }; $('sdIrCred').onclick = irCred; $('sdIrCred').onkeydown = e => { if (e.key === 'Enter') irCred(); };
+  const busca = id => l.grupos.find(g => g.grupo_id === id);
+  caja.querySelectorAll('[data-sdq]').forEach(b => b.onclick = () => sdDeshacer(busca(b.dataset.sdq)));
+  caja.querySelectorAll('[data-sdf]').forEach(b => b.onclick = async () => {
+    const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(busca(b.dataset.sdf).foto, 600);
+    if (error || !data) { msg('sdMsg', 'No se pudo abrir la foto. Revisa el internet.'); return; }
+    verFotoCaja(encodeURIComponent(data.signedUrl)); });
+  if ($('sdExcel')) $('sdExcel').onclick = sdExcel;
+}
+async function sdDeshacer(g) {
+  if (!g || !confirm(`¿Deshacer esta salida de ${dinero(g.monto)} (${(SD_CAT[g.categoria] || ['', g.categoria])[1]})?`)) return;
+  const r = await rpc('cancelar_salida', { p_grupo: g.grupo_id });
+  if (!r || !r.ok) { msg('sdMsg', esc(sdFalta(r))); return; }
+  if (r.foto) sb.storage.from('comprobantes').remove([r.foto]).catch(() => {});
+  SD.datos = null; vistaSalidas('Salida deshecha.');
+}
+function sdExcel() {
+  const l = SD.lista, filas = [];
+  l.grupos.forEach(g => (g.categoria === 'nomina' ? g.renglones : [{ quien: '', monto: g.monto }]).forEach(r => filas.push([
+    g.fecha, g.tienda || 'General', (SD_CAT[g.categoria] || ['', g.categoria])[1], g.concepto || '', r.quien || '', SD_ORIGEN[g.origen] || g.origen,
+    Math.round(Number(r.monto) * 100) / 100, g.origen === 'caja' ? 'Sí' : 'No', g.categoria === 'personal' ? 'Sí' : 'No', g.referencia || '', (g.categoria === 'nomina' ? r.nota : g.nota) || ''])));
+  const suc = SD.tienda ? (SD.datos.tiendas.find(t => t.id === SD.tienda) || {}).nombre : 'Todo';
+  descargarArchivo(XLSX_MINI.tabla([`SALIDAS DE DINERO · ${crFecha(l.desde)} al ${crFecha(l.hasta)} · ${suc}`,
+      `Gastos del negocio ${dinero(l.negocio)} · Personal ${dinero(l.personal)} · Desde la caja (ya en el corte) ${dinero(l.desde_caja)} · Total ${dinero(l.total)}`,
+      `Exportado: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Merida' })}`],
+    ['Fecha', 'Tienda', 'Qué fue', 'Concepto', 'Persona', 'De dónde salió', 'Monto', 'Ya está en el corte', 'Personal', 'Referencia', 'Nota'], filas,
+    [12, 12, 22, 22, 20, 26, 12, 10, 9, 14, 24]), `salidas_${String(suc).normalize('NFD').replace(/[^A-Za-z0-9]+/g, '')}_${l.desde}_a_${l.hasta}.xlsx`);
+}
+
+// Formulario. Nómina: lista de empleados de la tienda con el monto de cada uno.
+function sdNueva(cat) {
+  const d = SD.datos; if (!d) { SD.abrir = cat; return; }
+  const id = crId(), [ic, tit] = SD_CAT[cat], nom = cat === 'nomina';
+  const tSel = SD.tienda != null ? SD.tienda : (nom || cat === 'personal' ? (nom ? d.tiendas[0].id : '') : '');
+  const opT = sel => `${nom ? '' : `<option value="" ${sel === '' ? 'selected' : ''}>General (no es de una tienda)</option>`}${d.tiendas.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}${nom ? `<option value="" ${sel === '' ? 'selected' : ''}>General (encargado y otros)</option>` : ''}`;
+  const opO = Object.entries(SD_ORIGEN).filter(([k]) => !(cat === 'personal' && k === 'caja')).map(([k, v]) => `<option value="${k}" ${k === 'sobres' ? 'selected' : ''}>${v}</option>`).join('');
+  crAbrir(`<h3>${ic} ${tit}</h3>
+      ${cat === 'personal' ? '<p class="suave" style="margin-top:-4px">Lo que tomas para tus gastos personales. No baja la utilidad del negocio, pero sí cuenta como dinero que salió.</p>' : ''}
+      <div class="rej2">
+        <div><label>Tienda</label><select id="sdTienda">${opT(tSel)}</select></div>
+        <div><label>¿De dónde salió el dinero?</label><select id="sdOrigen">${opO}</select></div>
+        ${nom ? '' : '<div><label>Cantidad</label><input id="sdMonto" inputmode="decimal" placeholder="0.00"></div>'}
+        <div><label>Fecha</label><input type="date" id="sdFecha" max="${crHoy()}" value="${crHoy()}"></div>
+        ${cat === 'nomina' ? '' : `<div><label>${cat === 'servicios' || cat === 'otro' ? '¿Qué se pagó?' : 'Concepto (opcional)'}</label><input id="sdConcepto" placeholder="${cat === 'gasolina' ? 'Gasolina para ir a las tiendas' : cat === 'personal' ? 'Gastos de la casa' : ''}"></div>`}
+      </div>
+      ${cat === 'servicios' ? `<div class="sd-chips">${['Luz', 'Agua', 'Renta', 'Internet', 'Teléfono'].map(x => `<button class="sec chico" data-sdc="${x}">${x}</button>`).join('')}</div>` : ''}
+      <div id="sdCajaInfo"></div>
+      ${nom ? '<div id="sdLista"></div><button class="sec chico" id="sdOtra" style="margin-top:8px">＋ Otra persona (que no está en la lista)</button><p id="sdTotal" style="font-weight:700;text-align:right;margin:10px 0 0"></p>' : ''}
+      <div class="rej2"><div><label>Referencia (opcional)</label><input id="sdRef"></div><div><label>Nota (opcional)</label><input id="sdNota"></div></div>
+      ${crFoto}
+      <div id="cfMsg"></div><div class="pie"><button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar</button></div>`);
+  const otras = [], montos = {};   // lo escrito por persona se conserva al agregar otra o cambiar de tienda
+  const tienda = () => $('sdTienda').value === '' ? null : Number($('sdTienda').value);
+  const pintarLista = () => {
+    if (!nom) return;
+    const t = tienda(), emp = d.empleados.filter(e => e.tienda_id === t);
+    $('sdLista').innerHTML = (emp.length ? '' : '<p class="suave">No hay empleados de esta tienda en el Catálogo de usuarios. Agrégalos ahí o usa "Otra persona".</p>')
+      + emp.map(e => `<div class="sd-emp"><div><b>${esc(e.nombre)}</b><small>${e.rol === 'encargado' ? 'Encargado · ' : ''}${e.ultimo ? `Último pago: ${dinero(e.ultimo.monto)} el ${esc(crFecha(e.ultimo.fecha))}` : 'Sin pagos registrados'}</small></div>
+          <input inputmode="decimal" placeholder="0.00" data-sde="${e.id}" value="${esc(montos[e.id] || '')}"></div>`).join('')
+      + otras.map((o, i) => `<div class="sd-emp"><input placeholder="Nombre" data-sdpn="${i}" value="${esc(o.persona)}"><input inputmode="decimal" placeholder="0.00" data-sdpm="${i}" value="${esc(o.monto)}"></div>`).join('');
+    $('sdLista').querySelectorAll('input').forEach(x => x.oninput = () => {
+      if (x.dataset.sdpn != null) otras[+x.dataset.sdpn].persona = x.value;
+      if (x.dataset.sdpm != null) otras[+x.dataset.sdpm].monto = x.value;
+      if (x.dataset.sde != null) montos[x.dataset.sde] = x.value;
+      sumar(); });
+    sumar();
+  };
+  const renglones = () => nom ? [...$('sdLista').querySelectorAll('[data-sde]')].map(x => ({ empleado_id: x.dataset.sde, monto: num(x.value) }))
+    .concat(otras.map(o => ({ persona: o.persona.trim(), monto: num(o.monto) }))).filter(r => r.monto) : [];
+  const sumar = () => { if ($('sdTotal')) { const r = renglones(); $('sdTotal').textContent = `Total: ${dinero(r.reduce((s, x) => s + x.monto, 0))} · ${r.length} persona${r.length === 1 ? '' : 's'}`; } };
+  // Si salió de la caja: se liga al gasto que registró el cajero, para no contarlo dos veces
+  const pintarCaja = () => {
+    const box = $('sdCajaInfo'); if ($('sdOrigen').value !== 'caja') { box.innerHTML = ''; return; }
+    const t = tienda(), gs = d.gastos_caja.filter(g => g.tienda_id === t && !g.ligado);
+    if (t == null) { box.innerHTML = '<div class="msg aviso">Si salió de la caja, elige la tienda.</div>'; return; }
+    const pri = gs.filter(g => nom ? g.categoria === 'sueldos' : g.categoria !== 'sueldos'), resto = gs.filter(g => !pri.includes(g));
+    box.innerHTML = `<div class="msg aviso" style="margin:6px 0">Lo que sale de la caja lo registra el cajero como gasto${nom ? ' de "sueldos"' : ''}. Aquí solo queda el detalle; <b>no se vuelve a restar</b>.</div>
+      <label>¿Cuál gasto de la caja fue?</label><select id="sdGasto"><option value="">No lo encuentro / todavía no lo registran</option>
+      ${pri.concat(resto).map(g => `<option value="${g.id}">${esc(crFecha(g.dia))} · ${esc(g.categoria || 'otros')}${g.concepto ? ' · ' + esc(g.concepto) : ''} · ${dinero(g.monto)}</option>`).join('')}</select>`;
+  };
+  $('sdTienda').onchange = () => { pintarLista(); pintarCaja(); };
+  $('sdOrigen').onchange = pintarCaja;
+  if ($('sdOtra')) $('sdOtra').onclick = () => { otras.push({ persona: '', monto: '' }); pintarLista(); const xs = $('sdLista').querySelectorAll('[data-sdpn]'); if (xs.length) xs[xs.length - 1].focus(); };
+  $('crForm').querySelectorAll('[data-sdc]').forEach(b => b.onclick = () => { $('sdConcepto').value = b.dataset.sdc; });
+  pintarLista(); pintarCaja();
+  $('cfOk').onclick = async () => {
+    const t = tienda(), origen = $('sdOrigen').value, r = renglones();
+    if (origen === 'caja' && t == null) { msg('cfMsg', MENSAJES.caja_sin_tienda); return; }
+    if (nom) {
+      if (!r.length) { msg('cfMsg', MENSAJES.falta_renglones); return; }
+      if (r.some(x => x.persona === '')) { msg('cfMsg', 'Escribe el nombre de la otra persona.'); return; }
+      if (r.some(x => x.monto < 0)) { msg('cfMsg', MENSAJES.monto_no_valido); return; }
+    } else {
+      if (!(num($('sdMonto').value) > 0)) { msg('cfMsg', MENSAJES.monto_no_valido); return; }
+      if ((cat === 'servicios' || cat === 'otro') && !$('sdConcepto').value.trim()) { msg('cfMsg', MENSAJES.falta_concepto); return; }
+    }
+    const total = nom ? r.reduce((s, x) => s + x.monto, 0) : num($('sdMonto').value);
+    if (total >= 100000 && !confirm(`¿Seguro que son ${dinero(total)}?`)) return;
+    const res = await crGuardarPago(id, foto => rpc('guardar_salida', { p_id: id, p_tienda: t, p_fecha: $('sdFecha').value || null, p_categoria: cat,
+      p_concepto: $('sdConcepto') ? $('sdConcepto').value : null, p_origen: origen, p_monto: nom ? null : num($('sdMonto').value),
+      p_renglones: nom ? r : null, p_referencia: $('sdRef').value, p_foto: foto, p_nota: $('sdNota').value,
+      p_gasto: $('sdGasto') && $('sdGasto').value ? $('sdGasto').value : null }));
+    if (res) { SD.datos = null; vistaSalidas(`${tit}: ${dinero(res.total)} guardado${res.cuenta === false ? ' (salió de la caja: ya estaba en el corte, no se resta otra vez)' : ''}.`); }
+  };
+}
+Object.assign(VISTAS_VENTAS, { salidas: () => vistaSalidas() });
 
 
 iniciar();

@@ -5,3 +5,19 @@
   publish = "."
   command = ""
   ignore = "[ \"$CACHED_COMMIT_REF\" = \"$COMMIT_REF\" ] && exit 1 || git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+# 19 dic 2026: que el celular (la app del panel y Chrome) SIEMPRE pida la página nueva al publicar.
+# La app de Android guardaba el panel.html viejo y había que borrarle la caché a mano.
+# (El modo sin internet no depende de esto: sw.js guarda su propia copia.)
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

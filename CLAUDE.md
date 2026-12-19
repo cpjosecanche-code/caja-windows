@@ -314,3 +314,17 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `pintarAvisosApp`, `renovarAvisosApp` (al entrar), clic en ligas de descarga → `guardarEnCelular`; en la app no se registra sw.js.
   Nube (paso 79): `suscripciones_push.tipo` 'web'|'fcm', endpoint 'fcm:<token>', `push_suscribir_fcm`; la función `avisos`
   manda por FCM API v1 con el secreto `FCM_CUENTA` (json de la cuenta de servicio). En la app no funcionan imprimir ni "Punto de venta".
+- Tus salidas de dinero (19 dic, rama `salidas-dinero`, solo caja/panel.html + caja/netlify.toml + paso 82 en Supabase; NO publicada ni instalado el paso 82
+  todavía; sin versión nueva del programa): Propietario → "Tus salidas de dinero" (`vistaSalidas`, `sdNueva`, `SD`, solo `es_dueno()`). Categorías: nómina
+  (lista de empleados activos de la tienda — `salidas_datos().empleados` — con monto por persona y "Otra persona"; tienda "General" = empleados sin tienda,
+  p. ej. el encargado), gasolina y transporte, servicios (chips Luz/Agua/Renta/Internet/Teléfono), otro gasto y "Para ti (personal)". "Pago a proveedor" manda
+  a Créditos y adelantos (no hay dos lugares). Origen: sobres / caja / banco / tarjeta. **Origen caja = ya es un gasto del corte**: se liga al gasto
+  (`p_gasto`, gastos de los últimos 10 días) y NO se resta otra vez. Personal no puede salir de la caja y no baja la utilidad (sí el flujo).
+  `guardar_salida(p_id…)` no duplica (doble clic), `cancelar_salida(grupo)` marca cancelada, `salidas_lista` con totales, Excel. Foto en `comprobantes`.
+  Aviso al celular viernes y domingo 8 pm si una tienda no tiene nómina (aquí o gasto "sueldos" en la caja): `aviso_nomina()`, pg_cron '0 2 * * 6,1'.
+  Resumen ejecutivo: `_re_periodo` agrega `gastos_propietario`, `personal`, `salidas_categoria`, `salidas_de_caja`, `salidas_n`; `gastos` sigue siendo solo
+  la caja (igual a Estadísticas); utilidad neta resta las salidas del negocio; flujo resta además lo personal; confianza de gastos ESTIMADO si hay salidas.
+  Botón "＋ Salida" en el resumen. Caché: `netlify.toml` pone `Cache-Control: no-cache, no-store` a *.html y "/" (la app de Android se quedaba con el panel
+  viejo) y el panel trae `<meta name="panel-version">`: si en Netlify hay otra, sale abajo "Hay una versión nueva del panel · Actualizar"
+  (`revisarVersionPanel`: al abrir, al volver a la app y cada 30 min; solo en http/https). CAMBIAR `panel-version` en cada publicación del panel.
+  Pruebas: paso 82 en Supabase dentro de una transacción deshecha 27/27; `pruebas/salidas.py` 56/56 (celular y PC).
