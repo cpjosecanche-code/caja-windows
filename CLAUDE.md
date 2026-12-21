@@ -36,6 +36,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Al cerrar el panel se cierra su sesión (`modelorama-panel`) en esa computadora; al abrir el programa también se borra
   por si quedó. Sin caja abierta, al cerrar el panel regresa a la pantalla de inicio. Se instala la actualización en reposo
   si solo está la pantalla de inicio. Ramas `prueba-*`: Actions arma el .exe de prueba en Artifacts sin publicarlo.
+- Versión 1.15.1: otro clic en el icono del escritorio (second-instance) siempre muestra `inicio.html`, aunque la caja o el panel
+  estén abiertos (`&caja=1` / `&panel=1` en la dirección: "Ya está abierta"). Elegir lo que ya está abierto regresa a su ventana;
+  Esc cierra la bienvenida. Prueba: `xvfb-run -a node pruebas/segundo_clic.js`.
 - Configuración por computadora: `%APPDATA%\Caja Modelorama\config.json` (`impresora`, `urlPanel`, `arranqueAutomatico`).
 
 ## Sacar una versión nueva

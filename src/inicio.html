@@ -18,6 +18,7 @@
   .ico { font-size: 56px; line-height: 1; }
   .nom { font-size: 22px; font-weight: 800; }
   .det { font-size: 13px; color: #5B6B85; text-align: center; padding: 0 14px; }
+  .ab { color: #1B7A45; }
   .pie { font-size: 12px; color: #5B6B85; }
   kbd { background: #fff; border: 1px solid #C9D3E3; border-radius: 4px; padding: 0 5px; font-family: inherit; }
 </style>
@@ -28,14 +29,20 @@
     <a href="abrir-caja" id="caja" autofocus><span class="ico">🛒</span><span class="nom">Caja</span><span class="det">Cobrar, corte y lo de cada turno. Funciona sin internet.</span></a>
     <a href="abrir-panel" id="panel"><span class="ico">📊</span><span class="nom">Panel</span><span class="det">Propietario y encargado: productos, reportes, autorizaciones. Necesita internet.</span></a>
   </div>
-  <div class="pie">Teclas: <kbd>C</kbd> Caja · <kbd>P</kbd> Panel · <span id="ver"></span></div>
+  <div class="pie">Teclas: <kbd>C</kbd> Caja · <kbd>P</kbd> Panel <span id="esc" hidden>· <kbd>Esc</kbd> Regresar </span>· <span id="ver"></span></div>
 <script>
   const v = new URLSearchParams(location.search).get('v');
+  // Versión 1.15.1: si ya están abiertos, se avisa (elegirlos regresa a esa ventana)
+  const q = new URLSearchParams(location.search);
+  if (q.has('caja')) document.querySelector('#caja .det').innerHTML = '<b class="ab">● Ya está abierta</b><br>Regresa a la caja como la dejaste.';
+  if (q.has('panel')) document.querySelector('#panel .det').innerHTML = '<b class="ab">● Ya está abierto</b><br>Regresa al panel como lo dejaste.';
+  if (q.has('caja') || q.has('panel')) document.getElementById('esc').hidden = false;
   if (v) document.getElementById('ver').textContent = 'versión ' + v;
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
-    if (k === 'c' || k === '1') location.href = 'abrir-caja';
-    else if (k === 'p' || k === '2') location.href = 'abrir-panel';
+    if (k === 'c') location.href = 'abrir-caja';
+    else if (k === 'p') location.href = 'abrir-panel';
+    else if (k === 'escape') location.href = 'cerrar-inicio';
   });
 </script>
 </body>

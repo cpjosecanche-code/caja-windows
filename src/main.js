@@ -59,12 +59,9 @@ function guardarConfig(c) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const w = ventana || ventanaPanel || ventanaInicio;
-    if (!w) { crearInicio(); return; }
-    if (w.isMinimized()) w.restore();
-    w.show(); w.focus();
-  });
+  // Versión 1.15.1: otro clic en el icono siempre muestra la bienvenida (Caja / Panel), como en Akasia.
+  // Si la caja o el panel ya están abiertos, elegirlos solo regresa a esa ventana: nunca se abren dos cajas.
+  app.on('second-instance', () => { if (!saliendo) crearInicio(); });
   app.whenReady().then(arrancar);
 }
 
@@ -178,7 +175,7 @@ function arrancar() {
 
 // ---------- Pantalla de inicio: elegir Caja o Panel (versión 1.7.0) ----------
 function crearInicio() {
-  if (ventanaInicio) { ventanaInicio.show(); ventanaInicio.focus(); return; }
+  if (ventanaInicio) { if (ventanaInicio.isMinimized()) ventanaInicio.restore(); ventanaInicio.show(); ventanaInicio.focus(); return; }
   ventanaInicio = new BrowserWindow({
     width: 620, height: 420, resizable: false, maximizable: false, show: false, title: 'Modelorama', icon: ICONO,
     backgroundColor: '#EEF2F8', autoHideMenuBar: true,
@@ -186,7 +183,7 @@ function crearInicio() {
   });
   ventanaInicio.setMenu(null);
   ventanaInicio.once('ready-to-show', () => { ventanaInicio.show(); ventanaInicio.focus(); });
-  ventanaInicio.loadURL(ORIGEN + '/inicio.html?v=' + encodeURIComponent(app.getVersion()));
+  ventanaInicio.loadURL(ORIGEN + '/inicio.html?v=' + encodeURIComponent(app.getVersion()) + (ventana ? '&caja=1' : '') + (ventanaPanel ? '&panel=1' : ''));
   ventanaInicio.on('page-title-updated', e => e.preventDefault());
   // Si el programa se cerró con el panel abierto (al apagar Windows o al instalar una versión nueva), la sesión del panel
   // pudo quedar guardada: se borra aquí (mismo sitio app://caja), para que en una caja nadie entre con esa cuenta.
@@ -198,6 +195,7 @@ function crearInicio() {
     e.preventDefault();
     if (url.startsWith(ORIGEN + '/abrir-caja')) abrirCaja();
     else if (url.startsWith(ORIGEN + '/abrir-panel')) abrirPanel();
+    else if (url.startsWith(ORIGEN + '/cerrar-inicio') && (ventana || ventanaPanel)) cerrarInicio();   // Esc: regresar a lo que estaba abierto
   });
   ventanaInicio.webContents.on('devtools-opened', () => ventanaInicio.webContents.closeDevTools());
   ventanaInicio.on('closed', () => { ventanaInicio = null; });
@@ -339,8 +337,15 @@ function crearVentana() {
     });
     if (r === 0) {
       saliendo = true;
+      cerrarInicio();   // 1.15.1: la bienvenida puede estar abierta junto con la caja
       if (actualizacion.lista && actualizacion.updater) actualizacion.updater.quitAndInstall(true, true);
-      else ventana.close();
+      else {
+        const quedaPanel = !!ventanaPanel;
+        ventana.close();
+        // 1.15.1: si el panel sigue abierto el programa no termina. Sin esto, al cerrar el panel no se cerraba su sesión
+        // y una caja abierta después ya no preguntaba antes de cerrarse.
+        if (quedaPanel) saliendo = false;
+      }
     }
   });
   ventana.on('closed', () => { ventana = null; });
