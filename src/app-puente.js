@@ -6,6 +6,39 @@
   var app = window.cajaApp;
   if (!app) return;
 
+  // ---------- 0. Avisos de fallas (versión 1.16.0) ----------
+  // Solo escucha: no cambia lo que hace la caja ni espera respuesta. La limpieza de datos se hace en src/avisos.js.
+  if (app.falla) {
+    var mandadas = [];
+    var avisar = function (d) {
+      try {
+        var t = Date.now();
+        mandadas = mandadas.filter(function (x) { return t - x < 60000; });
+        if (mandadas.length >= 10) return;   // un error que se repite sin parar no debe estorbar
+        mandadas.push(t);
+        try { if (typeof S !== 'undefined' && S && S.estado) { d.tienda = S.estado.tienda; d.caja = S.estado.caja; } } catch (e) {}
+        app.falla(d);
+      } catch (e) {}
+    };
+    window.addEventListener('error', function (e) {
+      var x = e && e.error;
+      avisar({ parte: 'pantalla', nombre: x && x.name, texto: (x && x.message) || (e && e.message), codigo: x && x.code, pila: x && x.stack });
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var x = e && e.reason;
+      avisar({ parte: 'pantalla', nombre: x && x.name, texto: (x && x.message) || x, codigo: x && x.code, pila: x && x.stack });
+    });
+    // Error de la nube: la caja ya le avisa al propietario con avisarErrorSistema; aquí además se manda a Sentry.
+    document.addEventListener('DOMContentLoaded', function () {
+      var antes = window.avisarErrorSistema;
+      if (typeof antes !== 'function') return;
+      window.avisarErrorSistema = function (nombre, error) {
+        avisar({ parte: 'nube', operacion: nombre, codigo: error && error.code, texto: error && error.message });
+        return antes.apply(this, arguments);
+      };
+    });
+  }
+
   // ---------- 1. Impresión directa ----------
   // window.print() imprime directo, sin la ventana de impresión.
   if (app.imprimir) {

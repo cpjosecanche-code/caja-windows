@@ -1,7 +1,7 @@
 {
   "name": "caja-modelorama",
   "productName": "Caja Modelorama",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "description": "Caja del punto de venta de los Modeloramas San José (Tenabo) y Pioneros (Hecelchakán)",
   "author": "José Manuel",
   "license": "UNLICENSED",
@@ -9,7 +9,7 @@
   "main": "src/main.js",
   "scripts": {
     "preparar": "node scripts/preparar-caja.js",
-    "revisar": "node --check src/main.js && node --check src/preload.js && node --check src/app-puente.js && node --check src/base-local.js && node scripts/probar-base.js && node --check src/dvr.js && node scripts/probar-dvr.js && node scripts/preparar-caja.js",
+    "revisar": "node --check src/main.js && node --check src/preload.js && node --check src/app-puente.js && node --check src/base-local.js && node scripts/probar-base.js && node --check src/dvr.js && node scripts/probar-dvr.js && node --check src/avisos.js && node scripts/probar-avisos.js && node scripts/preparar-caja.js",
     "start": "npm run preparar && electron .",
     "instalador": "npm run preparar && electron-builder --win --x64 --publish never",
     "publicar": "npm run preparar && electron-builder --win --x64 --publish always"

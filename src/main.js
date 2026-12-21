@@ -12,13 +12,15 @@
 //   Ctrl+Shift+R  recargar la caja
 //   Ctrl+Shift+I  herramientas de desarrollo (para revisar fallas): SOLO con el correo y la contraseña del PROPIETARIO
 //                 (versión 1.4.1: así un cajero no puede ver lo que la caja guarda, como el efectivo que debe haber)
+//   Ctrl+Shift+F  provocar fallas de prueba (SOLO en el instalador de prueba, versión 1.16.0)
 //   Ctrl+Shift+C  cámara de la caja (DVR Dahua, versión 1.11.0): IP, usuario y contraseña. Guardar pide al PROPIETARIO.
 // =====================================================================
-const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, dialog, shell, powerMonitor, nativeImage, safeStorage, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { BaseLocal } = require('./base-local');
 const { CamaraDvr, tomarFoto } = require('./dvr');
+const { Avisos } = require('./avisos');
 
 const ORIGEN = 'app://caja';                       // la caja siempre vive en esta dirección (ahí guarda sus datos)
 const CARPETA_CAJA = path.join(__dirname, '..', 'app', 'caja');
@@ -55,6 +57,43 @@ function guardarConfig(c) {
   try { fs.writeFileSync(archivoConfig(), JSON.stringify(c, null, 2)); } catch (e) { console.error('config', e); }
 }
 
+// ---------- Avisos de fallas a Sentry (versión 1.16.0, src/avisos.js) ----------
+// Nunca afecta el cobro: `falla()` regresa al instante y no lanza error. "canal": lo pone el armado del instalador de prueba.
+const CANAL = (() => { try { return require('../package.json').canal === 'prueba' || !app.isPackaged ? 'prueba' : 'tiendas'; } catch (e) { return 'tiendas'; } })();
+let avisos = null;
+let origenPagina = null;   // tienda y caja que dijo la pantalla (solo esos dos nombres)
+function origenFalla() {
+  if (origenPagina && origenPagina.tienda) return origenPagina;
+  try { const e = (JSON.parse(base.leer('caja-datos') || '{}') || {}).estado || {}; return { tienda: e.tienda, caja: e.caja }; } catch (e) { return {}; }
+}
+function falla(parte, error, mas) {
+  try {
+    if (!avisos) return;
+    const e = error && typeof error === 'object' ? error : { message: error };
+    avisos.capturar(Object.assign({ parte, nombre: e.name, texto: e.message, codigo: e.code, pila: e.stack }, mas || {}));
+  } catch (x) {}
+}
+try {
+  // Sin empaquetar (desarrollo) no se manda nada, salvo que la prueba ponga su propia dirección.
+  if (app.isPackaged || process.env.CAJA_AVISOS_DSN) {
+    avisos = new Avisos({ carpeta: app.getPath('userData'), version: app.getVersion(), canal: CANAL, dsn: app.isPackaged ? undefined : process.env.CAJA_AVISOS_DSN,
+      enviar: (u, o) => net.fetch(u, o), origen: origenFalla, sistema: require('os').release(), apagado: () => leerConfig().avisosFallas === false });
+    app.whenReady().then(() => { try { avisos.iniciar(); } catch (e) {} });
+  }
+} catch (e) { avisos = null; }
+// "Monitor": solo mira el error; Electron hace lo mismo de siempre.
+process.on('uncaughtExceptionMonitor', e => falla('programa', e));
+process.on('unhandledRejection', e => { console.error('unhandledRejection', e); falla('programa', e); });
+// Lo que manda la pantalla de la caja (app-puente.js), sin esperar respuesta
+ipcMain.on('falla', (e, d) => {
+  try {
+    if (!d || !ventana || e.sender !== ventana.webContents) return;
+    if (d.tienda) origenPagina = { tienda: d.tienda, caja: d.caja };
+    if (!['pantalla', 'nube', 'prueba'].includes(d.parte)) return;
+    falla(d.parte, null, { nombre: d.nombre, texto: d.texto, codigo: d.codigo, operacion: d.operacion, pila: d.pila });
+  } catch (x) {}
+});
+
 // ---------- Una sola caja abierta a la vez ----------
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -77,7 +116,7 @@ ipcMain.on('db-todo', e => {
 });
 ipcMain.on('db-guardar', (e, k, v) => {
   try { e.returnValue = base && base.ok ? { ok: base.guardar(k, v) } : sinBase(); }
-  catch (err) { console.error('db-guardar', k, err); e.returnValue = { ok: false, error: String(err && err.message || err) }; }
+  catch (err) { falla('base', err); console.error('db-guardar', k, err); e.returnValue = { ok: false, error: String(err && err.message || err) }; }
 });
 ipcMain.on('db-borrar', (e, k) => {
   try { e.returnValue = base && base.ok ? { ok: base.borrar(k) } : sinBase(); }
@@ -145,6 +184,7 @@ function arrancar() {
     setInterval(() => base.respaldarHoy(), 60 * 60 * 1000);   // 1.15.0: rehace la copia del día cada hora
   } else {
     console.error('Base local:', base.error);
+    falla('base', base.error);
   }
 
   // Los archivos de la caja se sirven desde dentro del programa (funciona sin internet)
@@ -258,7 +298,7 @@ function crearPanel(url) {
     if (i.type === 'keyDown' && i.control && i.shift && !i.alt && (i.key || '').toLowerCase() === 'r') { e.preventDefault(); w.webContents.reload(); }
   });
   w.webContents.on('devtools-opened', () => w.webContents.closeDevTools());
-  w.webContents.on('render-process-gone', () => { if (!w.isDestroyed()) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 1500); });
+  w.webContents.on('render-process-gone', (e, d) => { if (!saliendo && d && d.reason !== 'clean-exit') falla('cierre', null, { codigo: d.reason, operacion: 'panel' }); if (!w.isDestroyed()) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 1500); });
 
   // Al cerrar: cerrar la sesión del panel en esta computadora (solo aquí: el celular sigue dentro)
   let sesionCerrada = false;
@@ -306,6 +346,7 @@ function crearVentana() {
   // Si la página se cae, se vuelve a cargar sola (lo hecho sin internet está guardado y no se pierde)
   ventana.webContents.on('render-process-gone', (e, d) => {
     console.error('render-process-gone', d && d.reason);
+    if (!saliendo && d && d.reason !== 'clean-exit') falla('cierre', null, { codigo: d.reason, operacion: 'caja' });
     if (!saliendo) setTimeout(() => { if (ventana && !ventana.isDestroyed()) ventana.webContents.reload(); }, 1500);
   });
 
@@ -317,6 +358,7 @@ function crearVentana() {
     else if (k === 'r') { e.preventDefault(); ventana.webContents.reload(); }
     else if (k === 'i') { e.preventDefault(); herramientasConClave(); }
     else if (k === 'c') { e.preventDefault(); ventanaCamara(); }
+    else if (k === 'f' && CANAL === 'prueba') { e.preventDefault(); fallasDePrueba(); }
   });
   // Herramientas de desarrollo: si se abren por cualquier otro camino sin la clave del propietario, se cierran
   ventana.webContents.on('devtools-opened', () => { if (!herramientasPermitidas) ventana.webContents.closeDevTools(); });
@@ -532,7 +574,8 @@ ipcMain.handle('imprimir', (e, escpos) => {
     const dest = await impresoraParaImprimir(wc);
     const directo = leerConfig().forma === 'directo' && escpos && escpos.length;
     const r = directo ? await mandarCrudo(dest.nombre, escpos) : await mandarAImprimir(wc, dest.nombre);
-    if (r.ok && dest.aviso) r.aviso = dest.aviso;
+    if (!r.ok) falla('impresion', r.motivo, { operacion: directo ? 'directo' : 'driver' });
+    if (r.ok && dest.aviso) { r.aviso = dest.aviso; falla('impresion', dest.aviso, { operacion: 'cambio_de_impresora' }); }
     if (!r.ok && dest.aviso) r.motivo = (r.motivo ? r.motivo + '. ' : '') + dest.aviso;
     return r;
   });
@@ -625,6 +668,7 @@ function iniciarActualizaciones() {
   autoUpdater.on('update-not-available', () => { if (!actualizacion.lista) actualizacion.estado = 'Está al día'; });
   autoUpdater.on('download-progress', p => { actualizacion.estado = `Descargando la versión ${actualizacion.version || ''}… ${Math.round(p.percent || 0)}%`; });
   autoUpdater.on('error', err => {
+    falla('actualizacion', err);
     if (!actualizacion.lista) actualizacion.estado = 'No se pudo revisar (¿sin internet?): ' + String(err && err.message || err).slice(0, 160);
   });
   autoUpdater.on('update-downloaded', i => {
@@ -734,6 +778,7 @@ async function verVersion() {
       + `Impresora de tickets: ${c.impresora || 'la predeterminada de Windows'} (Ctrl+Shift+P para cambiarla)\n`
       + `Arranque automático: ${c.arranqueAutomatico === false ? 'apagado' : 'prendido'}\n\n`
       + textoBase() + '\n\n' + (camara ? camara.resumen() : 'Cámara (DVR): no disponible')
+      + '\n\n' + (avisos ? avisos.resumen() : 'Avisos de fallas: no disponibles')
   });
   if (response === 1) { shell.openPath(app.getPath('userData')); return; }
   if (response !== 0) return;
@@ -849,4 +894,21 @@ function ventanaCamara() {
   w.on('closed', () => { ventanaCam = null; });
   w.once('ready-to-show', () => w.show());
   w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+}
+
+// ---------- Ctrl+Shift+F: fallas de prueba (solo en el instalador de prueba) ----------
+// Ninguna toca ventas, dinero ni la nube. Los nombres y teléfonos son inventados: sirven para ver que NO salgan.
+async function fallasDePrueba() {
+  if (!ventana || CANAL !== 'prueba') return;
+  const botones = ['1. Error en la pantalla', '2. Error con datos inventados', '3. Falla al imprimir', '4. Se cierra la pantalla', 'Cerrar'];
+  const { response } = await dialog.showMessageBox(ventana, {
+    type: 'info', title: 'Fallas de prueba', buttons: botones, cancelId: 4, defaultId: 4, noLink: true,
+    message: 'Provocar una falla de prueba',
+    detail: 'No toca ventas ni dinero. Cada falla se avisa una vez cada 10 minutos.\n\n' + (avisos ? avisos.resumen() : '')
+  });
+  const js = c => ventana.webContents.executeJavaScript(c).catch(() => {});
+  if (response === 0) js("setTimeout(() => { const prueba = undefined; prueba.fallaDePrueba; }, 0); 1");
+  if (response === 1) js("setTimeout(() => { throw new Error('El cliente JUAN INVENTADO tel 9810000000 correo inventado@ejemplo.com NIP 0000'); }, 0); 1");
+  if (response === 2) falla('impresion', 'la impresora no contestó', { operacion: 'prueba' });
+  if (response === 3) ventana.webContents.forcefullyCrashRenderer();
 }

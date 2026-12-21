@@ -19,6 +19,15 @@ contextBridge.exposeInMainWorld('cajaApp', {
   dvrPendientes: () => ipcRenderer.invoke('dvr-pendientes'),
   dvrLeer: nombre => ipcRenderer.invoke('dvr-leer', String(nombre || '')),
   dvrSubida: nombre => ipcRenderer.invoke('dvr-subida', String(nombre || '')),
+  // Avisos de fallas (versión 1.16.0). NO espera respuesta: nunca detiene el cobro.
+  falla: d => {
+    try {
+      const o = {};
+      for (const k of ['parte', 'nombre', 'texto', 'codigo', 'operacion', 'tienda', 'caja']) if (d && d[k] != null) o[k] = String(d[k]).slice(0, 600);
+      if (d && d.pila) o.pila = String(d.pila).slice(0, 8000);
+      ipcRenderer.send('falla', o);
+    } catch (e) {}
+  },
   db: {
     estado: () => llamar('db-estado'),          // { ok, motor, error }
     todo: () => llamar('db-todo'),              // { ok, datos: {clave: valor} }

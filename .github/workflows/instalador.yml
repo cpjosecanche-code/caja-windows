@@ -67,9 +67,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Armar el instalador de prueba
         if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-        run: npm run instalador
+        # canal=prueba: los avisos de fallas dicen PRUEBA y Ctrl+Shift+F provoca fallas
+        run: npm run instalador -- "-c.extraMetadata.canal=prueba"
       - uses: actions/upload-artifact@v4
         with:
           name: instalador
           path: dist/*.exe
           if-no-files-found: error
+      # Al final y sin detener nada: un aviso de prueba al Sentry de verdad (llega como PRUEBA)
+      - name: Mandar un aviso de prueba a Sentry
+        if: startsWith(github.ref, 'refs/heads/prueba-')
+        continue-on-error: true
+        run: npx electron scripts/mandar-aviso.js

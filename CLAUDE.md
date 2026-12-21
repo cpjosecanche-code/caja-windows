@@ -39,6 +39,19 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Versión 1.15.1: otro clic en el icono del escritorio (second-instance) siempre muestra `inicio.html`, aunque la caja o el panel
   estén abiertos (`&caja=1` / `&panel=1` en la dirección: "Ya está abierta"). Elegir lo que ya está abierto regresa a su ventana;
   Esc cierra la bienvenida. Prueba: `xvfb-run -a node pruebas/segundo_clic.js`.
+- Versión 1.16.0 (21 dic, rama prueba-1.16.0; NO publicada; trae la 1.15.1; sin cambios en `caja/` ni en Supabase): AVISOS DE FALLAS A SENTRY
+  (organización modeloramas-tenabo, proyecto caja-windows; correo al propietario si sale una falla nueva o regresa una resuelta).
+  Decisiones del propietario: sin datos de clientes ni empleados, **NUNCA afecta el cobro** y dice de qué tienda viene. Por eso NO se usa el paquete
+  `@sentry/electron` (junta datos solo y registra su propio protocolo, que choca con `app://caja`): `src/avisos.js` arma el aviso a mano.
+  Lo único que sale es lo de `armar()`; todo texto pasa por `textoSeguro()` (lista de mensajes conocidos; lo demás "(texto omitido)"). Si se agrega
+  un campo o un mensaje, agregar su trampa en `scripts/probar-avisos.js`. `falla(parte, error)` en main.js; la pantalla avisa con `cajaApp.falla`
+  (ipcRenderer.send, sin esperar) desde app-puente.js (errores, promesas y `avisarErrorSistema`). Partes: pantalla, programa, cierre, base, impresion,
+  actualizacion, nube. No avisa falta de internet, ni la cámara, ni errores de la pantalla del panel. Límites: misma falla 1 cada 10 min, 20 por hora;
+  sin internet guarda 30 en `avisos-fallas\` por 7 días. La tienda va en la huella: la misma falla en cada tienda es un aviso aparte.
+  Los renglones de la pila de index.html son los de `app/caja/index.html` (después de preparar-caja), no los de `caja/index.html`.
+  Instalador de prueba: `canal: 'prueba'` (lo pone el workflow) → dice PRUEBA y Ctrl+Shift+F provoca fallas. Ctrl+Shift+U enseña el estado.
+  Apagar: config.json `"avisosFallas": false`, o desactivar la llave en Sentry (todas las cajas).
+  Pruebas: `scripts/probar-avisos.js` 28/28, `xvfb-run -a node pruebas/avisos_fallas.js` (48 cobros con Sentry bien, caído, mudo y sin conexión).
 - Configuración por computadora: `%APPDATA%\Caja Modelorama\config.json` (`impresora`, `urlPanel`, `arranqueAutomatico`).
 
 ## Sacar una versión nueva
