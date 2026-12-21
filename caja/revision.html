@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0E3A78">
+<meta name="theme-color" content="#0B2350">
+<script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
 <link rel="icon" href="icono-192.png">
 <title>Revisión de cobros — Modelorama</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,25 +13,28 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root { --azul: #0E3A78; --azul2: #1B5FC1; --claro: #E2ECFA; --fondo: #EEF2F8; --borde: #D3DBE7; --texto: #1B2B44; --suave: #5A6B84;
-          --rojo: #B3261E; --rojoc: #FCE8E6; --ambar: #8A5A00; --ambarc: #FDF3DC; --verde: #1F7A3D; --verdec: #E3F4E8; --gris: #F4F6FA; }
+          --rojo: #B3261E; --rojoc: #FCE8E6; --ambar: #8A5A00; --ambarc: #FDF3DC; --verde: #1F7A3D; --verdec: #E3F4E8; --gris: #F4F6FA; --tarjeta: #fff; --boton: #0B2350; --linea: #EDF0F5; }
+  /* 20 dic: modo obscuro (se elige en el panel) */
+  html.oscuro { color-scheme: dark; --azul: #B9CDFB; --azul2: #8FB0FF; --claro: #24365C; --fondo: #0E1626; --borde: #2A3854; --texto: #EAF0FA; --suave: #A9B7D0; --tarjeta: #18233A; --boton: #2F62D6; --linea: #2A3854;
+          --rojo: #FF9A8F; --rojoc: #43201D; --ambar: #F5D48A; --ambarc: #3A2E12; --verde: #4CC38A; --verdec: #17382A; --gris: #213050; }
   * { box-sizing: border-box; }
   html, body { margin: 0; font-family: 'Inter', system-ui, "Segoe UI", sans-serif; color: var(--texto); background: var(--fondo); -webkit-font-smoothing: antialiased; }
-  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--azul2); color: #fff; font-weight: 600; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--boton); color: #fff; font-weight: 600; }
   button:disabled { opacity: .5; cursor: wait; }
-  button.sec { background: #fff; color: var(--texto); border: 1px solid var(--borde); }
+  button.sec { background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); }
   button.chico { padding: 6px 12px; font-size: 14px; }
-  input, select { font: inherit; padding: 9px 10px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; color: var(--texto); width: 100%; }
+  input, select { font: inherit; padding: 9px 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--tarjeta); color: var(--texto); width: 100%; }
   label { display: block; font-size: 13px; color: var(--suave); margin: 0 0 4px; }
   .oculto { display: none !important; }
-  .barra { background: linear-gradient(90deg, #0E3A78, #1B5FC1); color: #fff; padding: 12px 18px; display: flex; align-items: center; gap: 12px; }
+  .barra { background: #0B2350; color: #fff; padding: 12px 18px; display: flex; align-items: center; gap: 12px; }
   .barra h1 { margin: 0; font-size: 19px; font-weight: 700; }
   .barra .esp { flex: 1; }
   .barra a, .barra button { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.6); padding: 6px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; }
   main { max-width: 980px; margin: 0 auto; padding: 16px; }
-  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
   .filtros { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
   .rapidos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-  .rapidos button { background: #fff; color: var(--texto); border: 1px solid var(--borde); padding: 6px 12px; font-size: 14px; }
+  .rapidos button { background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); padding: 6px 12px; font-size: 14px; }
   .suave { color: var(--suave); font-size: 14px; }
   .msg { padding: 10px 12px; border-radius: 10px; margin: 10px 0; }
   .msg.err { background: var(--rojoc); color: var(--rojo); font-weight: 600; }
@@ -55,10 +59,10 @@
   .cifras div { background: var(--gris); border-radius: 10px; padding: 8px 10px; }
   .cifras small { display: block; color: var(--suave); font-size: 12px; } .cifras b { font-size: 18px; font-variant-numeric: tabular-nums; }
   .pest { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
-  .pest button { background: #fff; color: var(--texto); border: 1px solid var(--borde); padding: 5px 12px; font-size: 14px; }
+  .pest button { background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); padding: 5px 12px; font-size: 14px; }
   .pest button.sel { background: var(--claro); color: var(--azul); border: 2px solid var(--azul2); }
   h3 { font-size: 15px; margin: 16px 0 8px; color: var(--suave); text-transform: uppercase; letter-spacing: .03em; }
-  .prob { border: 1px solid var(--borde); border-left: 5px solid var(--suave); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+  .prob { border: 1px solid var(--borde); border-left: 5px solid var(--suave); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--tarjeta); }
   .prob.error { border-left-color: var(--rojo); } .prob.aviso { border-left-color: #D69E2E; } .prob.info { border-left-color: #9AA8BC; }
   .prob .tit { font-weight: 700; } .prob .meta { color: var(--suave); font-size: 13px; margin: 2px 0 6px; }
   .prob .det { font-size: 15px; line-height: 1.45; }
@@ -66,10 +70,10 @@
   .tabla { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; font-size: 12px; color: var(--suave); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
-  td { padding: 8px; border-bottom: 1px solid #EDF0F5; vertical-align: top; }
+  td { padding: 8px; border-bottom: 1px solid var(--linea); vertical-align: top; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hist { display: grid; gap: 6px; }
-  .hist button { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #fff; color: var(--texto); border: 1px solid var(--borde); text-align: left; font-weight: 500; }
+  .hist button { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); text-align: left; font-weight: 500; }
   .progreso { height: 6px; background: var(--gris); border-radius: 99px; overflow: hidden; margin-top: 10px; }
   .progreso div { height: 100%; background: var(--azul2); width: 0; transition: width .2s; }
   details.ayuda summary { cursor: pointer; font-weight: 600; }

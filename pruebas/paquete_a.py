@@ -128,17 +128,14 @@ async () => {
   ok('20: Estadísticas muestra el renglón "Comisión tarjeta"', texto().includes('Comisión tarjeta') && texto().includes('$1,075.31'));
   // ---------- Cambio 19 ----------
   S.vista = 'inicio'; vistaInicio(); await espera(120);
-  const tb = () => $('tbInicio').innerText;
-  ok('19: Inicio trae las tarjetas de hoy', tb().includes('Ventas de hoy') && tb().includes('$18,450.00') && tb().includes('Ganancia de hoy') && tb().includes('$3,181.84') && tb().includes('214') && tb().includes('1,032'), tb().slice(0, 500));
+  const tb = () => $('tbInicio').innerText + $('topInicio').innerText;
+  ok('19: Inicio trae las tarjetas de hoy', tb().includes('Ventas de hoy') && tb().includes('$18,450') && tb().includes('Ganancia de hoy') && tb().includes('$3,182') && tb().includes('214') && tb().includes('1,032'), tb().slice(0, 500));
   ok('19: la ganancia dice que ya es sin comisión', tb().includes('ya sin $88.16 de comisión'));
   ok('19: compara con el mismo día de la semana pasada', tb().includes('▲ 6.2%'), tb().slice(0, 500));
-  ok('19: tarjeta "Por recoger en caja fuerte"', tb().includes('Por recoger en caja fuerte') && tb().includes('$5,500.00'));
-  ok('19: gráficas de hora, semana, mes y año', ['Ventas por hora', 'Semana ·', 'Ventas diarias', 'Ventas por mes'].every(t => tb().includes(t)) && $('tbInicio').querySelectorAll('svg').length >= 4);
+  ok('19: tarjeta "Por recoger en caja fuerte"', tb().includes('Por recoger en caja fuerte') && tb().includes('$5,500'));
   ok('19: más vendidos con cambio y % del total', tb().includes('MODELO ESPECIAL BOTE') && tb().includes('▼ 16.2%') && tb().includes('41.9%') && tb().includes('nuevo'), tb().slice(-700));
   document.querySelector('[data-tbt="2"]').click(); await espera(80);
   ok('19: filtro de sucursal pide solo Pioneros', NUBE.llamadas.filter(l => l.nombre === 'tablero_inicio').pop().a.p_tienda === 2 && document.querySelector('[data-tbt="2"]').classList.contains('sel'));
-  $('tbSemA').click(); await espera(80);
-  ok('19: flecha de semana anterior', NUBE.llamadas.filter(l => l.nombre === 'tablero_inicio').pop().a.p_semana === -1);
   document.querySelector('[data-tbp="semana"]').click(); await espera(80);
   ok('19: más vendidos "Semanal"', NUBE.llamadas.filter(l => l.nombre === 'tablero_inicio').pop().a.p_top === 'semana' && tb().includes('Esta semana'));
   document.querySelector('[data-tbt=""]').click(); await espera(80);
@@ -146,7 +143,7 @@ async () => {
   ok('19: el encargado NO ve el tablero de ganancias', !$('tbInicio') && !texto().includes('Ganancia de hoy'));
   S.yo.rol = 'dueno';
   NUBE.red = false; TB.datos = null; vistaInicio(); await espera(60);
-  ok('19: sin internet avisa sin romper el Inicio', tb().includes('Sin internet') && texto().includes('Hola'));
+  ok('19: sin internet avisa sin romper el Inicio', $('tbInicio').innerText.includes('Sin internet') && $('grInicio').innerText.includes('Sin internet') && texto().includes('Hola'));
   NUBE.red = true;
   return res;
 }'''

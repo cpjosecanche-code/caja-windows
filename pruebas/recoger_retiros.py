@@ -97,8 +97,8 @@ async () => {
   ok('La nota llega a la nube', NUBE.cerrada && NUBE.cerrada.nota === 'prueba');
   // Inicio: aviso
   NUBE.retiros[0].recogido_en = null; NUBE.retiros[0].recoleccion_id = null;   // vuelve a quedar el sobre de hace 4 días
-  vistaInicio(); await espera(60);
-  ok('Inicio avisa del sobre viejo', $('rgInicio') && $('rgInicio').innerText.includes('San José') && $('rgInicio').innerText.includes('4 días'), $('rgInicio') && $('rgInicio').innerText);
+  vistaInicio(); await avisoRecoger();
+  ok('La campana avisa del sobre viejo', listaAvisos().some(a => a.urge && a.s.includes('San José') && a.s.includes('4 días')), JSON.stringify(listaAvisos()));
   // Encargado no lo ve
   S.yo = { nombre: 'Joel', rol: 'encargado' }; pintarMenu();
   ok('El encargado NO ve "Recoger retiros" aunque tenga el permiso empresa', !$('menu').innerText.includes('Recoger retiros'));

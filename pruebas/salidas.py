@@ -70,7 +70,7 @@ async def main():
             async def listo(ms=500): await pg.wait_for_timeout(ms)
             print('---', nom)
             await pg.evaluate("ir('inicio')"); await listo(900)
-            menu = await pg.inner_text('#menu'); ok('Menú: "Tus salidas de dinero" en Propietario', 'Tus salidas de dinero' in menu, menu)
+            menu = await pg.inner_text('#menu'); ok('Menú: "Tus salidas de dinero" en Dinero', 'Tus salidas de dinero' in menu, menu)
             await pg.evaluate("ir('salidas')"); await listo()
             c = await t(); ok('Pantalla vacía con botones', all(x in c for x in ('Nómina', 'Gasolina y transporte', 'Servicios', 'Para ti (personal)', 'Pago a proveedor', 'No hay salidas registradas', '$5,000.00')), c)
             await pg.screenshot(path=f'/tmp/sd_vacio_{nom}.png', full_page=True)
@@ -133,6 +133,7 @@ async def main():
             await pg.evaluate("ir('salidas')"); await listo(); ok('Sin el paso 82: lo dice', 'paso 82' in await t('#sdCuerpo'), await t('#sdCuerpo'))
             # Resumen ejecutivo del Inicio con las salidas
             await pg.evaluate("RE.datos=null; ir('inicio')"); await pg.wait_for_timeout(1200)
+            await pg.click('#reMas')
             await pg.evaluate("document.querySelectorAll('#reInicio details').forEach(d => d.open = true)"); await listo(200)
             c = await t('#reInicio'); ok('Resumen: gastos con tus salidas', 'Tus salidas: Nómina' in c and 'Tus salidas: Servicios' in c and 'sin $700.00 que salieron de la caja' in c, c)
             ok('Resumen: flujo con salidas y lo que tomaste', 'Tus salidas (nómina, gasolina, servicios…)' in c and 'Lo que tomaste para ti' in c and 'Lo que tomaste: $1,000.00' in c, c)

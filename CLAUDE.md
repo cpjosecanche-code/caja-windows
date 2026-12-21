@@ -340,3 +340,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Aviso en Fichas: no editar "Cajero"/"Pionero" para convertirlos en una persona (sus turnos viejos le quedarían); dar de alta a cada persona y desactivarlos después.
   CURP: formato estricto; dígito verificador y RFC ≠ CURP solo avisan. `panel-version` = 2026-12-19-ficha.
   Pruebas: paso 83 en Supabase dentro de una transacción deshecha 40/40; `pruebas/fichas.py` 54/54 (celular y PC); salidas 56/56, recoger_retiros 22/22.
+- Panel ordenado (20 dic 2026, solo caja/panel.html + caja/revision.html; `panel-version` 2026-12-20-ordenado; sin SQL y sin versión nueva del programa:
+  el panel que va DENTRO del programa de Windows sigue siendo el anterior hasta la próxima versión). Pedido y maqueta aprobados por el propietario:
+  (1) `MENU` agrupado por tarea (Diario, Dinero, Mercancía, Catálogo, Reportes, Vigilancia, Configuración) que se abre y cierra (`MN`, localStorage
+  `panel-grupos`) con buscador; se quitaron los botones de arriba y las tarjetas "Listo" del Inicio (el encargado conserva sus tarjetas).
+  (2) Avisos en la campana (`AV`, `ponerAvisos(clave, lista)`, `listaAvisos`): un aviso nuevo se agrega ahí, NO en el Inicio. Siempre cuentan las dos
+  tiendas. Excepción: `opsCaja` (operaciones sin internet que no se guardaron) sigue saliendo también en el Inicio.
+  (3) Inicio: un solo filtro de sucursal (`TB.tienda` = `RE.tienda`), Hoy, Resumen (4 tarjetas + "Ver más datos") y UNA tarjeta de gráficas (`GR`: hora /
+  semana / mes / año × ventas / ganancia / margen / tickets; datos de `tablero_inicio` y `rep_estadisticas`). La ganancia por hora solo existe para hoy.
+  (4) Modo obscuro: `html.oscuro` cambia las variables CSS (localStorage `panel-tema`). En pantallas nuevas usar SIEMPRE variables (`--tarjeta`, `--texto`,
+  `--suave`, `--linea`, `--ambarf/t/b`, `--rojof`, `--okf`, `--boton`), nunca #fff ni colores fijos; lo que se imprime sigue en negro sobre blanco.
+  (5) Celular: barra fija abajo (`pintarBarraAbajo`). El que se desliza en el celular es el body (`arriba()`). Pruebas: `pruebas/panel_ordenado.py` 54 + 57.

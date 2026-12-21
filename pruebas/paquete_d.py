@@ -90,7 +90,7 @@ ok('menú: las tres pantallas', ['cancelaciones', 'sininternet', 'bajocosto'].ev
 await ir('cancelaciones'); await esperar(150);
 ok('12a por cajero y cada una', /Pionero/.test(t()) && /\$932\.00/.test(t()) && /C1-0012/.test(t()) && /Joel Antonio/.test(t()), t());
 ok('12b lo escrito por el cajero no se ejecuta como página', /<b>x<\/b>/.test(t()));
-ok('12c marca al que pasó el límite y trae Exportar', $('contenido').querySelector('tr[style*="FDECEA"]') && $('contenido').querySelector('[data-excel]'));
+ok('12c marca al que pasó el límite y trae Exportar', $('contenido').querySelector('tr[style*="rojof"]') && $('contenido').querySelector('[data-excel]'));
 $('fTienda').value = '2'; $('fTienda').onchange(); await esperar(80);
 ok('12d filtra por sucursal', ENV.filter(x => x.n === 'rep_cancelaciones').pop().a.p_tienda === 2); $('fTienda').value = ''; $('fTienda').onchange(); await esperar(80);
 await ir('sininternet'); await esperar(150);
@@ -102,7 +102,7 @@ ok('14j cambiar los minutos', /10 a 720/.test(m1) && /Guardado/.test($('pdMsg').
 await ir('bajocosto'); await esperar(120);
 ok('11a lista con lo que pierde', /6 CORONA BOTE/.test(t()) && /\$2\.00/.test(t()) && /105 productos sin costo/.test(t()), t());
 VACIO = true; await ir('bajocosto'); await esperar(80); ok('11b si no hay ninguno lo dice', /Ninguno/.test(t())); VACIO = false;
-await ir('inicio'); await esperar(400); ok('11c aviso en Inicio', /2 productos o promociones se venden/.test($('bcInicio').innerText.replace(/\s+/g, ' ')), $('bcInicio').innerText);
+await ir('inicio'); await esperar(400); ok('11c aviso en Inicio', listaAvisos().some(a => a.t === '2 precios al costo o abajo'), JSON.stringify(listaAvisos()));
 S.yo.rol = 'encargado'; pintarMenu();
 ok('solo el propietario ve cancelaciones y cajas sin internet', !$('menu').querySelector('[data-v="cancelaciones"]') && !$('menu').querySelector('[data-v="sininternet"]') && $('menu').querySelector('[data-v="bajocosto"]')); S.yo.rol = 'dueno';
 return out; }'''
