@@ -142,7 +142,12 @@ ipcMain.handle('dvr-leer', (e, nombre) => { try { return camara ? camara.leer(no
 ipcMain.handle('dvr-subida', (e, nombre) => { try { return camara ? camara.borrar(nombre) : false; } catch (x) { return false; } });
 
 // Datos del DVR en config.json → "camara": {ip, puerto, usuario, canal, clave (cifrada con Windows)}
+// 1.18.0: "apagada": true = el propietario la apagó desde el panel (se conservan los datos, no se toman fotos)
 function configCamara() {
+  const c = leerConfig().camara;
+  return c && c.apagada ? null : datosCamara();
+}
+function datosCamara() {
   const c = leerConfig().camara;
   if (!c || !c.ip) return null;
   let clave = '';
@@ -163,6 +168,39 @@ function guardarCamara(d) {
   c.camara = cam;
   guardarConfig(c);
 }
+// ---------- Datos del DVR desde el panel (versión 1.18.0, paso 85) ----------
+// La pantalla de la caja pregunta a la nube cada minuto; aquí solo se guarda lo que llegó y se toma la foto de prueba.
+// config.json → "camaraNube": {caja_id, version, prueba, resultado}. Nada de esto detiene el cobro.
+ipcMain.handle('dvr-estado', () => {
+  try {
+    const c = leerConfig(), n = c.camaraNube || {}, k = c.camara;
+    return { caja_id: n.caja_id || 0, version: n.version || 0, prueba: n.prueba || 0, resultado: n.resultado || null,
+      local: k && k.ip ? { ip: k.ip, puerto: k.puerto || 80, canal: k.canal || 1, usuario: k.usuario || '', apagada: !!k.apagada } : null,
+      ultima: camara && camara.ultimo ? { cuando: camara.ultimo.cuando, ok: camara.ultimo.ok, error: camara.ultimo.error } : null };
+  } catch (x) { return null; }
+});
+ipcMain.handle('dvr-aplicar', (e, d, version, cajaId) => {
+  try {
+    if (!d || !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(d.ip || ''))) return false;
+    const antes = datosCamara();
+    guardarCamara({ ip: String(d.ip), puerto: d.puerto, canal: d.canal, usuario: String(d.usuario || '').slice(0, 60),
+      clave: d.clave != null ? String(d.clave).slice(0, 200) : (antes ? antes.clave : '') });   // sin contraseña nueva: se queda la de antes
+    const c = leerConfig(), n = c.camaraNube || {};
+    if (d.encendida === false) c.camara.apagada = true;
+    c.camaraNube = { ...(n.caja_id === cajaId ? n : {}), caja_id: cajaId, version };
+    guardarConfig(c);
+    return ((leerConfig().camaraNube || {}).version || 0) === version;
+  } catch (x) { return false; }
+});
+ipcMain.handle('dvr-probar', async (e, numero) => {
+  try {
+    const r = camara ? await camara.probar(numero) : { prueba: numero, ok: false, error: 'la cámara no está disponible en este programa', cuando: new Date().toISOString() };
+    const c = leerConfig();
+    c.camaraNube = { ...(c.camaraNube || {}), prueba: numero, resultado: r };
+    guardarConfig(c);
+    return r;
+  } catch (x) { return null; }
+});
 // Foto a 960 px de ancho (≈ 40-80 KB): sube rápido y cabe de sobra
 function achicarFoto(buf) {
   const img = nativeImage.createFromBuffer(buf);
@@ -819,7 +857,7 @@ let ventanaCam = null;
 function ventanaCamara() {
   if (!ventana) return;
   if (ventanaCam && !ventanaCam.isDestroyed()) { ventanaCam.focus(); return; }
-  const c = configCamara() || {};
+  const c = datosCamara() || {};
   const w = ventanaCam = new BrowserWindow({ parent: ventana, modal: true, width: 560, height: 720, resizable: true, minimizable: false, maximizable: false,
     title: 'Cámara de la caja', icon: ICONO, autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
@@ -871,7 +909,7 @@ function ventanaCamara() {
     const m = /^(PROBAR|GUARDAR|QUITAR):\d+:(.*)$/s.exec(t);
     if (!m) return;
     let d = {}; try { d = JSON.parse(m[2]); } catch (x) { return; }
-    if (!d.clave) { const g = configCamara(); if (g) d.clave = g.clave; }   // la contraseña guardada no se muestra
+    if (!d.clave) { const g = datosCamara(); if (g) d.clave = g.clave; }   // la contraseña guardada no se muestra
     if (m[1] === 'PROBAR') {
       try {
         const f = achicarFoto(await tomarFoto(d, 6000));

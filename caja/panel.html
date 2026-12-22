@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-22-cloudflare">
+<meta name="panel-version" content="2026-12-22-dvr">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -529,6 +529,7 @@ const MENU = [
     { id: 'departamentos', nombre: 'Departamentos', estado: 'listo', permiso: 'empresa' },
     { id: 'cajas', nombre: 'Cajas', estado: 'listo', permiso: 'empresa' },
     { id: 'maximos', nombre: 'Máximos de efectivo', estado: 'listo', permiso: 'empresa' },
+    { id: 'dvr', nombre: 'Cámaras (DVR)', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'usuarios', nombre: 'Catálogo de usuarios', estado: 'listo', permiso: 'usuarios' },
     { id: 'permisos', nombre: 'Permisos por puesto', estado: 'listo', permiso: 'usuarios' },
     { id: 'nomina', nombre: 'Asistencia y nómina', estado: 'listo', permiso: 'empresa' },
@@ -576,6 +577,7 @@ const ICONOS = {
   sucursales: '<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   departamentos: '<path d="M3 6h6l2 2h10v11H3z"/>',
   cajas: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  dvr: '<path d="M3 7l14-3 1.5 6-14 3z"/><path d="M9 12v5H3M3 14v6M18.3 9l2.7-.6"/>',
   maximos: '<rect x="2" y="7" width="20" height="12" rx="2"/><circle cx="12" cy="13" r="2.5"/><path d="M6 3h12"/><path d="M12 3v4"/>',
   proveedores: '<path d="M1 5h13v11H1z"/><path d="M14 9h5l3 3v4h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
@@ -3355,7 +3357,7 @@ const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Us
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
   turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', compras_envase: 'Compra de envase',
   depositos_envase: 'Depósito de envase', autorizaciones: 'Autorización', devoluciones: 'Devolución', configuracion: 'Configuración',
-  permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
+  permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', camaras_caja: 'Cámara (DVR)', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
 const CAMPO_B = { precio_venta: 'Precio', costo: 'Costo', nombre: 'Nombre', activo: 'Activo', activa: 'Activa', foto: 'Foto', estado: 'Estado',
   codigo_barras: 'Código', existencia_minima: 'Existencia mínima', piezas_por_caja: 'Piezas por caja', departamento_id: 'Departamento', tienda_id: 'Sucursal',
   rol: 'Puesto', auth_user_id: 'Correo (cuenta)', aviso_camaras_aceptado_en: 'Aviso de cámaras', total: 'Total', monto: 'Monto', folio: 'Folio',
@@ -3365,7 +3367,7 @@ const valorB = v => v === null || v === undefined ? '—' : v === true ? 'sí' :
 function detalleB(m) {
   const d = m.detalle; if (!d || typeof d !== 'object') return '';
   // Ficha del empleado (paso 83): solo QUÉ cambió, nunca los datos personales
-  if (m.modulo === 'empleados_ficha') return `<span style="font-size:13px">${d.empleado ? esc(d.empleado) + ': ' : ''}${esc((d.campos || []).join(', '))}</span>`;
+  if (m.modulo === 'empleados_ficha' || m.modulo === 'camaras_caja') return `<span style="font-size:13px">${d.empleado ? esc(d.empleado) + ': ' : ''}${esc((d.campos || []).join(', '))}</span>`;
   if (m.accion === 'cambio') return Object.entries(d).map(([k, v]) => `<div><b>${esc(CAMPO_B[k] || k.replace(/_/g, ' '))}:</b> ${esc(valorB(v && v.antes))} → <b>${esc(valorB(v && v.despues))}</b></div>`).join('');
   const claves = Object.keys(d).filter(k => !/(^id$|_id$|creado_en|actualizado_en|desglose|nip)/.test(k) && d[k] !== null && d[k] !== '');
   const corto = claves.slice(0, 5).map(k => `${esc(CAMPO_B[k] || k.replace(/_/g, ' '))}: ${esc(valorB(d[k]))}`).join(' · ');
@@ -6400,6 +6402,149 @@ function verFotoCaja(u) {
   document.body.appendChild(capa);
 }
 Object.assign(VISTAS_VENTAS, { fotoscaja: () => vistaFotosCaja() });
+
+// =====================================================================
+//  Cámaras (DVR) (paso 85, caja 1.18.0): Configuración → Cámaras (DVR). Solo el propietario.
+//  Aquí se escriben los datos del DVR de cada caja; la caja los baja sola (pregunta cada minuto), los guarda cifrados en su
+//  computadora y toma una foto de prueba. El panel NO se conecta al DVR: solo la computadora de la tienda puede (misma red).
+//  La contraseña nunca regresa al panel.
+// =====================================================================
+Object.assign(MENSAJES, { ip_no_valida: 'La IP no está bien escrita. Son 4 números separados por puntos, por ejemplo 192.168.1.207.',
+  ip_no_local: 'Esa IP no es de la red de la tienda. Debe empezar con 192.168, con 10 o con 172.16 a 172.31.',
+  puerto_dmss: 'El 37777 es el puerto de DMSS. Aquí va el puerto web (HTTP), casi siempre 80.', puerto_no_valido: 'El puerto no es válido. Casi siempre es 80.',
+  camara_no_valida: 'Escribe el número de la cámara que apunta a la caja (1, 2, 3…).', falta_usuario_dvr: 'Escribe el usuario del DVR.',
+  falta_clave_dvr: 'Escribe la contraseña de ese usuario del DVR.', clave_otro_usuario: 'Cambiaste el usuario: escribe también su contraseña.',
+  clave_larga: 'La contraseña es demasiado larga.', camara_apagada: 'Las fotos de esta caja están apagadas. Préndelas primero.',
+  camara_sin_datos: 'Primero escribe los datos del DVR y guárdalos.' });
+const DV = { datos: null, reloj: null, hasta: 0 };
+const DV_VERSION = '1.18.0';
+const dvMenor = (a, b) => { const x = String(a || '0').split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+const dvEspera = c => c.encendida && !!c.estado_en && ((c.configurada && Number(c.estado.version) !== c.version) || (c.prueba > 0 && Number((c.estado.resultado || {}).prueba || 0) < c.prueba));
+// Qué hacer según lo que contestó el DVR
+function dvAyuda(e) {
+  e = String(e || '');
+  return /incorrectos/.test(e) ? 'Revisa el usuario y la contraseña (mayúsculas y minúsculas cuentan). Si se equivocó varias veces, el DVR puede bloquear al usuario unos minutos.'
+    : /permiso/.test(e) ? 'Al usuario del DVR le falta permiso. Revisa el paso 4 de las instrucciones.'
+    : /no aceptó/.test(e) ? 'La IP o el puerto no son los correctos. Revisa los pasos 1 y 2.'
+    : /no contestó|tardó/.test(e) ? 'El DVR está apagado, en otra red o cambió de IP. Revisa el paso 1.'
+    : /contestó 4|no mandó/.test(e) ? 'Casi siempre es el número de cámara. Revisa el paso 3.'
+    : 'Revisa los datos con las instrucciones de abajo.';
+}
+function dvEstado(c, ahora) {
+  const e = c.estado || {}, l = e.local, r = e.resultado, caja = (t, k) => `<div class="msg ${k}" style="margin:0 0 10px">${t}</div>`;
+  if (!c.estado_en) return caja(dvMenor(c.version_caja, DV_VERSION)
+    ? `Esta caja trae la versión <b>${esc(c.version_caja || 'anterior')}</b> y necesita la <b>${DV_VERSION}</b> para tomar los datos de aquí. Se actualiza sola; mientras tanto puedes guardarlos.`
+    : 'Esta caja todavía no se ha reportado. Debe estar prendida, con el programa abierto y con internet.', 'aviso');
+  const min = Math.round((new Date(ahora) - new Date(c.estado_en)) / 60000);
+  const lejos = min > 5 ? caja(`La caja no se reporta desde el ${fechaHora(c.estado_en)}. Los cambios le llegan cuando esté abierta y con internet.`, 'aviso') : '';
+  if (c.configurada && !c.encendida) return lejos + caja(Number(e.version) === c.version ? 'Fotos <b>apagadas</b> en esta caja.' : 'Apagando las fotos… la caja lo toma en 1 o 2 minutos.', 'aviso');
+  if (!c.configurada && !l) return lejos + caja('<b>Sin configurar.</b> Esta caja no está tomando fotos.', 'aviso');
+  if (dvEspera(c)) return lejos + caja('⏳ Esperando a la caja: toma los datos y la foto de prueba en 1 o 2 minutos.', 'aviso');
+  let t = '';
+  if (r && c.prueba && Number(r.prueba) === c.prueba) t = r.ok ? caja(`✔ <b>Funciona.</b> Foto de prueba: ${fechaHora(r.cuando)}`, 'ok')
+    : caja(`✘ <b>La foto de prueba falló:</b> ${esc(r.error || 'error')}.<br>${dvAyuda(r.error)}`, 'err');
+  else if (!c.configurada) t = caja(`Esta caja <b>ya tiene su cámara</b>, configurada en la computadora: ${esc(l.ip)}, cámara ${esc(l.canal)}, usuario ${esc(l.usuario)}. Abajo están esos datos. Si los guardas aquí, puedes dejar la contraseña vacía.`, 'ok');
+  const u = e.ultima;
+  if (u && u.ok === false && !(r && r.ok === false)) t += caja(`La última foto falló: ${esc(u.error || 'error')}. ${dvAyuda(u.error)}`, 'err');
+  if (c.configurada && l && (l.ip !== c.ip || Number(l.canal) !== c.canal || Number(l.puerto) !== c.puerto || l.usuario !== c.usuario))
+    t += caja(`En la computadora se cambiaron los datos con Ctrl+Shift+C: usa ${esc(l.ip)}, puerto ${esc(l.puerto)}, cámara ${esc(l.canal)}, usuario ${esc(l.usuario)}. Para usar los de aquí, presiona Guardar.`, 'aviso');
+  return lejos + t;
+}
+const DV_AYUDA = `<div class="tarjeta"><h3 style="margin-top:0">Instrucciones</h3>
+  <p class="suave">Son para DVR Dahua (los tuyos son DH-XVR1B08-I). Hazlas una vez por tienda, frente al DVR con su pantalla y su ratón. Los nombres del menú pueden cambiar un poco según la versión del DVR.</p>
+  <details style="margin:10px 0" open><summary><b>1. La IP del DVR</b></summary><ol>
+    <li>En el DVR entra al menú principal → <b>Red</b> → <b>TCP/IP</b>.</li>
+    <li>Apunta la <b>dirección IP</b> (por ejemplo 192.168.1.207).</li>
+    <li>Quita <b>DHCP</b> para que quede fija y guarda. Si se queda en DHCP, la IP puede cambiar al irse la luz y las fotos dejarían de salir. Después revisa que en DMSS todavía se vean las cámaras.</li>
+    <li>El DVR y la computadora de la caja deben estar conectados al mismo módem.</li></ol></details>
+  <details style="margin:10px 0"><summary><b>2. El puerto</b></summary><ol>
+    <li>En <b>Red</b> → <b>Puerto</b> (o Conexión) busca el <b>puerto HTTP</b>. Casi siempre es <b>80</b>.</li>
+    <li>No uses el 37777: ese es el de la app DMSS.</li></ol></details>
+  <details style="margin:10px 0"><summary><b>3. El número de cámara</b></summary><ol>
+    <li>En la pantalla del DVR (o en DMSS) busca la cámara que apunta a la caja y cuenta qué canal es: 1, 2, 3…</li></ol></details>
+  <details style="margin:10px 0"><summary><b>4. Un usuario solo para la caja</b></summary><ol>
+    <li>En el DVR ve a <b>Cuenta</b> → <b>Usuario</b> → <b>Agregar</b>. No uses el usuario admin.</li>
+    <li>Nombre: <b>caja</b>. Grupo: <b>user</b>. Ponle una contraseña que no uses en otro lado.</li>
+    <li>Permisos: en <b>Sistema</b> deja solo <b>Control manual</b>. En <b>En directo</b> y <b>Buscar</b> marca solo la cámara de la caja. Sin "Control manual" el DVR no entrega la foto.</li></ol></details>
+  <details style="margin:10px 0"><summary><b>5. Guardar y probar</b></summary><ol>
+    <li>Escribe los datos arriba, en la tienda que corresponde, y presiona <b>Guardar</b>.</li>
+    <li>La caja debe estar prendida, con el programa abierto y con internet. En 1 o 2 minutos toma los datos y una foto de prueba.</li>
+    <li>Revisa que en la foto se vea la caja. Si sale otra cámara, cambia el número y guarda otra vez.</li></ol></details>
+  <details style="margin:10px 0"><summary><b>Si no funciona</b></summary><ul>
+    <li><b>No contestó:</b> el DVR está apagado, desconectado del módem o cambió de IP.</li>
+    <li><b>No aceptó la conexión:</b> la IP o el puerto están mal.</li>
+    <li><b>Usuario o contraseña incorrectos:</b> escríbelos otra vez. Tras varios intentos el DVR puede bloquear al usuario unos minutos.</li>
+    <li><b>No tiene permiso:</b> revisa el paso 4.</li>
+    <li><b>Todo está bien y no sale:</b> en el DVR busca en Red o Seguridad el servicio <b>CGI</b> y préndelo.</li></ul></details>
+  <p class="suave" style="margin-bottom:0">Si el DVR falla, <b>la caja cobra igual</b>: solo no se toma la foto. Las fotos se ven en Vigilancia → Fotos de la caja y se borran a los 10 días.</p></div>`;
+async function vistaDvr() {
+  clearTimeout(DV.reloj);
+  $('contenido').innerHTML = '<h2>Cámaras (DVR)</h2><p class="suave">Cargando…</p>';
+  const r = await rpc('camaras_config');
+  if (S.vista !== 'dvr') return;
+  if (!r || !r.ok) { $('contenido').innerHTML = `<h2>Cámaras (DVR)</h2><div class="msg err">${r && r.motivo === 'error_sistema' && /camaras_config/.test(r.texto || '') && /find|exist/i.test(r.texto || '')
+    ? 'Falta instalar el paso 85 en Supabase.' : esc(textoError(r))}</div>`; return; }
+  DV.datos = r;
+  $('contenido').innerHTML = `<h2>Cámaras (DVR)</h2>
+    <p class="suave">Datos del DVR de cada tienda para que la caja tome fotos al abrir y cerrar turno, cancelar, devolver, retirar dinero, canjear premio Modelo y vender mayoreo.</p>
+    ${r.cajas.map(c => { const l = !c.configurada && (c.estado || {}).local || null, v = l || c;
+      return `<div class="tarjeta" data-dv="${c.caja_id}"><h3 style="margin-top:0">${esc(c.tienda)} · ${esc(c.caja)}</h3>
+      <div data-est></div><div data-foto></div>
+      <div class="rej3">
+        <div style="margin-bottom:10px"><label for="dvIp${c.caja_id}">IP del DVR</label><input id="dvIp${c.caja_id}" data-k="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.207" value="${esc(v.ip || '')}"></div>
+        <div style="margin-bottom:10px"><label for="dvPu${c.caja_id}">Puerto web (HTTP)</label><input id="dvPu${c.caja_id}" data-k="puerto" inputmode="numeric" autocomplete="off" value="${esc(v.puerto || 80)}"></div>
+        <div style="margin-bottom:10px"><label for="dvCa${c.caja_id}">Número de cámara de la caja</label><input id="dvCa${c.caja_id}" data-k="canal" inputmode="numeric" autocomplete="off" placeholder="Ej. 3" value="${esc(c.configurada || l ? v.canal : '')}"></div>
+        <div style="margin-bottom:10px"><label for="dvUs${c.caja_id}">Usuario del DVR</label><input id="dvUs${c.caja_id}" data-k="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="caja" value="${esc(v.usuario || '')}"></div>
+        <div style="margin-bottom:10px"><label for="dvCl${c.caja_id}">Contraseña del DVR</label><input id="dvCl${c.caja_id}" data-k="clave" type="password" autocomplete="new-password" placeholder="${c.tiene_clave || l || c.configurada ? 'Guardada: vacía = no cambiarla' : ''}"></div>
+        <div style="margin-bottom:10px"><label for="dvEn${c.caja_id}">Fotos</label><select id="dvEn${c.caja_id}" data-k="encendida"><option value="true">Prendidas</option><option value="false" ${c.encendida ? '' : 'selected'}>Apagadas</option></select></div>
+      </div>
+      <div data-msg></div>
+      <div class="pie"><button class="sec" data-probar>Tomar foto de prueba</button><button class="verde" data-guardar>Guardar ${esc(c.tienda)}</button></div></div>`; }).join('')}
+    ${DV_AYUDA}`;
+  $('contenido').querySelectorAll('[data-dv]').forEach(card => {
+    const id = +card.dataset.dv, aviso = (t, k) => { card.querySelector('[data-msg]').innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ''; };
+    const llamar = async (b, fn, args, bien) => {
+      b.disabled = true; aviso('');
+      const g = await rpc(fn, args);
+      b.disabled = false;
+      if (!g || !g.ok) { aviso(esc(textoError(g)), 'err'); return; }
+      if (g.sin_cambios) { aviso('No cambiaste nada.', 'aviso'); return; }
+      aviso(bien, 'ok'); card.querySelector('[data-k="clave"]').value = '';
+      DV.hasta = Date.now() + 4 * 60000; dvRefrescar();
+    };
+    card.querySelector('[data-guardar]').onclick = e => llamar(e.currentTarget, 'guardar_camara_caja', { p_caja: id,
+      p_datos: Object.fromEntries([...card.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.dataset.k === 'clave' ? i.value : i.value.trim()])) }, 'Guardado. Quedó en la bitácora (sin la contraseña).');
+    card.querySelector('[data-probar]').onclick = e => llamar(e.currentTarget, 'probar_camara_caja', { p_caja: id }, 'Se pidió la foto de prueba, con los datos que ya están guardados.');
+  });
+  dvPintar(); DV.hasta = Date.now() + 4 * 60000; dvReloj();
+}
+// Solo cambia el estado y la foto: no toca lo que se está escribiendo
+function dvPintar() {
+  DV.datos.cajas.forEach(async c => {
+    const card = $('contenido').querySelector(`[data-dv="${c.caja_id}"]`); if (!card) return;
+    card.querySelector('[data-est]').innerHTML = dvEstado(c, DV.datos.ahora);
+    const f = card.querySelector('[data-foto]'), ruta = c.foto_prueba && !dvEspera(c) ? c.foto_prueba.ruta : '';
+    if (f.dataset.ruta === ruta) return;
+    f.dataset.ruta = ruta; f.innerHTML = '';
+    if (!ruta) return;
+    try {
+      const { data } = await sb.storage.from('fotos-caja').createSignedUrl(ruta, 3600);
+      if (data && data.signedUrl && f.dataset.ruta === ruta) f.innerHTML = `<img src="${esc(data.signedUrl)}" alt="Foto de prueba de ${esc(c.tienda)}" style="max-width:min(420px,100%);border-radius:8px;margin-bottom:10px">`;
+    } catch (e) { console.error(e); }
+  });
+}
+function dvReloj() {
+  clearTimeout(DV.reloj);
+  const falta = c => dvEspera(c) || (c.prueba > 0 && c.estado && (c.estado.resultado || {}).ok && !c.foto_prueba);   // la foto sube unos segundos después
+  if (S.vista === 'dvr' && Date.now() < DV.hasta && DV.datos.cajas.some(falta)) DV.reloj = setTimeout(dvRefrescar, 10000);
+}
+async function dvRefrescar() {
+  const r = await rpc('camaras_config');
+  if (S.vista !== 'dvr') return;
+  if (r && r.ok) { DV.datos = r; dvPintar(); }
+  dvReloj();
+}
+Object.assign(VISTAS_VENTAS, { dvr: () => vistaDvr() });
 
 // =====================================================================
 //  Sobrantes y faltantes (paso 68, 12 dic): por cajero, cuántos cortes cuadraron, sobraron o faltaron y cuánto.

@@ -1082,7 +1082,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.17.0';
+const VERSION_CAJA = '1.18.0';
 const LIMITE_PAGO = 100000;   // 1.14.1: tope de efectivo o tarjeta en un cobro (la nube tiene el mismo, 18 dic)
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
@@ -4487,6 +4487,37 @@ async function limpiarFotosNube() {
     guardarLS('caja-fotos-limpieza', hoy);
   } catch (e) { console.error('limpiar fotos', e); }
 }
+// 1.18.0 (paso 85): los datos del DVR se escriben en Panel → Configuración → Cámaras (DVR). Cada minuto la caja dice cómo está
+// su cámara y, si los datos cambiaron, los baja y los guarda (cifrados) en esta computadora; también toma la foto de prueba que
+// pide el propietario. Va aparte de todo lo demás: con tiempo límite, sin avisos en pantalla y solo cuando no hay nada por subir.
+let camaraNubeOcupada = false, camaraSinPaso = false;
+async function sincronizarCamara() {
+  if (camaraNubeOcupada || camaraSinPaso || MODO_DUENO || RED.sin || !window.cajaApp || typeof window.cajaApp.dvrEstado !== 'function') return;
+  if (leerCola().length || subiendo || S.cobrando) return;   // primero lo de la caja
+  const caja = Number(folioCaja().caja_id) || 0;
+  if (!caja) return;
+  camaraNubeOcupada = true;
+  try {
+    const decir = async () => {
+      const e = await window.cajaApp.dvrEstado();
+      if (!e) return null;
+      const mia = e.caja_id === caja;   // si en esta computadora se cambió de caja, los datos guardados eran de la otra
+      const r = await esperarMax(sb.rpc('camara_caja_sync', { p_estado: { version: mia ? e.version : 0, local: e.local, ultima: e.ultima,
+        resultado: mia ? e.resultado : null } }), 12000);
+      if (r && r.error && r.error.code === 'PGRST202') camaraSinPaso = true;   // la nube todavía no tiene el paso 85
+      return r && !r.error && r.data && r.data.ok && r.data.caja_id === caja ? { ...r.data, hecha: mia ? e.prueba : 0 } : null;
+    };
+    const r = await decir();
+    if (!r) return;
+    let cambio = false;
+    if (r.datos) { if (!(await window.cajaApp.dvrAplicar(r.datos, r.version, caja))) return; cambio = true; }
+    if (r.prueba > r.hecha && !(r.datos && r.datos.encendida === false)) { await window.cajaApp.dvrProbar(r.prueba); cambio = true; }
+    if (cambio) { await decir(); subirFotosCaja(); }   // que el propietario lo vea luego luego en el panel
+  } catch (e) { console.error('cámara', e); }
+  finally { camaraNubeOcupada = false; }
+}
+setInterval(() => { sincronizarCamara(); }, 60 * 1000);
+setTimeout(() => { sincronizarCamara(); }, 25 * 1000);
 setInterval(() => { subirFotosCaja(); }, 45 * 1000);
 setInterval(() => { limpiarFotosNube(); }, 30 * 60 * 1000);
 setTimeout(() => { limpiarFotosNube(); }, 2 * 60 * 1000);

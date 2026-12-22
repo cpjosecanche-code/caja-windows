@@ -61,6 +61,20 @@ class CamaraDvr {
     }
   }
 
+  // 1.18.0: foto de prueba pedida desde el panel. Nunca lanza error: regresa { prueba, ok, error, cuando }.
+  async probar(numero) {
+    const r = { prueba: Number(numero) || 0, ok: false, error: null, cuando: new Date().toISOString() };
+    try {
+      const cfg = this.leerConfig();
+      if (!cfg || !cfg.ip) throw new Error('esta caja no tiene cámara configurada');
+      let foto = await tomarFoto(cfg, 8000);
+      if (this.achicar) { try { const ch = this.achicar(foto); if (ch && ch.length > 1000) foto = ch; } catch (e) {} }
+      this._guardar(foto, limpiarMeta({ tipo: 'otro', ref: 'prueba ' + r.prueba }));
+      r.ok = true; this._anotar(true, null, 'prueba');
+    } catch (e) { r.error = textoError(e); this._anotar(false, e, 'prueba'); }
+    return r;
+  }
+
   _guardar(foto, meta) {
     if (this.lista().length >= MAX_ARCHIVOS) throw new Error('Hay demasiadas fotos sin subir');
     const nombre = Date.now() + '-' + crypto.randomBytes(4).toString('hex');

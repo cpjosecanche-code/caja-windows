@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('cajaApp', {
   dvrPendientes: () => ipcRenderer.invoke('dvr-pendientes'),
   dvrLeer: nombre => ipcRenderer.invoke('dvr-leer', String(nombre || '')),
   dvrSubida: nombre => ipcRenderer.invoke('dvr-subida', String(nombre || '')),
+  // 1.18.0: datos del DVR escritos en el panel (Configuración → Cámaras). dvrEstado nunca trae la contraseña.
+  dvrEstado: () => ipcRenderer.invoke('dvr-estado'),
+  dvrAplicar: (datos, version, cajaId) => ipcRenderer.invoke('dvr-aplicar', datos || {}, Number(version) || 0, Number(cajaId) || 0),
+  dvrProbar: numero => ipcRenderer.invoke('dvr-probar', Number(numero) || 0),
   // Avisos de fallas (versión 1.16.0). NO espera respuesta: nunca detiene el cobro.
   falla: d => {
     try {

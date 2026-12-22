@@ -382,6 +382,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
   Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` apunta ahí desde la 1.17.0;
   la app de Android también (APK versión 9). Probar local: `cd cloudflare && npx wrangler dev`.
+- Versión 1.18.0 (22 dic, rama prueba-1.18.0; NO publicada; va con el paso 85 en Supabase, tampoco instalado): CÁMARAS (DVR) DESDE EL PANEL.
+  Configuración → "Cámaras (DVR)" (`vistaDvr`, `DV`, solo `es_dueno()`): IP, puerto, número de cámara, usuario, contraseña y prender/apagar por caja,
+  con instrucciones y qué hacer según el error (`dvAyuda`). El panel NO llega al DVR (otra red): `guardar_camara_caja` sube `camaras_caja.version` y la caja
+  (`sincronizarCamara`, cada minuto, 12 s máximo, solo sin cola y sin estar cobrando) llama `camara_caja_sync`, guarda con `dvrAplicar` (config.json →
+  `camara` cifrada con Windows y `camaraNube` {caja_id, version, prueba, resultado}) y toma la foto de prueba (`dvrProbar`; tipo 'otro', ref 'prueba N').
+  La contraseña va en Vault (no en el respaldo ni en la bitácora; el panel nunca la recibe; solo la cuenta de ESA caja). Vacía = se conserva la de la
+  computadora (Pioneros). `camara.apagada` = apagada sin perder los datos. Ctrl+Shift+C sigue igual. Orden al publicar: paso 85 primero.
+  Pruebas: paso 85 en Postgres local 31/31, `pruebas/camaras_dvr.py` 28/28, `pruebas/camaras_dvr_programa.js` (Electron de verdad con un DVR simulado) y las de siempre.
 - También en la 1.17.0 (22 dic): (1) San José C1-2217: con Esc o F12 sin salir del cuadro de envases o de cantidad, `abrirCobro` calculaba el
   total ANTES de aplicar lo escrito (cobró $46 en vez de $58 y el ticket dio $12 de cambio). Ahora le quita el cursor al cuadro antes de calcular, y `cbOk` no cobra si
   el total ya no es el de la ventana (la abre otra vez y avisa). (2) App del celular: tocar el aviso de la revisión nocturna (`revision.html?r=N`) abre esa página.
