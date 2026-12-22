@@ -367,3 +367,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (4) Modo obscuro: `html.oscuro` cambia las variables CSS (localStorage `panel-tema`). En pantallas nuevas usar SIEMPRE variables (`--tarjeta`, `--texto`,
   `--suave`, `--linea`, `--ambarf/t/b`, `--rojof`, `--okf`, `--boton`), nunca #fff ni colores fijos; lo que se imprime sigue en negro sobre blanco.
   (5) Celular: barra fija abajo (`pintarBarraAbajo`). El que se desliza en el celular es el body (`arriba()`). Pruebas: `pruebas/panel_ordenado.py` 54 + 57.
+- Panel y caja web en Cloudflare (22 dic 2026, rama `cloudflare-panel`; carpeta `cloudflare/`, NO toca `caja/` ni el programa ni Supabase): Worker con archivos
+  `caja-modelorama` (NO Pages: Pages desvía /panel.html a /panel y eso rompe la copia sin internet de `sw.js` y los avisos). `armar.js` copia `caja/` a
+  `cloudflare/sitio` (no se sube a git) sin netlify.toml ni _redirects y escribe `_headers` (misma caché que netlify.toml); `servidor.js` atiende "/" y pasa
+  `/iclock/*` (checador) a Supabase. `html_handling: none` = mismas direcciones que en Netlify. En Cloudflare: Root directory `cloudflare`, Build command
+  vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
+  Falta al cambiar: `URL_PANEL` en src/main.js, `android-panel/` (3 archivos, APK nueva), textos "Netlify" del panel. Probar local: `cd cloudflare && npx wrangler dev`.
