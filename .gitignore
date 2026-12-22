@@ -3,3 +3,5 @@ dist/
 app/
 *.log
 __pycache__/
+cloudflare/sitio/
+.wrangler/

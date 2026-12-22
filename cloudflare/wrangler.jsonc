@@ -1,0 +1,18 @@
+{
+  // Panel y caja web en Cloudflare (Workers con archivos). Publica la carpeta caja/ sin cambiarla.
+  // En Cloudflare: Root directory = cloudflare, Build command vacío, Deploy command = npx wrangler deploy.
+  "name": "caja-modelorama",
+  "main": "servidor.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "build": { "command": "node armar.js" },
+  "assets": {
+    "directory": "./sitio",
+    "binding": "ASSETS",
+    // "none" = las direcciones quedan IGUAL que en Netlify (/panel.html). Con lo normal de Cloudflare (y siempre en Pages)
+    // /panel.html se desvía a /panel, y eso rompe la copia sin internet de sw.js y los avisos que buscan "panel.html".
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/iclock/*"]
+  }
+}
