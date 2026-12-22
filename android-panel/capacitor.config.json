@@ -3,8 +3,8 @@
   "appName": "Panel Modelorama",
   "webDir": "www",
   "server": {
-    "url": "https://caja-modelorama-sanjose.netlify.app/panel.html",
-    "allowNavigation": ["caja-modelorama-sanjose.netlify.app", "jzcmrayjrasehkqjuqbw.supabase.co"],
+    "url": "https://caja-modelorama.modeloramas-tenabo.workers.dev/panel.html",
+    "allowNavigation": ["caja-modelorama.modeloramas-tenabo.workers.dev", "jzcmrayjrasehkqjuqbw.supabase.co"],
     "errorPath": "sin-internet.html"
   },
   "android": { "allowMixedContent": false },
