@@ -382,3 +382,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
   Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` y el texto del panel van en la rama prueba-1.17.0;
   la APK nueva, en la rama `android-cloudflare` (unirla a main ANTES de volver a armar la APK, o regresa a Netlify). Probar local: `cd cloudflare && npx wrangler dev`.
+- También en la 1.17.0 (22 dic, en prueba, sin publicar): (1) San José C1-2217: con Esc o F12 sin salir del cuadro de envases o de cantidad, `abrirCobro` calculaba el
+  total ANTES de aplicar lo escrito (cobró $46 en vez de $58 y el ticket dio $12 de cambio). Ahora le quita el cursor al cuadro antes de calcular, y `cbOk` no cobra si
+  el total ya no es el de la ventana (la abre otra vez y avisa). (2) App del celular: tocar el aviso de la revisión nocturna (`revision.html?r=N`) abre esa página.
+  Pendiente: `_rc_*` en Supabase dice "el ticket y el cambio salieron con" el total de la nube; en ventas locales el ticket sale con el de la caja.
+  Pruebas: `pruebas/deposito_al_cobrar.py` 24/24 (con la anterior falla).

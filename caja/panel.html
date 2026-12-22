@@ -5806,6 +5806,7 @@ if (PUSH_APP) {
   // Al tocar el aviso: abre la pantalla que dice el aviso (casi siempre Autorizaciones)
   PUSH_APP.addListener('pushNotificationActionPerformed', a => {
     const u = String((a && a.notification && a.notification.data && a.notification.data.url) || 'panel.html#autorizaciones');
+    if (/^revision\.html(\?r=\d+)?$/.test(u)) { location.href = u; return; }   // revisión nocturna de cobros: es otra página (22 dic)
     const v = u.split('#')[1]; if (v) location.hash = v;
   });
 }

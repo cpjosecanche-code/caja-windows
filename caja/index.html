@@ -2041,6 +2041,11 @@ const firmaVenta = () => S.lineas.map(l => l.producto_id + ':' + l.cantidad + ':
   + '#' + (S.cliente ? S.cliente.id : '') + '#' + Math.round((totalProductos() + S.deposito.monto) * 100);
 function abrirCobro(yaConfirmado) {
   if (!S.lineas.length || S.cobrando) return;
+  // 22 dic (San José C1-2217): con Esc o F12 sin salir del cuadro de envases (o de cantidad), lo escrito se aplicaba DESPUÉS de
+  // calcular el total: cobró $46 en vez de $58 y el ticket dio cambio de más. Se aplica antes de calcular.
+  const cuadro = document.activeElement;
+  if (cuadro && cuadro.matches && cuadro.matches('input[data-a="env"], input[data-a="cant"]')) cuadro.blur();
+  if (!S.lineas.length) return;
   if (ventaLocalActiva() && S.retiroLocal && S.retiroLocal.bloqueado) { pintarAvisoRetiro(S.retiroLocal); abrirRetiro(); return; }
   const u = S.ultimoCobro, seg = u ? Math.round((Date.now() - u.cuando) / 1000) : null;
   if (!yaConfirmado && u && seg < 60 && u.firma === firmaVenta()) {
@@ -2152,6 +2157,12 @@ function abrirCobro(yaConfirmado) {
 
   $('cbOk').onclick = async () => {
     if ($('cbOk').disabled || S.cobrando) return;
+    // Seguro: si la venta cambió con esta ventana abierta, no se cobra con el total viejo: se abre otra vez con el correcto
+    if (Math.round((totalProductos() + S.deposito.monto) * 100) !== Math.round(total * 100)) {
+      cerrarModal(); abrirCobro(true);
+      if ($('cbMsg')) msg('cbMsg', 'El total de la venta cambió. Revisa el total y el cambio antes de cobrar.', 'aviso');
+      return;
+    }
     // Paso 64: Premio Modelo → cupón obligatorio, que no se haya usado (aquí y en la nube) y depósito en efectivo
     let cupon = null;
     if (forma === 'premio') {
