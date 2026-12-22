@@ -530,8 +530,7 @@ const MENU = [
     { id: 'cajas', nombre: 'Cajas', estado: 'listo', permiso: 'empresa' },
     { id: 'maximos', nombre: 'Máximos de efectivo', estado: 'listo', permiso: 'empresa' },
     { id: 'dvr', nombre: 'Cámaras (DVR)', estado: 'listo', permiso: 'empresa', soloDueno: true },
-    { id: 'usuarios', nombre: 'Catálogo de usuarios', estado: 'listo', permiso: 'usuarios' },
-    { id: 'permisos', nombre: 'Permisos por puesto', estado: 'listo', permiso: 'usuarios' },
+    { id: 'usuarios', nombre: 'Usuarios y permisos', estado: 'listo', permiso: 'usuarios' },
     { id: 'nomina', nombre: 'Asistencia y nómina', estado: 'listo', permiso: 'empresa' },
     { id: 'correo', nombre: 'Resumen por correo', estado: 'listo', permiso: 'empresa' },
     { id: 'respaldos', nombre: 'Respaldos', estado: 'listo', permiso: 'empresa' } ] }
@@ -583,7 +582,6 @@ const ICONOS = {
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   respaldos: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>',
-  permisos: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>',
   nomina: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bitacora: '<path d="M4 4h11a3 3 0 013 3v14H7a3 3 0 01-3-3V4z"/><path d="M4 18a3 3 0 013-3h11"/>'
 };
@@ -3240,10 +3238,10 @@ async function cargarUsuarios() {
 async function vistaUsuarios() { if (await cargarUsuarios()) pintarUsuarios(); }
 function pintarUsuarios(mensaje) {
   const d = U.datos, dueno = d.es_dueno;
-  $('contenido').innerHTML = `<h2>Catálogo de usuarios</h2>
-    <p class="suave">Los cajeros entran a la caja con su nombre y su <b>NIP</b>. Para entrar al <b>panel</b> una persona necesita además un <b>correo</b>:
+  $('contenido').innerHTML = `<h2>Usuarios y permisos</h2>
+    <p class="suave">Con <b>Editar</b> ves y cambias lo que puede hacer cada puesto. Los cajeros entran a la caja con su nombre y su <b>NIP</b>. Para entrar al <b>panel</b> una persona necesita además un <b>correo</b>:
       créalo en Supabase → Authentication → Add user (marca Auto Confirm User) y lígalo aquí con el botón Correo.</p>
-    <div id="usForm"></div>
+    <div id="usForm" style="scroll-margin-top:76px"></div>
     <div class="tarjeta">
       ${dueno ? '<div style="display:flex;justify-content:flex-end"><button class="verde" id="usNuevo">+ Nuevo usuario</button></div>' : ''}
       <div id="usMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div>
@@ -3257,7 +3255,7 @@ function pintarUsuarios(mensaje) {
         <td style="font-size:14px">${u.ultima_entrada ? fechaHora(u.ultima_entrada) : '<span class="suave">—</span>'}</td>
         <td style="white-space:nowrap">${dueno ? `<button class="sec chico" data-ed="${u.id}">Editar</button>
           <button class="sec chico" data-nip="${u.id}">NIP</button>
-          ${u.rol !== 'dueno' ? `<button class="sec chico" data-cor="${u.id}">Correo</button>` : ''}` : ''}</td></tr>
+          ${u.rol !== 'dueno' ? `<button class="sec chico" data-cor="${u.id}">Correo</button>` : ''}` : `<button class="sec chico" data-ed="${u.id}">Ver</button>`}</td></tr>
         <tr class="oculto" id="usNip-${u.id}"><td colspan="7" style="background:var(--hover)"><div style="display:flex;gap:10px;align-items:center">
           <span style="white-space:nowrap">NIP nuevo de ${esc(u.nombre)}:</span>
           <input type="password" inputmode="numeric" maxlength="4" placeholder="4 números" style="width:120px" data-n1>
@@ -3270,10 +3268,10 @@ function pintarUsuarios(mensaje) {
           <button class="chico" data-gcor="${u.id}">Ligar</button>
           ${u.correo ? `<button class="rojo chico" data-qcor="${u.id}">Quitar</button>` : ''}</div></td></tr>`).join('')}</tbody></table>
     </div>`;
-  if (!dueno) return;
   const buscar = id => d.usuarios.find(x => x.id === id);
-  $('usNuevo').onclick = () => formUsuario(null);
   $('contenido').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => formUsuario(buscar(b.dataset.ed)));
+  if (!dueno) return;
+  $('usNuevo').onclick = () => formUsuario(null);
   $('contenido').querySelectorAll('[data-nip]').forEach(b => b.onclick = () => $('usNip-' + b.dataset.nip).classList.toggle('oculto'));
   $('contenido').querySelectorAll('[data-cor]').forEach(b => b.onclick = () => $('usCor-' + b.dataset.cor).classList.toggle('oculto'));
   $('contenido').querySelectorAll('[data-gnip]').forEach(b => b.onclick = async () => {
@@ -3293,9 +3291,9 @@ function pintarUsuarios(mensaje) {
   $('contenido').querySelectorAll('[data-qcor]').forEach(b => b.onclick = () => { if (confirm('¿Quitarle el correo? Ya no podrá entrar al panel.')) ligar(b.dataset.qcor, ''); });
 }
 function formUsuario(u) {
-  const d = U.datos, nuevo = !u; u = u || { rol: 'cajero', activo: true, tienda_id: null };
+  const d = U.datos, nuevo = !u, ver = !d.es_dueno; u = u || { rol: 'cajero', activo: true, tienda_id: null };
   $('usForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2)">
-    <h3>${nuevo ? 'Nuevo usuario' : 'Editar ' + esc(u.nombre)}</h3>
+    <h3>${nuevo ? 'Nuevo usuario' : ver ? esc(u.nombre) : 'Editar ' + esc(u.nombre)}</h3>
     <div class="rej3">
       <div><label>Nombre (así aparece en la caja)</label><input id="uf_nombre" value="${esc(u.nombre || '')}"></div>
       <div><label>Puesto</label><select id="uf_rol" ${u.rol === 'dueno' ? 'disabled' : ''}>${u.rol === 'dueno' ? '<option value="dueno">Propietario</option>'
@@ -3304,16 +3302,34 @@ function formUsuario(u) {
       ${u.rol === 'dueno' ? '' : `<div><label>Estado</label><select id="uf_activo"><option value="true">Activo</option><option value="false" ${u.activo ? '' : 'selected'}>Inactivo (ya no puede entrar)</option></select></div>`}
     </div>
     ${nuevo ? '<p class="suave">Después de crearlo, ponle su NIP con el botón NIP (o lo crea él la primera vez que entre a la caja, con tu NIP o el de Joel).</p>' : ''}
+    <div id="ufPerm" style="margin-top:20px"></div>
     <div id="ufMsg"></div>
-    <div class="pie"><button class="sec" id="ufCancelar">Cancelar</button><button class="verde" id="ufGuardar">${nuevo ? 'Crear usuario' : 'Guardar'}</button></div></div>`;
+    <div class="pie"><button class="sec" id="ufCancelar">${ver ? 'Cerrar' : 'Cancelar'}</button>${ver ? '' : `<button class="verde" id="ufGuardar">${nuevo ? 'Crear usuario' : 'Guardar'}</button>`}</div></div>`;
   $('uf_rol').value = u.rol;
+  pintarPermisosPuesto(u.rol);
+  $('uf_rol').onchange = () => pintarPermisosPuesto($('uf_rol').value);
   $('ufCancelar').onclick = () => { $('usForm').innerHTML = ''; };
+  $('usForm').scrollIntoView({ block: 'start' });
+  if (ver) { $('usForm').querySelectorAll('input, select').forEach(e => { e.disabled = true; }); return; }
   $('ufGuardar').onclick = async () => {
     if (!nuevo && u.activo && $('uf_activo') && $('uf_activo').value === 'false' && !confirm(`¿Desactivar a ${u.nombre}? Ya no podrá entrar a la caja ni al panel.`)) return;
+    const rol = $('uf_rol').value, cambios = permisosCambiados(rol);
+    if (cambios.length && !confirm(`Vas a cambiar los permisos de TODOS los usuarios con puesto ${PUESTO[rol]}:\n\n`
+      + cambios.map(c => `${c.dar ? 'Ya podrán' : 'Ya NO podrán'}: ${c.texto}`).join('\n') + '\n\n¿Continuar?')) return;
+    $('ufGuardar').disabled = true;
     const r = await rpc('guardar_usuario', { p_id: nuevo ? null : u.id, p_nombre: $('uf_nombre').value, p_rol: $('uf_rol').value,
       p_tienda: $('uf_tienda').value ? parseInt($('uf_tienda').value, 10) : null, p_activo: $('uf_activo') ? $('uf_activo').value === 'true' : true });
-    if (!r.ok) { msg('ufMsg', textoError(r)); return; }
-    await cargarUsuarios(); pintarUsuarios(nuevo ? 'Usuario creado. Ahora ponle su NIP.' : 'Guardado.');
+    if (!r.ok) { $('ufGuardar').disabled = false; msg('ufMsg', textoError(r)); return; }
+    // El usuario ya quedó; ahora los permisos de su puesto (uno por uno: si alguno falla se dice cuál)
+    const fallas = [];
+    for (const c of cambios) {
+      const g = await rpc('guardar_permiso_puesto', { p_rol: rol, p_permiso: c.clave, p_dar: c.dar });
+      if (!g.ok) fallas.push(`${esc(c.texto)} (${textoError(g)})`);
+    }
+    if (!await cargarUsuarios()) return;
+    pintarUsuarios((nuevo ? 'Usuario creado. Ahora ponle su NIP.' : 'Guardado.')
+      + (cambios.length > fallas.length ? ` Los permisos de ${PUESTO[rol]} se aplican la próxima vez que entren.` : ''));
+    if (fallas.length) msg('usMsg', `El usuario se guardó, pero estos permisos no cambiaron: ${fallas.join('; ')}. Vuelve a intentarlo con Editar.`);
   };
   setTimeout(() => { const el = $('uf_nombre'); if (el) el.focus(); }, 50);
 }
@@ -3325,29 +3341,27 @@ const AVISO_PERMISO = {
   ventas: 'Verá ventas, utilidades, cortes y la caja fuerte de todas las sucursales.',
   empresa: 'Podrá crear sucursales y cajas y ligar las cuentas de las laptops.'
 };
-async function vistaPermisos() { if (await cargarUsuarios()) pintarPermisos(); }
-function pintarPermisos() {
-  const d = U.datos, panel = d.permisos.filter(p => !p.clave.startsWith('aut_')), caja = d.permisos.filter(p => p.clave.startsWith('aut_'));
-  const fila = (p, esCaja) => `<tr><td>${esc(p.descripcion)}${AVISO_PERMISO[p.clave] ? `<br><small class="suave">${AVISO_PERMISO[p.clave]}</small>` : ''}</td>
-    <td style="text-align:center">✔</td>
-    ${['encargado', 'cajero'].map(rol => `<td style="text-align:center"><input type="checkbox" style="width:22px;height:22px" data-rol="${rol}" data-perm="${p.clave}"
-      ${p[rol] ? 'checked' : ''} ${!d.es_dueno || (esCaja && rol === 'cajero') ? 'disabled' : ''}
-      ${esCaja && rol === 'cajero' ? 'title="En la caja solo el propietario y el encargado aparecen para autorizar"' : ''}></td>`).join('')}</tr>`;
-  const tabla = (titulo, lista, esCaja, nota) => `<div class="tarjeta"><h3>${titulo}</h3>${nota ? `<p class="suave">${nota}</p>` : ''}
-    <table><thead><tr><th>Puede…</th><th style="text-align:center;width:90px">Propietario</th><th style="text-align:center;width:110px">Encargado</th><th style="text-align:center;width:90px">Cajero</th></tr></thead>
-    <tbody>${lista.map(p => fila(p, esCaja)).join('')}</tbody></table></div>`;
-  $('contenido').innerHTML = `<h2>Permisos por puesto</h2>
-    <p class="suave">${d.es_dueno ? 'Marca o desmarca y se guarda al momento. El propietario siempre puede todo.' : 'Solo el propietario puede cambiar los permisos.'}</p>
-    <div id="peMsg"></div>
-    ${tabla('En el panel', panel, false, 'Para usar el panel la persona necesita un correo ligado (Catálogo de usuarios → Correo).')}
-    ${tabla('En la caja: autorizar con su NIP', caja, true, 'Quién puede escribir su NIP para autorizar en la caja. Si le quitas uno al encargado, en la caja le dirá que falta la autorización.')}`;
-  $('contenido').querySelectorAll('input[data-perm]').forEach(c => c.onchange = async () => {
-    c.disabled = true;
-    const r = await rpc('guardar_permiso_puesto', { p_rol: c.dataset.rol, p_permiso: c.dataset.perm, p_dar: c.checked });
-    c.disabled = false;
-    if (!r.ok) { c.checked = !c.checked; msg('peMsg', textoError(r)); return; }
-    msg('peMsg', `Guardado: ${PUESTO[c.dataset.rol]} ${c.checked ? 'ya puede' : 'ya no puede'} — ${esc(d.permisos.find(p => p.clave === c.dataset.perm).descripcion)}. Se aplica la próxima vez que entre.`, 'ok');
-  });
+// 22 dic: van dentro del formulario del usuario (antes era un apartado aparte). Siguen siendo POR PUESTO, no por persona.
+function pintarPermisosPuesto(rol) {
+  const d = U.datos;
+  if (rol === 'dueno') { $('ufPerm').innerHTML = '<h3>Qué puede hacer</h3><p class="suave">El propietario siempre puede todo.</p>'; return; }
+  const otros = d.usuarios.filter(x => x.activo && x.rol === rol).length;
+  const corto = p => p.descripcion.replace(/^Caja: /, '').replace(/^./, c => c.toUpperCase());
+  const fila = p => `<label style="display:flex;gap:10px;align-items:flex-start;margin:0;padding:8px 0;border-bottom:1px solid var(--borde);font-weight:400;color:inherit;cursor:pointer">
+    <input type="checkbox" style="width:22px;height:22px;flex:none;margin:0" data-perm="${p.clave}" ${p[rol] ? 'checked' : ''} ${d.es_dueno ? '' : 'disabled'}>
+    <span>${esc(corto(p))}${AVISO_PERMISO[p.clave] ? `<br><small class="suave">${AVISO_PERMISO[p.clave]}</small>` : ''}</span></label>`;
+  const panel = d.permisos.filter(p => !p.clave.startsWith('aut_')), caja = d.permisos.filter(p => p.clave.startsWith('aut_'));
+  $('ufPerm').innerHTML = `<h3>Qué puede hacer: ${PUESTO[rol]}</h3>
+    <p class="suave">Los permisos son del puesto: lo que cambies aquí vale para <b>todos</b> los usuarios ${PUESTO[rol]}${otros ? ` (hoy ${otros} activo${otros === 1 ? '' : 's'})` : ''}.</p>
+    <div class="rej2">
+      <div style="margin-bottom:18px"><b>En la caja: autorizar con su NIP</b>${rol === 'cajero'
+        ? '<p class="suave">El cajero cobra y trabaja su turno. Solo el propietario y el encargado autorizan.</p>' : caja.map(fila).join('')}</div>
+      <div style="margin-bottom:12px"><b>En el panel</b> <small class="suave">(necesita un correo ligado)</small>${panel.map(fila).join('')}</div>
+    </div>`;
+}
+function permisosCambiados(rol) {
+  return [...$('ufPerm').querySelectorAll('input[data-perm]')].map(c => ({ c, p: U.datos.permisos.find(p => p.clave === c.dataset.perm) }))
+    .filter(({ c, p }) => c.checked !== !!p[rol]).map(({ c, p }) => ({ clave: p.clave, dar: c.checked, texto: p.descripcion }));
 }
 
 // ---------- Bitácora ----------
@@ -6036,7 +6050,7 @@ async function vistaHectos() {
   });
 }
 
-Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, permisos: vistaPermisos, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
+Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
 
 // =====================================================================
 //  RECOGER RETIROS DE LA CAJA FUERTE (paso 65) — solo el propietario
@@ -7063,7 +7077,7 @@ function formFicha(f) {
     const avisos = (r.avisos || []).map(a => a === 'curp_digito' ? ' Revisa la CURP: el último número no cuadra.' : a === 'rfc_distinto' ? ' Revisa el RFC: no empieza igual que la CURP.' : '').join('');
     noFichas((nuevo ? `Alta de <b>${esc(r.nombre)}</b> lista.` : `Ficha de <b>${esc(r.nombre)}</b> guardada.`)
       + (r.usuario ? ` Usuario: <b style="font-family:monospace">${esc(r.usuario)}</b>.` : '')
-      + (nuevo ? ' Ahora ponle su NIP en Configuración → Catálogo de usuarios (botón NIP).' : '') + avisos);
+      + (nuevo ? ' Ahora ponle su NIP en Configuración → Usuarios y permisos (botón NIP).' : '') + avisos);
   };
   setTimeout(() => { const el = $('fi_nom'); if (el) { el.focus(); $('fiForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 50);
 }
@@ -7608,7 +7622,7 @@ function sdNueva(cat) {
   const pintarLista = () => {
     if (!nom) return;
     const t = tienda(), emp = d.empleados.filter(e => e.tienda_id === t);
-    $('sdLista').innerHTML = (emp.length ? '' : '<p class="suave">No hay empleados de esta tienda en el Catálogo de usuarios. Agrégalos ahí o usa "Otra persona".</p>')
+    $('sdLista').innerHTML = (emp.length ? '' : '<p class="suave">No hay empleados de esta tienda en Usuarios y permisos. Agrégalos ahí o usa "Otra persona".</p>')
       + emp.map(e => `<div class="sd-emp"><div><b>${esc(e.nombre)}</b><small>${e.rol === 'encargado' ? 'Encargado · ' : ''}${e.ultimo ? `Último pago: ${dinero(e.ultimo.monto)} el ${esc(crFecha(e.ultimo.fecha))}` : 'Sin pagos registrados'}</small></div>
           <input inputmode="decimal" placeholder="0.00" data-sde="${e.id}" value="${esc(montos[e.id] || '')}"></div>`).join('')
       + otras.map((o, i) => `<div class="sd-emp"><input placeholder="Nombre" data-sdpn="${i}" value="${esc(o.persona)}"><input inputmode="decimal" placeholder="0.00" data-sdpm="${i}" value="${esc(o.monto)}"></div>`).join('');
