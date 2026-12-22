@@ -39,7 +39,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Versión 1.15.1: otro clic en el icono del escritorio (second-instance) siempre muestra `inicio.html`, aunque la caja o el panel
   estén abiertos (`&caja=1` / `&panel=1` en la dirección: "Ya está abierta"). Elegir lo que ya está abierto regresa a su ventana;
   Esc cierra la bienvenida. Prueba: `xvfb-run -a node pruebas/segundo_clic.js`.
-- Versión 1.16.0 (21 dic, rama prueba-1.16.0; NO publicada; trae la 1.15.1; sin cambios en `caja/` ni en Supabase): AVISOS DE FALLAS A SENTRY
+- Versión 1.16.0 (21 dic, PUBLICADA el 21 dic en la noche para las dos tiendas por decisión del propietario, sin la prueba previa en su computadora; trae la 1.15.1; sin cambios en `caja/` ni en Supabase): AVISOS DE FALLAS A SENTRY
   (organización modeloramas-tenabo, proyecto caja-windows; correo al propietario si sale una falla nueva o regresa una resuelta).
   Decisiones del propietario: sin datos de clientes ni empleados, **NUNCA afecta el cobro** y dice de qué tienda viene. Por eso NO se usa el paquete
   `@sentry/electron` (junta datos solo y registra su propio protocolo, que choca con `app://caja`): `src/avisos.js` arma el aviso a mano.
