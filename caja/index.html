@@ -258,8 +258,111 @@
     #ticket .codbar svg { display: block; margin: 0 auto; height: 13mm; }
   }
 </style>
+<!-- ===== Imagen nueva (1.17.0): solo colores, bordes e iconos. media="screen": NO toca los tickets impresos. ===== -->
+<style id="imagenNueva" media="screen">
+:root{--azul:#12306A;--azul2:#1D4ED8;--oro:#F5B700;--rojo:#A32A1F;--verde:#1B7A45;--gris:#EEF2F8;--borde:#DCE4F0;--borde2:#B4C3DB;--linea:#E6ECF5;
+ --texto:#0F1B33;--suave:#4A5A78;--claro:#E6EEFF;--tarjeta:#fff;--campo:#fff;--hov:#F1F5FB;--ambar:#7A4B00;--ambarf:#FDF3DC;--rojof:#FBE9E7;--okf:#E3F4EA;--okt:#14603A;
+ --marco:#0B2350;--marco2:#12306A;--sel:#FFF4CF;--selb:#F5B700;--tot:#0B2350;
+ --bb:#B4C3DB;--bs:0 1px 0 #C3CFE2,0 1px 3px rgba(11,35,80,.08);--hb:#1D4ED8;--hf:#E6EEFF;--rojoh:#FDF0EE}
+html.oscuro{color-scheme:dark;--azul:#A9C2FF;--azul2:#2F62D9;--rojo:#FF9A8F;--gris:#0E1626;--borde:#2A3854;--borde2:#4A5D85;--linea:#26334D;
+ --texto:#EAF0FA;--suave:#A9B7D0;--claro:#2A3D66;--tarjeta:#18233A;--campo:#121B2E;--hov:#213050;--ambar:#F6CF7A;--ambarf:#3A3015;--rojof:#43201D;--okf:#173726;--okt:#86DDAE;
+ --marco:#0A1120;--marco2:#1A2742;--sel:#3A3215;--tot:#24365C;--bb:#4A5D85;--bs:0 1px 0 #0A1120,0 1px 3px rgba(0,0,0,.35);--hb:#8FB0FF;--hf:#2A3D66;--rojoh:#43201D}
+.ic{width:22px;height:22px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* La página reparte el alto: el aviso rojo de "Sin internet" ya no corta la franja de Total y Cobrar */
+html,body{color:var(--texto);background:var(--gris)}
+body{display:flex;flex-direction:column}
+#avisoRed{flex-shrink:0}
+.pantalla{flex:1;height:auto;min-height:0;overflow:auto}
+#pVenta{overflow:hidden;background:var(--gris);color:var(--texto)}
+/* --- Botones: borde fino y relieve; se iluminan al pasar el puntero (los cajeros usan ratón) --- */
+button{border:1px solid transparent;border-radius:9px;transition:background .1s,border-color .1s,transform .05s}
+button.verde,button.rojo,.centro button:not([class]),#modal button:not([class]){box-shadow:0 1px 3px rgba(11,35,80,.18)}
+button.rojo{background:#A32A1F}
+button.sec,.menu button,.formas button,.rapidos button,.cant button,.teclado button,.rejilla button,#pVenta .env button,.quitar,.ak-t,.ak-lado button,.ak-acciones button{
+ background:var(--tarjeta)!important;color:var(--texto)!important;border:1px solid var(--bb)!important;border-radius:9px;box-shadow:var(--bs)}
+button.sec:not(:disabled):hover,.formas button:hover,.rapidos button:hover,.cant button:hover,.teclado button:hover,.rejilla button:hover,#pVenta .env button:hover,.ak-t:hover,.ak-lado button:hover,.ak-acciones button:hover{
+ background:var(--hf)!important;border-color:var(--hb)!important;filter:none}
+.formas button.sel{background:var(--claro)!important;color:var(--azul)!important;border:2px solid var(--azul2)!important}
+.teclado button.verde{background:var(--verde)!important;color:#fff!important;border-color:var(--verde)!important}
+.quitar{width:32px;height:32px;padding:0;font-size:16px;line-height:1;color:var(--suave)!important}
+.quitar:hover,.ak-t.ak-cerrar:hover,.ak-lado .ak-rojo:hover{background:var(--rojoh)!important;border-color:var(--rojo)!important;color:var(--rojo)!important}
+button:not(:disabled):active{transform:translateY(1px);box-shadow:none}
+button:focus-visible{outline:3px solid var(--hb);outline-offset:1px}
+/* --- Ventanas, entrada, ¿Quién eres?, apertura, cobro y cortes --- */
+.centro,.caja-blanca{background:var(--tarjeta);border:1px solid var(--borde);border-radius:16px;box-shadow:0 10px 30px rgba(11,35,80,.08)}
+#pLogin,#pEmpleado,#pApertura{padding:18px 0}
+#pLogin .centro,#pEmpleado .centro,#pApertura .centro{border-top:5px solid var(--selb)}
+#modal{background:var(--tarjeta);color:var(--texto);border:1px solid var(--borde);border-radius:16px}
+#modal h2{display:flex;align-items:center;gap:10px}
+#fondoModal{background:rgba(8,18,40,.55)}
+h1,h2,h3{color:var(--texto)}
+a{color:var(--azul2)}html.oscuro a{color:var(--hb)}
+input,select,textarea{background:var(--campo);color:var(--texto);border:1px solid var(--borde2)}
+input:focus,select:focus,textarea:focus{border-color:var(--hb);box-shadow:0 0 0 3px rgba(29,78,216,.18)}
+#modal button .ic,.centro button .ic{vertical-align:-5px;margin-right:4px}
+th{background:var(--tarjeta);color:var(--suave);border-bottom-color:var(--borde)}
+td{border-bottom-color:var(--linea)}
+.msg.err{background:var(--rojof);color:var(--rojo)}.msg.ok{background:var(--okf);color:var(--okt)}.msg.aviso{background:var(--ambarf);color:var(--ambar)}
+.promo,.cambio{color:var(--okt)}
+#resultados .lista{background:var(--tarjeta);color:var(--texto);border-color:var(--borde2)}
+#resultados .lista div:hover,#resultados .lista div.sel,tr.seleccionada td{background:var(--claro)}
+/* --- Pantalla de venta --- */
+.ak-barra{background:var(--marco);padding:5px 14px;gap:10px;font-size:15px}
+.ak-etq{background:none;color:#A9BBDD;padding:0;font-size:13px;font-weight:600}
+.ak-val,.ak-val.ak-largo{background:none;color:#fff;min-width:0;padding:0;margin-right:14px;font-weight:700}
+.ak-tienda{background:var(--marco2);color:#F5B700;border-radius:99px;min-width:0;padding:5px 16px}
+.ak-power{background:var(--marco2)!important;border:1px solid #4A66A3!important;border-radius:9px;display:flex;align-items:center;gap:8px;padding:6px 12px}
+.ak-power:hover{background:#24468C!important;border-color:#A9BBDD!important}
+.ak-power .ic{width:18px;height:18px}
+.ak-tools{background:var(--tarjeta);border-bottom:1px solid var(--borde);padding:5px 10px;gap:7px}
+.ak-t{padding:4px 11px}
+.ak-t .ic,.ak-lado .ic,.ak-acciones .ic{color:var(--suave)}
+.ak-t:hover .ic,.ak-lado button:hover .ic,.ak-acciones button:hover .ic{color:var(--hb)}
+.ak-t small,.ak-lado button small{color:var(--suave);font-size:12px}
+.ak-t.ak-cerrar{border-color:#DDA9A3!important}html.oscuro .ak-t.ak-cerrar{border-color:#8A4A45!important}
+.ak-t.ak-cerrar,.ak-t.ak-cerrar .ic,.ak-lado .ak-rojo .ic,.ak-lado .ak-rojo:hover .ic{color:var(--rojo)!important}
+.ak-lado{background:var(--tarjeta);border-right:1px solid var(--borde);width:112px;padding:6px;gap:5px}
+.ak-lado button{padding:6px 2px;gap:2px;flex-shrink:0}
+.ak-main{padding:8px 12px;gap:7px}
+.ak-cab{background:var(--tarjeta);border:1px solid var(--borde);border-radius:14px;padding:6px}
+.ak-foto{height:104px}
+.ak-foto,.ak-foto #ultimoProd{background:var(--tarjeta);border-color:transparent;border-radius:10px}
+.ak-foto-vacia .ic{width:40px;height:40px;stroke-width:1.4;color:var(--borde2)}
+.ak-foto #ultimoProd img,.ak-foto #ultimoProd .foto-vacia{width:92px;height:92px}
+#ultimoProd img,.mini{border-color:var(--borde)}
+.ak-foto #ultimoProd .nom{color:var(--texto);font-size:16px}.ak-foto #ultimoProd .pre{color:var(--texto)}
+.ak-foto #ultimoProd .foto-vacia{background:var(--hov);border:0;color:var(--suave)}
+.ak-lbl{font-size:14px;color:var(--suave);font-weight:600;min-width:62px}
+.ak-cliente,.ak-cliente b{color:var(--texto);font-size:16px;text-transform:none}
+.ak-ico{display:none}
+#pVenta #scan{background:var(--campo);color:var(--texto);border:2px solid var(--azul2);border-radius:12px;font-size:20px;padding:11px 16px}
+html.oscuro #pVenta #scan{border-color:#6B9BFF}
+.ak-tabla{background:var(--tarjeta);border:1px solid var(--borde);border-radius:14px}
+.ak-tabla th{background:var(--tarjeta);color:var(--suave);font-size:13px;letter-spacing:0;border-bottom:1px solid var(--borde);padding:8px 12px;z-index:1}
+.ak-tabla td{background:transparent;border-bottom:1px solid var(--linea);padding:7px 12px;font-size:16px;color:var(--texto)}
+.ak-tabla td.ak-codigo{font-size:13px;color:var(--suave)}
+.ak-tabla tr.seleccionada td{background:var(--sel)}.ak-tabla tr.seleccionada td:first-child{box-shadow:inset 5px 0 0 var(--selb)}
+.ak-vacio{color:var(--suave)}
+#pVenta #ultimaVenta{background:var(--tarjeta);border:1px solid var(--verde);border-left-width:6px;border-radius:12px}
+#pVenta #ultimaVenta .cambio{color:var(--okt)}
+.ak-acciones{gap:8px}.ak-acciones button{padding:6px 12px;display:flex;align-items:center;gap:8px}
+.ak-acciones .ic{width:18px;height:18px}
+.ak-pie{background:var(--tarjeta);border:1px solid var(--borde);border-radius:14px;padding:7px;gap:14px}
+.ak-info{color:var(--texto);padding-left:8px;width:160px}.ak-info b{font-size:18px}
+.ak-sub{background:transparent;border:0;border-left:1px solid var(--borde);border-radius:0;width:250px}
+.ak-sub>div:not(.ak-dep),.ak-dep{color:var(--suave)}.ak-sub b{color:var(--texto)}
+.ak-total{gap:0;position:relative}.ak-total>span{position:absolute;left:20px;font-size:17px;color:#A9BBDD;z-index:1}
+#pVenta #tTotal{max-width:none;background:var(--tot);border-radius:12px;font-size:46px;line-height:1.1;padding:6px 20px}
+.ak-cobrar{background:#1B7A45!important;border-radius:12px;width:230px;font-size:26px;box-shadow:0 2px 0 #0F5530}
+.ak-cobrar:not(:disabled):hover{background:#20914F!important;filter:none}
+.ak-cobrar:disabled{background:#8DBF98!important;box-shadow:none}html.oscuro .ak-cobrar:disabled{background:#2C4A3A!important;color:#A9B7D0!important}
+::placeholder{color:var(--suave);opacity:.85}
+@media (max-width:1150px){.ak-acciones{gap:6px}.ak-acciones button{padding:6px 8px;font-size:13px;gap:5px}.ak-acciones kbd{margin-left:2px}.ak-sub{width:210px}.ak-cobrar{width:180px;font-size:21px}#pVenta #tTotal{font-size:36px}.ak-t{padding:4px 8px;font-size:13px}}
+</style>
+<script>try{if(localStorage.getItem('tema-caja')==='oscuro')document.documentElement.classList.add('oscuro')}catch(e){}</script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-espera" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-caja" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></symbol><symbol id="i-cajon" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V5h12v5M10 15h4"/></symbol><symbol id="i-carrito" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.7 12h11L21 7H6"/></symbol><symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4L3 9.5M4 13a8 8 0 0 0 14.5 4l2.5-2.500"/><path d="M3 4v5.500h5.500M21 20v-5.500h-5.500"/></symbol><symbol id="i-grafica" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8.500 16v-4M13 16V8M17.500 16v-6"/></symbol><symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9"/></symbol><symbol id="i-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.200 2 8 6"/></symbol><symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4.500 4.500"/></symbol><symbol id="i-entra" viewBox="0 0 24 24"><path d="M12 3v12M7 10.500l5 5 5-5M4 20h16"/></symbol><symbol id="i-sale" viewBox="0 0 24 24"><path d="M12 16V4M7 8.500l5-5 5 5M4 20h16"/></symbol><symbol id="i-recibo" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.300-1.600L14.300 21 12 19.400 9.700 21l-2.400-1.600L5 21z"/><path d="M9 8h6M9 12h6"/></symbol><symbol id="i-basura" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol><symbol id="i-impresora" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/></symbol><symbol id="i-teclas" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M8 14h8"/></symbol><symbol id="i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/></symbol><symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 7h4l1.500-2.500h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/></symbol><symbol id="i-numero" viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h16M3.500 15h16"/></symbol><symbol id="i-menos" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol><symbol id="i-mas" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></symbol><symbol id="i-pausa" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol><symbol id="i-billete" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6 12h.01M18 12h.01"/></symbol><symbol id="i-camion" viewBox="0 0 24 24"><path d="M2.500 6H14v11H2.500zM14 10h4l3.500 3.500V17H14"/><circle cx="7" cy="18" r="2"/><circle cx="17.500" cy="18" r="2"/></symbol><symbol id="i-botella" viewBox="0 0 24 24"><path d="M10 2.500h4V8l2 3.500V21H8v-9.500L10 8zM8 14h8"/></symbol><symbol id="i-tarjeta" viewBox="0 0 24 24"><rect x="2.500" y="5" width="19" height="14" rx="2"/><path d="M2.500 10h19M6 15h4"/></symbol><symbol id="i-regalo" viewBox="0 0 24 24"><path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 6 7.500 4S11 3 12 7c1-4 4-5 4.500-3S15 7 12 7"/></symbol><symbol id="i-llave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.500"/><path d="m11.500 11.500 8-8M16 7l3 3"/></symbol><symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></symbol></defs></svg>
 <div id="avisoRed" class="oculto"></div>
 
 <!-- 1. Entrada de la caja (cuenta de la laptop) -->
@@ -338,70 +441,71 @@
 <!-- 4. Venta (acomodo como Akasia) -->
 <div id="pVenta" class="pantalla">
   <div class="ak-barra">
-    <span class="ak-etq">CAJA</span><span class="ak-val" id="vCaja"></span>
-    <span class="ak-etq">CAJERO</span><span class="ak-val ak-largo" id="vCajero"></span>
+    <span class="ak-etq">Caja</span><span class="ak-val" id="vCaja"></span>
+    <span class="ak-etq">Cajero</span><span class="ak-val ak-largo" id="vCajero"></span>
     <div class="esp"></div>
     <span class="ak-val" id="vReloj"></span>
-    <span class="ak-tienda">🍺 <span id="vTienda"></span></span>
-    <button id="btnBloquear" class="ak-power" onclick="salirAEmpleados()" title="Bloquear: la caja sigue abierta; para entrar otra vez se pide tu NIP">⏻ Bloquear</button>
+    <span class="ak-tienda"><span id="vTienda"></span></span>
+    <button class="ak-power" id="btnTema" onclick="cambiarTema()" title="Cambiar entre pantalla clara y obscura"><svg class="ic" aria-hidden="true"><use href="#i-luna"/></svg><span id="temaTxt">Obscuro</span></button>
+    <button id="btnBloquear" class="ak-power" onclick="salirAEmpleados()" title="Bloquear: la caja sigue abierta; para entrar otra vez se pide tu NIP"><svg class="ic" aria-hidden="true"><use href="#i-candado"/></svg>Bloquear</button>
   </div>
   <div class="ak-tools">
-    <button class="ak-t" id="btnEspera" onclick="ventaEnEspera()"><i>⏳</i><span>Vent. Espera <b id="nEspera" class="oculto"></b><small>[ALT + Q]</small></span></button>
-    <button class="ak-t" onclick="abrirRecepcion()"><i>📦</i><span>Recibir mercancía<small>[ALT + E]</small></span></button>
-    <button class="ak-t" onclick="abrirCajon()"><i>🗄</i><span>Abrir cajón<small>[ALT + A]</small></span></button>
+    <button class="ak-t" id="btnEspera" onclick="ventaEnEspera()"><svg class="ic" aria-hidden="true"><use href="#i-espera"/></svg><span>Vent. Espera <b id="nEspera" class="oculto"></b><small>[ALT + Q]</small></span></button>
+    <button class="ak-t" onclick="abrirRecepcion()"><svg class="ic" aria-hidden="true"><use href="#i-caja"/></svg><span>Recibir mercancía<small>[ALT + E]</small></span></button>
+    <button class="ak-t" onclick="abrirCajon()"><svg class="ic" aria-hidden="true"><use href="#i-cajon"/></svg><span>Abrir cajón<small>[ALT + A]</small></span></button>
     <div class="esp"></div>
-    <button class="ak-t" onclick="abrirVentas()"><i>🛒</i><span>Ventas / Devolución<small>[ALT + V]</small></span></button>
-    <button class="ak-t" id="btnSync" onclick="sincronizar()" title="Sube a la nube lo que se hizo sin internet y pone la caja al día"><i>🔄</i><span>Sincronizar <b id="nSync" class="oculto"></b><small>[ALT + S]</small></span></button>
-    <button class="ak-t" onclick="abrirCorteX()"><i>📊</i><span>Corte X<small>sin cerrar</small></span></button>
-    <button class="ak-t ak-cerrar" onclick="abrirCorte()"><i>🔚</i><span>Cerrar turno<small>corte</small></span></button>
+    <button class="ak-t" onclick="abrirVentas()"><svg class="ic" aria-hidden="true"><use href="#i-carrito"/></svg><span>Ventas / Devolución<small>[ALT + V]</small></span></button>
+    <button class="ak-t" id="btnSync" onclick="sincronizar()" title="Sube a la nube lo que se hizo sin internet y pone la caja al día"><svg class="ic" aria-hidden="true"><use href="#i-sync"/></svg><span>Sincronizar <b id="nSync" class="oculto"></b><small>[ALT + S]</small></span></button>
+    <button class="ak-t" onclick="abrirCorteX()"><svg class="ic" aria-hidden="true"><use href="#i-grafica"/></svg><span>Corte X<small>sin cerrar</small></span></button>
+    <button class="ak-t ak-cerrar" onclick="abrirCorte()"><svg class="ic" aria-hidden="true"><use href="#i-cerrar"/></svg><span>Cerrar turno<small>corte</small></span></button>
   </div>
   <div class="ak-cuerpo">
     <div class="ak-lado">
-      <button onclick="elegirCliente()"><i>👤</i>Mayoreo<small>[F6]</small></button>
-      <button onclick="consultarPrecio()"><i>🔎</i>Checar precios<small>[F8]</small></button>
-      <button onclick="abrirEntrada()"><i>⬇</i>Entradas<small>[F9]</small></button>
-      <button onclick="abrirSalidas()"><i>⬆</i>Salidas<small>[F10]</small></button>
-      <button onclick="abrirGasto()"><i>🧾</i>Gasto<small>[F7]</small></button>
-      <button onclick="borrarVenta()" class="ak-rojo"><i>✖</i>Borrar<small>[F11]</small></button>
+      <button onclick="elegirCliente()"><svg class="ic" aria-hidden="true"><use href="#i-persona"/></svg>Mayoreo<small>[F6]</small></button>
+      <button onclick="consultarPrecio()"><svg class="ic" aria-hidden="true"><use href="#i-lupa"/></svg>Checar precios<small>[F8]</small></button>
+      <button onclick="abrirEntrada()"><svg class="ic" aria-hidden="true"><use href="#i-entra"/></svg>Entradas<small>[F9]</small></button>
+      <button onclick="abrirSalidas()"><svg class="ic" aria-hidden="true"><use href="#i-sale"/></svg>Salidas<small>[F10]</small></button>
+      <button onclick="abrirGasto()"><svg class="ic" aria-hidden="true"><use href="#i-recibo"/></svg>Gasto<small>[F7]</small></button>
+      <button onclick="borrarVenta()" class="ak-rojo"><svg class="ic" aria-hidden="true"><use href="#i-basura"/></svg>Borrar<small>[F11]</small></button>
       <div class="esp"></div>
-      <button onclick="abrirImpresora()"><i>🖨</i>Impresora</button>
-      <button onclick="ayudaTeclas()"><i>⌨</i>Teclas<small>[F1]</small></button>
+      <button onclick="abrirImpresora()"><svg class="ic" aria-hidden="true"><use href="#i-impresora"/></svg>Impresora</button>
+      <button onclick="ayudaTeclas()"><svg class="ic" aria-hidden="true"><use href="#i-teclas"/></svg>Teclas<small>[F1]</small></button>
     </div>
     <div class="ak-main">
       <div id="avisoRetiro" class="oculto"></div>
       <div class="ak-cab">
-        <div class="ak-foto"><div id="ultimoProd" class="oculto"></div><div class="ak-foto-vacia">📷</div></div>
+        <div class="ak-foto"><div id="ultimoProd" class="oculto"></div><div class="ak-foto-vacia"><svg class="ic" aria-hidden="true"><use href="#i-foto"/></svg></div></div>
         <div class="ak-campos">
-          <div class="ak-cliente"><span class="ak-lbl">CLIENTE:</span><span class="ak-ico">👤</span><b id="vCliente">Público en general</b></div>
-          <div class="ak-cod"><span class="ak-lbl">NOMBRE / COD:</span>
+          <div class="ak-cliente"><span class="ak-lbl">Cliente</span><span class="ak-ico">👤</span><b id="vCliente">Público en general</b></div>
+          <div class="ak-cod"><span class="ak-lbl">Producto</span>
             <div id="resultados"><input id="scan" placeholder="Escanea o escribe el nombre (varias: 3*código)" autocomplete="off">
               <div class="lista oculto" id="listaRes"></div></div></div>
         </div>
       </div>
       <div class="ak-tabla tabla-wrap">
         <table>
-          <thead><tr><th>C. BARRAS</th><th>CANT.</th><th>NOMBRE DE PRODUCTO</th><th class="num">PRECIO</th><th class="num">IMPORTE</th><th>SIN ENVASE</th><th></th></tr></thead>
+          <thead><tr><th>Código</th><th>Cantidad</th><th>Producto</th><th class="num">Precio</th><th class="num">Importe</th><th>Sin envase</th><th></th></tr></thead>
           <tbody id="lineas"></tbody>
         </table>
         <p id="vacio" class="ak-vacio">Escanea un producto para empezar. Presiona <kbd>F1</kbd> para ver las teclas.</p>
       </div>
       <div id="ultimaVenta" class="oculto"></div>
       <div class="ak-acciones">
-        <button onclick="abrirCantidad()">🔢 Cantidad <kbd>F3</kbd></button>
-        <button onclick="quitarSeleccionado()">➖ Eliminar <kbd>F4</kbd></button>
-        <button onclick="abrirSinRegistrar()">➕ Artículo genérico <kbd>F2</kbd></button>
-        <button onclick="ventaEnEspera()">⏸ Venta en espera <kbd>F5</kbd></button>
-        <button onclick="imprimirUltimo()">🧾 Último ticket <kbd>Alt+T</kbd></button>
+        <button onclick="abrirCantidad()"><svg class="ic" aria-hidden="true"><use href="#i-numero"/></svg>Cantidad <kbd>F3</kbd></button>
+        <button onclick="quitarSeleccionado()"><svg class="ic" aria-hidden="true"><use href="#i-menos"/></svg>Eliminar <kbd>F4</kbd></button>
+        <button onclick="abrirSinRegistrar()"><svg class="ic" aria-hidden="true"><use href="#i-mas"/></svg>Artículo genérico <kbd>F2</kbd></button>
+        <button onclick="ventaEnEspera()"><svg class="ic" aria-hidden="true"><use href="#i-pausa"/></svg>Venta en espera <kbd>F5</kbd></button>
+        <button onclick="imprimirUltimo()"><svg class="ic" aria-hidden="true"><use href="#i-recibo"/></svg>Último ticket <kbd>Alt+T</kbd></button>
       </div>
       <div class="ak-pie">
         <div class="ak-info"><b id="tArt">0 artículos</b><span class="suave">Esc o F12 para cobrar</span></div>
         <div class="ak-sub">
-          <div><span>PRODUCTOS:</span><b id="tProd">$0.00</b></div>
-          <div><span>DEPÓSITO ENVASE:</span><b id="tDep">$0.00</b></div>
+          <div><span>Productos</span><b id="tProd">$0.00</b></div>
+          <div><span>Depósito envase</span><b id="tDep">$0.00</b></div>
           <div class="ak-dep" id="tDepDet"></div>
         </div>
-        <div class="ak-total"><span>TOTAL:</span><div id="tTotal">$0.00</div></div>
-        <button id="btnCobrar" class="ak-cobrar" onclick="abrirCobro()">💲 COBRAR <small>(ESC)</small></button>
+        <div class="ak-total"><span>Total</span><div id="tTotal">$0.00</div></div>
+        <button id="btnCobrar" class="ak-cobrar" onclick="abrirCobro()">COBRAR <small>(ESC)</small></button>
       </div>
     </div>
   </div>
@@ -630,9 +734,31 @@ function sinAutocompletar(raiz) {
 }
 document.addEventListener('focusin', e => { const i = e.target;
   if (i && i.tagName === 'INPUT' && !i.dataset.sinAuto) { i.dataset.sinAuto = '1'; sinAutocompletar(i.parentNode || document); } }, true);
+// ---------- Imagen nueva (1.17.0): solo apariencia ----------
+const ICONOS = { '💵': 'billete', '🧾': 'recibo', '🚚': 'camion', '🍾': 'botella', '💳': 'tarjeta', '💰': 'billete', '🎁': 'regalo', '🖨': 'impresora',
+  '🔎': 'lupa', '📦': 'caja', '🔄': 'sync', '🔑': 'llave' };
+// Cambia el dibujito con que empieza un título o botón de la ventana por un icono de línea. Si algo falla, se queda el dibujito.
+function ponerIconos(raiz) {
+  try {
+    raiz.querySelectorAll('h2, h3, button').forEach(el => {
+      const t = el.firstChild; if (!t || t.nodeType !== 3) return;
+      const m = t.nodeValue.match(/^\s*(\p{Extended_Pictographic})\uFE0F?\s*/u), k = m && ICONOS[m[1]]; if (!k) return;
+      t.nodeValue = t.nodeValue.slice(m[0].length);
+      el.insertAdjacentHTML('afterbegin', `<svg class="ic" aria-hidden="true"><use href="#i-${k}"/></svg>`);
+    });
+  } catch (e) {}
+}
+function pintarTema() { const o = document.documentElement.classList.contains('oscuro'); if ($('temaTxt')) $('temaTxt').textContent = o ? 'Claro' : 'Obscuro'; }
+function cambiarTema() {   // se recuerda en cada computadora
+  const o = document.documentElement.classList.toggle('oscuro');
+  try { localStorage.setItem('tema-caja', o ? 'oscuro' : 'claro'); } catch (e) {}
+  pintarTema(); if ($('scan')) $('scan').focus();
+}
+pintarTema();
 function abrirModal(html, alCerrar) {
   $('modal').onkeydown = null;
   $('modal').innerHTML = html;
+  ponerIconos($('modal'));
   sinAutocompletar($('modal'));
   $('fondoModal').classList.add('activo');
   alCerrarModal = alCerrar || null;
@@ -956,7 +1082,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.15.0';
+const VERSION_CAJA = '1.17.0';
 const LIMITE_PAGO = 100000;   // 1.14.1: tope de efectivo o tarjeta en un cobro (la nube tiene el mismo, 18 dic)
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
@@ -1450,7 +1576,7 @@ function agregar(producto, cantidad = 1) {
 function mostrarUltimo(p) {
   const u = urlFoto(p), caja = $('ultimoProd');
   if (!p) { caja.classList.add('oculto'); return; }
-  caja.innerHTML = `${u ? `<img src="${u}" alt="">` : '<div class="foto-vacia">📷<small>Sin foto</small></div>'}<div><div class="nom">${esc(p.nombre)}</div>
+  caja.innerHTML = `${u ? `<img src="${u}" alt="">` : '<div class="foto-vacia"><svg class="ic" aria-hidden="true"><use href="#i-foto"/></svg><small>Sin foto</small></div>'}<div><div class="nom">${esc(p.nombre)}</div>
     ${p.presentacion ? `<div class="suave">${esc(p.presentacion)}</div>` : ''}<div class="pre">${dinero(p.precio_venta)}</div></div>`;
   caja.classList.remove('oculto');
 }
@@ -1480,7 +1606,7 @@ function pintarLineas() {
     <td class="ak-codigo">${esc((S.porId.get(l.producto_id) || {}).codigo_barras || '')}</td>
     <td><div class="cant"><button data-a="menos" data-i="${i}">−</button><input data-a="cant" data-i="${i}" value="${l.cantidad}" inputmode="numeric"><button data-a="mas" data-i="${i}">+</button></div></td>
     <td><div class="prod">${imgMini(S.porId.get(l.producto_id)) || (hayFotos ? '<i class="sin-foto"></i>' : '')}<div><b>${esc(l.nombre)}</b>${l.mayoreo ? ' <span class="suave">(mayoreo)</span>' : ''}
-      ${pl.promo ? `<div class="promo">🏷️ Promoción: ${esc(pl.promo)}</div>` : ''}</div></div></td>
+      ${pl.promo ? `<div class="promo">Promoción: ${esc(pl.promo)}</div>` : ''}</div></div></td>
     <td class="num">${dinero(l.precio)}</td>
     <td class="num"><b>${dinero(pl.importe)}</b>${pl.promo ? `<div class="suave" style="text-decoration:line-through">${dinero(l.precio * l.cantidad)}</div>` : ''}</td>
     <td class="env">${l.envase ? `<input data-a="env" data-i="${i}" value="${l.sin_envase}" inputmode="numeric"> <small>de ${maxEnv}</small>
@@ -1880,7 +2006,7 @@ function consultarPrecio() {
     const promos = promosDe(p.id);
     $('cpRes').innerHTML = `<div style="font-size:20px"><b>${esc(p.nombre)}</b></div>
       <div class="total-grande" style="text-align:left">${dinero(p.precio_venta)}</div>
-      ${promos.map(pr => `<div class="promo">🏷️ Promoción: ${esc(pr.nombre)}</div>`).join('')}
+      ${promos.map(pr => `<div class="promo">Promoción: ${esc(pr.nombre)}</div>`).join('')}
       ${llevaEnvase(p) ? '<div class="suave">Producto con envase: si no trae envase se cobra depósito.</div>' : ''}`;
     $('cpScan').select();
   };
@@ -2600,7 +2726,7 @@ async function abrirProveedor() {
   const pintar = () => {
     const rep = reparto();
     $('pvLineas').innerHTML = items.map((x, i) => `<tr><td><b>${esc(x.nombre)}</b>
-        ${x.nuevo ? '<br><small style="color:#7A4B00">🆕 Sin registrar: queda pendiente de alta</small>' : ''}
+        ${x.nuevo ? '<br><small style="color:var(--ambar)">🆕 Sin registrar: queda pendiente de alta</small>' : ''}
         ${x.sabritas ? '<br><small class="suave">Sabritas · paga IEPS</small>' : ''}</td>
       <td><input data-i="${i}" data-c="cantidad" value="${x.cantidad}" style="width:70px" inputmode="numeric"></td>
       <td><input data-i="${i}" data-c="costo" value="${x.costo || ''}" style="width:100px" inputmode="decimal" placeholder="$">
@@ -2960,7 +3086,7 @@ async function abrirVentas() {
   const prods = v => v.local ? (v.lineas || []).map(l => esc(l.cantidad + ' ' + l.nombre)).join(', ')
     : deVenta(v).filter(r => r.tipo === 'producto').map(r => { const t = esc(cantRenglon(r) + ' ' + r.descripcion);
       return r.cantidad_cancelada >= r.cantidad ? `<s>${t}</s>` : t; }).join(', ');
-  const ESTADO = { pagada: '', cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:#b26a00">cancelada en parte</span>' };
+  const ESTADO = { pagada: '', cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:var(--ambar)">cancelada en parte</span>' };
   const snap = si ? datosSI() : null;
   abrirModal(`<h2>Ventas de este turno</h2>
     ${ventas.length ? '' : '<p class="suave">Todavía no hay ventas.</p>'}
@@ -3039,7 +3165,7 @@ function abrirTicketsAnteriores() {
     if (!$('taLista')) return;
     $('taBuscar').disabled = false;
     if (!ventas) { $('taLista').innerHTML = ''; msg('taMsg', 'No se pudo leer de la nube. Revisa el internet e inténtalo otra vez.'); return; }
-    const ESTADO = { cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:#b26a00">cancelada en parte</span>' };
+    const ESTADO = { cancelada: ' <span style="color:var(--rojo)">CANCELADA</span>', cancelada_parcial: ' <span style="color:var(--ambar)">cancelada en parte</span>' };
     $('taLista').innerHTML = !ventas.length ? '<p class="suave">No hay tickets de esta caja con esos datos.</p>'
       : `<table><thead><tr><th>Folio</th><th>Día y hora</th><th>Cajero</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
         ${ventas.map((v, i) => `<tr><td><b>${esc(verFolio(v.folio, v.caja_num))}</b>${ESTADO[v.estado] || ''}</td>
@@ -3757,7 +3883,7 @@ async function abrirRecepcion() {
     <div id="rmPend"></div>
     <label>Escanea cada producto (o escribe parte del nombre y elige de la lista)</label>
     <div style="position:relative"><input id="rmScan" placeholder="Código de barras, o nombre: ej. modelo mega" autocomplete="off">
-      <div id="rmLista" class="oculto" style="position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--borde);border-radius:10px;
+      <div id="rmLista" class="oculto" style="position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--tarjeta);border:1px solid var(--borde);border-radius:10px;
         box-shadow:0 8px 24px rgba(0,0,0,.15);max-height:300px;overflow-y:auto"></div></div>
     <table style="margin-top:6px"><thead><tr><th>Producto</th><th>Cajas</th><th>Piezas</th><th>Total</th><th class="rmRotos">Rotos</th><th></th></tr></thead><tbody id="rmFilas"></tbody></table>
     <div class="suave" style="margin-top:6px">Cuenta lo que llegó. Los <b>rotos</b> no entran al inventario y quedan pendientes de que el proveedor los reponga.</div>
@@ -3812,7 +3938,7 @@ async function abrirRecepcion() {
     if (!$('rmLista')) return;
     if (!rmRes.length) { $('rmLista').classList.add('oculto'); return; }
     $('rmLista').classList.remove('oculto');
-    $('rmLista').innerHTML = rmRes.slice(0, 30).map((p, i) => `<div data-rm="${i}" style="padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;${i === rmSel ? 'background:#e8f0fe;' : ''}">
+    $('rmLista').innerHTML = rmRes.slice(0, 30).map((p, i) => `<div data-rm="${i}" style="padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;${i === rmSel ? 'background:var(--claro);' : ''}">
         <span><b>${esc(p.nombre)}</b><br><small class="suave">${esc(p.codigo_barras || '')}${p.piezas_por_caja ? ' · caja de ' + p.piezas_por_caja : ''}</small></span></div>`).join('')
       + (rmRes.length > 30 ? `<div class="suave" style="padding:8px 12px">…y ${rmRes.length - 30} más: escribe otra palabra.</div>` : '');
     $('rmLista').querySelectorAll('[data-rm]').forEach(d => d.onmousedown = e => { e.preventDefault(); elegirRm(rmRes[+d.dataset.rm]); });

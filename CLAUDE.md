@@ -52,6 +52,14 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Instalador de prueba: `canal: 'prueba'` (lo pone el workflow) → dice PRUEBA y Ctrl+Shift+F provoca fallas. Ctrl+Shift+U enseña el estado.
   Apagar: config.json `"avisosFallas": false`, o desactivar la llave en Sentry (todas las cajas).
   Pruebas: `scripts/probar-avisos.js` 28/28, `xvfb-run -a node pruebas/avisos_fallas.js` (48 cobros con Sentry bien, caído, mudo y sin conexión).
+- Versión 1.17.0 (22 dic, rama prueba-1.17.0; NO publicada; sin cambios en Supabase): IMAGEN NUEVA DE LA CAJA. Solo apariencia: una capa de estilos aparte
+  `<style id="imagenNueva" media="screen">` al final del head de caja/index.html (azul marino del panel, tarjetas blancas, amarillo solo en el renglón elegido,
+  verde en Cobrar). Decisión del propietario: los botones llevan BORDE fino y se iluminan al pasar el puntero (los cajeros usan ratón); mismo acomodo y mismas
+  teclas. `media="screen"` = los tickets impresos no cambian (comprobado punto por punto). Iconos de línea: `<symbol id="i-…">` al inicio del body;
+  en las ventanas `ponerIconos()` (dentro de `abrirModal`) cambia el dibujito inicial de títulos y botones según `ICONOS`. Modo obscuro: botón `#btnTema`,
+  `html.oscuro`, localStorage `tema-caja` (por computadora). En ventanas nuevas usar variables (`--tarjeta`, `--texto`, `--suave`, `--ambar`…), nunca colores fijos.
+  Corregido: el aviso rojo "Sin internet" cortaba la franja de Total y Cobrar (el body ahora reparte el alto). Al publicarla SÍ cambia `caja/` (gasta Netlify).
+  Pruebas: `pruebas/imagen_nueva.py index_anterior.html` 17/17 y todas las de la caja.
 - Configuración por computadora: `%APPDATA%\Caja Modelorama\config.json` (`impresora`, `urlPanel`, `arranqueAutomatico`).
 
 ## Sacar una versión nueva

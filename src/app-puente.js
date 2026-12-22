@@ -79,7 +79,7 @@
       var pie = prueba.closest('.pie');
       var caja = document.createElement('div');
       caja.id = 'imWin';
-      caja.style.cssText = 'border:1px solid #C9D3E2;border-radius:8px;padding:10px 12px;margin:10px 0;background:#F6F9FD';
+      caja.style.cssText = 'border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--hov)';
       caja.innerHTML = '<label style="margin-top:0">Impresora de Windows para los tickets</label>'
         + '<select id="imWinSel" style="width:100%;font-size:16px;padding:6px"><option>Buscando impresoras…</option></select>'
         + '<div id="imWinEdo" class="suave" style="margin:6px 0"></div>'
