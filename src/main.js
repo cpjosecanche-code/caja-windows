@@ -25,9 +25,9 @@ const { Avisos } = require('./avisos');
 const ORIGEN = 'app://caja';                       // la caja siempre vive en esta dirección (ahí guarda sus datos)
 const CARPETA_CAJA = path.join(__dirname, '..', 'app', 'caja');
 const ICONO = path.join(CARPETA_CAJA, 'icono-192.png');
-// Dirección del panel en Netlify. Si queda vacía, el enlace "Panel" avisa que se abra desde el navegador.
+// Dirección del panel en Cloudflare (hasta la 1.16.0 era Netlify). Si queda vacía, el enlace "Panel" avisa que se abra desde el navegador.
 // También se puede poner en config.json ("urlPanel") sin sacar versión nueva.
-const URL_PANEL = 'https://caja-modelorama-sanjose.netlify.app';
+const URL_PANEL = 'https://caja-modelorama.modeloramas-tenabo.workers.dev';
 
 const TIPOS = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -409,7 +409,7 @@ function abrirFuera(url) {
     dialog.showMessageBox(ventana, {
       type: 'info', title: 'Panel', buttons: ['Entendido'],
       message: 'El panel se abre en el navegador',
-      detail: 'Abre Chrome y entra a la dirección de Netlify de siempre (la del panel).'
+      detail: 'Abre Chrome y entra a la dirección del panel.'
     });
   }
 }

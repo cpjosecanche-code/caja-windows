@@ -380,4 +380,5 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `cloudflare/sitio` (no se sube a git) sin netlify.toml ni _redirects y escribe `_headers` (misma caché que netlify.toml); `servidor.js` atiende "/" y pasa
   `/iclock/*` (checador) a Supabase. `html_handling: none` = mismas direcciones que en Netlify. En Cloudflare: Root directory `cloudflare`, Build command
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
-  Falta al cambiar: `URL_PANEL` en src/main.js, `android-panel/` (3 archivos, APK nueva), textos "Netlify" del panel. Probar local: `cd cloudflare && npx wrangler dev`.
+  Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` y el texto del panel van en la rama prueba-1.17.0;
+  la APK nueva, en la rama `android-cloudflare` (unirla a main ANTES de volver a armar la APK, o regresa a Netlify). Probar local: `cd cloudflare && npx wrangler dev`.

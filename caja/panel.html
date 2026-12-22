@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-20-ordenado">
+<meta name="panel-version" content="2026-12-22-cloudflare">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -5951,7 +5951,7 @@ async function pintarAvisosCelular(mensaje) {
     <h3 style="margin-top:0">📱 Notificaciones en este celular</h3>
     ${mensaje || ''}
     ${!soporta ? '<div class="msg aviso">Este navegador no recibe notificaciones. En tu celular Android usa <b>Chrome</b>.</div>'
-      : location.protocol !== 'https:' && location.hostname !== 'localhost' ? '<div class="msg aviso">Abre el panel desde la dirección de Netlify (https) para activar las notificaciones.</div>'
+      : location.protocol !== 'https:' && location.hostname !== 'localhost' ? '<div class="msg aviso">Abre el panel desde su dirección de internet (https) para activar las notificaciones.</div>'
       : Notification.permission === 'denied' ? '<div class="msg err">Las notificaciones están <b>bloqueadas</b> para esta página. En Chrome: candado junto a la dirección → Permisos → Notificaciones → Permitir. Luego vuelve a tocar Activar.</div>'
       : sub ? `<div class="msg ok">Activadas en este celular. Te avisa aunque la app esté cerrada.</div>`
       : `<p>Actívalas para que te llegue un aviso cada vez que una caja pida autorización.</p>`}
