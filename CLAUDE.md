@@ -52,7 +52,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Instalador de prueba: `canal: 'prueba'` (lo pone el workflow) → dice PRUEBA y Ctrl+Shift+F provoca fallas. Ctrl+Shift+U enseña el estado.
   Apagar: config.json `"avisosFallas": false`, o desactivar la llave en Sentry (todas las cajas).
   Pruebas: `scripts/probar-avisos.js` 28/28, `xvfb-run -a node pruebas/avisos_fallas.js` (48 cobros con Sentry bien, caído, mudo y sin conexión).
-- Versión 1.17.0 (22 dic, rama prueba-1.17.0; NO publicada; sin cambios en Supabase): IMAGEN NUEVA DE LA CAJA. Solo apariencia: una capa de estilos aparte
+- Versión 1.17.0 (PUBLICADA el 22 dic 2026 en la mañana, con las cajas cerradas, por decisión del propietario; sin cambios en Supabase): IMAGEN NUEVA DE LA CAJA. Solo apariencia: una capa de estilos aparte
   `<style id="imagenNueva" media="screen">` al final del head de caja/index.html (azul marino del panel, tarjetas blancas, amarillo solo en el renglón elegido,
   verde en Cobrar). Decisión del propietario: los botones llevan BORDE fino y se iluminan al pasar el puntero (los cajeros usan ratón); mismo acomodo y mismas
   teclas. `media="screen"` = los tickets impresos no cambian (comprobado punto por punto). Iconos de línea: `<symbol id="i-…">` al inicio del body;
@@ -380,9 +380,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   `cloudflare/sitio` (no se sube a git) sin netlify.toml ni _redirects y escribe `_headers` (misma caché que netlify.toml); `servidor.js` atiende "/" y pasa
   `/iclock/*` (checador) a Supabase. `html_handling: none` = mismas direcciones que en Netlify. En Cloudflare: Root directory `cloudflare`, Build command
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
-  Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` y el texto del panel van en la rama prueba-1.17.0;
-  la APK nueva, en la rama `android-cloudflare` (unirla a main ANTES de volver a armar la APK, o regresa a Netlify). Probar local: `cd cloudflare && npx wrangler dev`.
-- También en la 1.17.0 (22 dic, en prueba, sin publicar): (1) San José C1-2217: con Esc o F12 sin salir del cuadro de envases o de cantidad, `abrirCobro` calculaba el
+  Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` apunta ahí desde la 1.17.0;
+  la app de Android también (APK versión 9). Probar local: `cd cloudflare && npx wrangler dev`.
+- También en la 1.17.0 (22 dic): (1) San José C1-2217: con Esc o F12 sin salir del cuadro de envases o de cantidad, `abrirCobro` calculaba el
   total ANTES de aplicar lo escrito (cobró $46 en vez de $58 y el ticket dio $12 de cambio). Ahora le quita el cursor al cuadro antes de calcular, y `cbOk` no cobra si
   el total ya no es el de la ventana (la abre otra vez y avisa). (2) App del celular: tocar el aviso de la revisión nocturna (`revision.html?r=N`) abre esa página.
   Pendiente: `_rc_*` en Supabase dice "el ticket y el cambio salieron con" el total de la nube; en ventas locales el ticket sale con el de la caja.
