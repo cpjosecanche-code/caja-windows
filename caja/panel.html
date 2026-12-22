@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-22-dvr">
+<meta name="panel-version" content="2026-12-22-sabores">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -1861,7 +1861,10 @@ const C = { datos: null, filtro: { q: '', dep: '', tipo: 'normal', inactivos: fa
 async function cargarCatalogo() {
   const r = await rpc('cat_productos');
   if (!r.ok) { $('contenido').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return false; }
+  // Paso 86: el kit de cada sabor lo crea y mantiene el sistema; en el panel solo se ve el kit principal
+  r.productos = r.productos.filter(p => !p.kit_padre);
   C.datos = r; C.porId = new Map(r.productos.map(p => [p.id, p]));
+  await cargarGrupos();
   try {
     let q = await sb.from('productos').select('id,foto,provisional');
     if (q.error) q = await sb.from('productos').select('id,foto');
@@ -1883,6 +1886,15 @@ async function cargarCatalogo() {
   S.pendientes = r.es_dueno ? r.solicitudes.length + C.ptSol.length : 0; pintarMenu();
   return true;
 }
+// Paso 86: grupos de sabores (productos de la misma línea) para promociones y kits. Sin el paso 86: GS.hay = false y no sale nada nuevo.
+const GS = { hay: false, lista: [], abierto: false };
+async function cargarGrupos() {
+  const r = await rpc('grupos_panel').catch(() => null);
+  GS.hay = !!(r && r.ok); GS.lista = GS.hay ? r.grupos : [];
+}
+const grupoPor = id => GS.lista.find(g => g.id === id);
+const saboresActivos = g => g ? g.productos.filter(p => p.activo) : [];
+const costoSabor = g => Math.max(0, ...saboresActivos(g).map(p => Number(p.costo) || 0));   // el sabor más caro
 // Presentación de Modelo de cada cerveza (paso 62/63): para contar cajas y hectolitros comprados a Grupo Modelo.
 // Sin el paso 62: PM.lista = [] y el campo no aparece.
 const PM = { lista: [], de: new Map() };
@@ -2626,7 +2638,7 @@ async function vistaKits() {
   pintarKits();
   if (C.kitEditar) { const id = C.kitEditar; C.kitEditar = null; formKit(C.porId.get(id)); }
 }
-const costoKit = comps => Math.round(comps.reduce((s, c) => s + c.cantidad * Number((C.porId.get(c.producto_id) || {}).costo || 0), 0) * 100) / 100;
+const costoKit = (comps, grupo) => Math.round((comps.reduce((s, c) => s + c.cantidad * Number((C.porId.get(c.producto_id) || {}).costo || 0), 0) + (grupo ? costoSabor(grupoPor(grupo)) : 0)) * 100) / 100;
 function pintarKits(mensaje) {
   const d = C.datos;
   const todosKits = d.productos.filter(p => p.tipo !== 'normal');
@@ -2635,7 +2647,7 @@ function pintarKits(mensaje) {
     <p class="suave">Un kit es un producto aparte con su propio código: el cajero lo escanea y se descuentan del inventario los productos que lo forman.
       Nunca se aplica solo (para eso están las promociones). El paquete de mayoreo es igual, pero en la caja pide autorización.</p>
     ${htmlSolicitudes()}
-    ${(() => { const viejos = kits.filter(k => Math.abs(costoKit(k.componentes || []) - k.costo) >= 0.01);
+    ${(() => { const viejos = kits.filter(k => Math.abs(costoKit(k.componentes || [], k.grupo_kit) - k.costo) >= 0.01);
       return viejos.length && d.es_dueno ? `<div class="msg aviso" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
         <span><b>${viejos.length} kit${viejos.length === 1 ? ' tiene' : 's tienen'} el costo guardado distinto</b> a la suma de sus productos
         (${viejos.map(k => esc(k.nombre)).join(', ')}). Ese costo es el que usan los reportes de utilidad.</span>
@@ -2648,10 +2660,10 @@ function pintarKits(mensaje) {
       <div id="kiMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div>
       <table style="margin-top:8px"><thead><tr><th>Kit</th><th>Lleva</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Ganancia</th><th></th></tr></thead>
       <tbody>${kits.map(k => {
-        const comps = k.componentes || [], costo = costoKit(comps), pen = C.pendiente.get(k.id);
+        const comps = k.componentes || [], costo = costoKit(comps, k.grupo_kit), pen = C.pendiente.get(k.id);
         return `<tr class="clic" data-id="${k.id}" style="${k.activo ? '' : 'opacity:.55'}">
           <td><b>${esc(k.nombre)}</b> <span class="etq gris">${k.tipo === 'kit' ? 'KIT' : 'MAYOREO'}</span>${k.activo ? '' : ' <span class="etq no">INACTIVO</span>'}<br><small class="suave">${esc(k.codigo)}</small></td>
-          <td style="font-size:14px">${comps.map(c => `${c.cantidad} × ${esc(c.nombre)}`).join('<br>')}</td>
+          <td style="font-size:14px">${comps.map(c => `${c.cantidad} × ${esc(c.nombre)}`).join('<br>')}${k.grupo_kit ? `<br>1 a elegir: <b>${esc((grupoPor(k.grupo_kit) || {}).nombre || 'sabor')}</b>` : ''}</td>
           <td class="num">${dinero(costo)}${Math.abs(costo - k.costo) >= 0.01 ? `<br><small class="suave" title="Costo guardado">guardado ${dinero(k.costo)}</small>` : ''}</td>
           <td class="num"><b>${dinero(k.precio)}</b>${pen ? `<br><small class="etq gris">→ ${dinero(pen.precio_nuevo)} pendiente</small>` : ''}${htmlOtrosPrecios(k.id)}</td>
           <td class="num ${k.precio < costo ? 'neg' : 'pos'}">${dinero(k.precio - costo)}<br><small>${pct(margen(k.precio, costo))}</small></td>
@@ -2687,6 +2699,9 @@ function formKit(k) {
     <table><thead><tr><th>Producto</th><th>Cantidad</th><th class="num">Costo c/u</th><th class="num">Precio suelto</th><th class="num">Subtotal costo</th><th></th></tr></thead><tbody id="kfComps"></tbody></table>
     <div style="display:flex;gap:10px;margin-top:8px;position:relative"><input id="kfBuscar" placeholder="Escribe o escanea un producto para agregarlo" autocomplete="off">
       <button class="sec" id="kfAgregar" style="flex-shrink:0">Agregar</button></div>
+    ${GS.hay ? `<div style="margin-top:10px"><label>+ 1 pieza con sabor a elegir (opcional)</label>
+      <select id="kf_grupo"><option value="">No lleva</option>${GS.lista.map(g => `<option value="${g.id}" ${k.grupo_kit === g.id ? 'selected' : ''}>${esc(g.nombre)} (${saboresActivos(g).length} sabores)</option>`).join('')}</select>
+      <small class="suave">La caja pregunta qué sabor se lleva el cliente y descuenta ese. Los grupos se crean en Promociones → Grupos de sabores.</small></div>` : ''}
     <div class="rej3" style="margin-top:10px">
       <div><label>Precio del kit</label><input id="kf_precio" value="${k.precio ?? ''}" inputmode="decimal"></div>
       <div><label>Ganancia</label><div id="kfGanancia" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
@@ -2700,8 +2715,9 @@ function formKit(k) {
     <div class="pie">${!nuevo && d.es_dueno ? '<button class="rojo" id="kfBorrar" style="margin-right:auto">🗑 Eliminar</button>' : ''}<button class="sec" id="kfCancelar">Cancelar</button><button class="verde" id="kfGuardar">${nuevo ? 'Crear kit' : 'Guardar'}</button></div>
   </div>`;
   const calc = () => {
-    const costo = costoKit(comps), pr = num($('kf_precio').value);
-    const suelto = comps.reduce((s, c) => s + c.cantidad * Number((C.porId.get(c.producto_id) || {}).precio || 0), 0);
+    const gr = $('kf_grupo') ? $('kf_grupo').value : '', costo = costoKit(comps, gr), pr = num($('kf_precio').value);
+    const suelto = comps.reduce((s, c) => s + c.cantidad * Number((C.porId.get(c.producto_id) || {}).precio || 0), 0)
+      + (gr ? Math.min(...saboresActivos(grupoPor(gr)).map(p => Number(p.precio))) : 0);
     $('kfGanancia').innerHTML = comps.length ? `<span class="${pr < costo ? 'neg' : 'pos'}">${dinero(pr - costo)} · ${pct(margen(pr, costo))}</span>
       <div class="suave" style="font-size:13px;font-weight:400">Costo ${dinero(costo)} · sueltos costarían ${dinero(suelto)}${pr > 0 && suelto > 0 ? ` (el cliente ahorra ${dinero(suelto - pr)})` : ''}</div>` : '';
   };
@@ -2732,6 +2748,7 @@ function formKit(k) {
   $('kfAgregar').onclick = agregar;
   $('kfBuscar').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); agregar(); } };
   $('kf_precio').oninput = calc;
+  if ($('kf_grupo')) $('kf_grupo').onchange = calc;
   activarPreciosTienda('kfPt', 'kf_precio', 'Precio del kit');
   const wFoto = activarFoto('kfFoto', k.foto);
   $('kfCancelar').onclick = () => { $('kiForm').innerHTML = ''; };
@@ -2739,7 +2756,8 @@ function formKit(k) {
   $('kfGuardar').onclick = async () => {
     const nombre = $('kf_nombre').value.trim().toUpperCase();
     $('kfGuardar').disabled = true;
-    const r = await conConfirmacion(conf => rpc('guardar_kit', { p_id: nuevo ? null : k.id, p_codigo: $('kf_codigo').value, p_nombre: nombre,
+    const gr = $('kf_grupo') ? $('kf_grupo').value : '', conGrupo = !!(gr || k.grupo_kit);
+    const r = await conConfirmacion(conf => rpc(conGrupo ? 'guardar_kit_grupo' : 'guardar_kit', { ...(conGrupo ? { p_grupo: gr || null } : {}), p_id: nuevo ? null : k.id, p_codigo: $('kf_codigo').value, p_nombre: nombre,
       p_tipo: $('kf_tipo').value, p_precio: num($('kf_precio').value), p_componentes: comps, p_activo: $('kf_activo').value === 'true',
       p_motivo: $('kf_motivo') ? $('kf_motivo').value : null, p_confirmar_bajo_costo: conf }));
     if (r.ok) {
@@ -5216,6 +5234,11 @@ Object.assign(MENSAJES, {
   tienda_no_valida: 'Sucursal no válida.',
   no_es_descuento: 'El precio de la promoción debe ser menor al precio normal.',
   producto_no_encontrado: 'No se encontró el producto.',
+  grupo_repetido: 'Ya hay un grupo con ese nombre.',
+  grupo_minimo: 'El grupo necesita 2 productos activos o más.',
+  grupo_vacio: 'Ese grupo no tiene productos activos.',
+  grupo_solo_kit: 'El sabor a elegir solo se puede en kits, no en paquetes de mayoreo.',
+  grupo_en_uso: 'Ese grupo tiene una promoción activa o un kit. Primero desactiva la promoción y quítalo del kit.',
   se_empalma: 'Ese producto ya tiene otra promoción activa en esas fechas y sucursal. Desactívala o cambia su fecha de fin primero.'
 });
 const PR = { productos: [], porCodigo: new Map(), elegido: null, promos: [], filtro: 'vigente', tiendas: [], sel: 0, pt: {}, editando: null };
@@ -5226,11 +5249,74 @@ const paraCampo = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.
 const normalEn = (p, tid) => { const m = PR.pt[p.id]; return Number(m && m[tid] != null ? m[tid] : p.precio); };
 const nombrePromo = x => x.nombre || `${x.cantidad} ${x.producto}`;
 
+// Los grupos de sabores salen en el buscador como un "producto" más: precio = el del sabor más barato, costo = el del más caro
+function ponerGruposPromo() {
+  PR.productos = [...GS.lista.filter(g => saboresActivos(g).length > 1).map(g => ({ id: 'g:' + g.id, grupo: g.id, codigo: saboresActivos(g).length + ' sabores', nombre: 'GRUPO ' + g.nombre,
+    precio: Math.min(...saboresActivos(g).map(p => Number(p.precio))), costo: costoSabor(g) })), ...PR.normales];
+}
+function pintarGrupos(mensaje) {
+  const caja = $('gsCaja'); if (!caja) return;
+  caja.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Grupos de sabores</h3>
+      <button class="verde" id="gsNuevo">+ Nuevo grupo</button></div>
+    <p class="suave">Productos de la misma línea que el cliente puede combinar, por ejemplo todos los sabores de Vicky. Se crea una vez y se usa en una promoción (de cualquier sabor) o en un kit con sabor a elegir.</p>
+    <div id="gsMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="gsForm"></div>
+    ${GS.lista.map(g => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid var(--linea);padding:10px 0">
+      <div><b>${esc(g.nombre)}</b> <span class="suave">${g.productos.length} productos${g.promos ? ' · con promoción' : ''}${g.kits.length ? ' · en kit' : ''}</span>
+        <div class="suave" style="font-size:13px">${g.productos.map(p => esc(p.nombre) + (p.activo ? '' : ' (inactivo)')).join(', ')}</div></div>
+      <button class="sec chico" data-gs="${g.id}" style="flex-shrink:0">Editar</button></div>`).join('') || '<p class="suave">Todavía no hay grupos.</p>'}`;
+  $('gsNuevo').onclick = () => formGrupo(null);
+  caja.querySelectorAll('[data-gs]').forEach(b => b.onclick = () => formGrupo(grupoPor(b.dataset.gs)));
+}
+function formGrupo(g) {
+  const sel = g ? g.productos.map(p => ({ id: p.id, nombre: p.nombre, precio: p.precio })) : [];
+  $('gsForm').innerHTML = `<div style="border:2px solid var(--azul2);border-radius:12px;padding:14px;margin-bottom:12px">
+    <h3>${g ? 'Editar ' + esc(g.nombre) : 'Nuevo grupo'}</h3>
+    <label>Nombre del grupo</label><input id="gsNombre" maxlength="50" value="${esc(g ? g.nombre : '')}" placeholder="Ej. VICKY SABORES">
+    <label>Productos (escribe el nombre o escanea el código)</label><button class="chico oculto" id="gsTodos" style="margin:0 0 8px"></button>
+    <div style="position:relative"><input id="gsBuscar" placeholder="Ej. vicky"></div>
+    <div id="gsSel" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>
+    ${g && g.promos ? '<div class="msg aviso" style="font-weight:400">Este grupo tiene promoción activa: lo que agregues entra a la promoción y lo que quites sale de ella, al guardar.</div>' : ''}
+    <div id="gsFMsg"></div>
+    <div class="pie">${g ? '<button class="rojo" id="gsBorrar" style="margin-right:auto">Eliminar</button>' : ''}<button class="sec" id="gsCancelar">Cancelar</button><button class="verde" id="gsGuardar">Guardar grupo</button></div></div>`;
+  const pintar = () => {
+    $('gsSel').innerHTML = sel.map((p, i) => `<span class="etq gris" style="display:inline-flex;gap:8px;align-items:center;font-size:14px;padding:6px 10px">${esc(p.nombre)} · ${dinero(p.precio)}
+      <button class="sec chico" data-q="${i}" aria-label="Quitar ${esc(p.nombre)}" style="padding:0 8px">✕</button></span>`).join('') || '<span class="suave">Agrega 2 productos o más.</span>';
+    $('gsSel').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { sel.splice(+b.dataset.q, 1); pintar(); });
+    const pr = new Set(sel.map(p => Number(p.precio)));
+    msg('gsFMsg', pr.size > 1 ? 'Ojo: no todos tienen el mismo precio normal. Se puede, pero revisa que sean de la misma línea.' : '', 'aviso');
+  };
+  const poner = p => { if (p && !sel.some(x => x.id === p.id)) sel.push({ id: p.id, nombre: p.nombre, precio: p.precio }); pintar(); };
+  const hallados = () => (buscarProductos(PR.normales, $('gsBuscar').value) || []).filter(p => !sel.some(x => x.id === p.id));
+  const verTodos = () => { const n = $('gsBuscar').value.trim() ? hallados().length : 0; $('gsTodos').classList.toggle('oculto', n < 2); $('gsTodos').textContent = `Agregar los ${n} que salen con "${$('gsBuscar').value.trim()}"`; };
+  buscadorProductos($('gsBuscar'), { lista: () => PR.normales, alElegir: p => { poner(p); verTodos(); }, detalle: p => dinero(p.precio) });
+  $('gsBuscar').addEventListener('input', verTodos);
+  $('gsBuscar').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault();
+    const p = PR.porCodigo.get($('gsBuscar').value.trim().toUpperCase()); if (p) { poner(p); $('gsBuscar').value = ''; verTodos(); } });
+  $('gsTodos').onclick = () => { hallados().forEach(poner); $('gsBuscar').value = ''; verTodos(); };
+  $('gsCancelar').onclick = () => { $('gsForm').innerHTML = ''; };
+  const listo = async texto => { await cargarGrupos(); ponerGruposPromo(); pintarGrupos(texto); await cargarListaPromo(); };
+  if ($('gsBorrar')) $('gsBorrar').onclick = async () => {
+    if (!confirm(`¿Eliminar el grupo ${g.nombre}? Los productos no se borran.`)) return;
+    const r = await rpc('borrar_grupo', { p_id: g.id }); if (!r.ok) { msg('gsFMsg', textoError(r)); return; }
+    await listo('Grupo eliminado.');
+  };
+  $('gsGuardar').onclick = async () => {
+    $('gsGuardar').disabled = true;
+    const nombre = $('gsNombre').value.trim().toUpperCase(), r = await rpc('guardar_grupo', { p_id: g ? g.id : null, p_nombre: nombre, p_productos: sel.map(p => p.id) });
+    if ($('gsGuardar')) $('gsGuardar').disabled = false;
+    if (!r.ok) { msg('gsFMsg', r.motivo === 'en_otro_grupo' ? `${esc(r.producto)} ya está en el grupo ${esc(r.grupo)}. Un producto solo puede estar en uno.` : r.motivo === 'falta_nombre' ? 'Escribe el nombre del grupo.' : textoError(r)); return; }
+    await listo(`Grupo ${esc(nombre)} guardado. Ahora búscalo arriba, en Producto, para crear su promoción.`);
+  };
+  pintar(); $('gsNombre').focus();
+}
+
 async function vistaPromociones() {
   $('contenido').innerHTML = '<h2>Promociones</h2><p class="suave">Cargando…</p>';
   const r = await rpc('admin_productos');
   if (!r.ok) { $('contenido').innerHTML = `<h2>Promociones</h2><div class="msg err">${textoError(r)}</div>`; return; }
-  PR.productos = r.productos; PR.porCodigo = new Map(r.productos.map(p => [p.codigo.toUpperCase(), p]));
+  PR.normales = r.productos.filter(p => !/^kit$|^mayoreo$/.test(p.tipo || ''));
+  PR.porCodigo = new Map(r.productos.map(p => [p.codigo.toUpperCase(), p]));
+  await cargarGrupos(); ponerGruposPromo();
   try { const { data } = await sb.from('tiendas').select('id,nombre').order('id'); PR.tiendas = data || []; } catch (e) { PR.tiendas = []; }
   PR.pt = {};
   try {
@@ -5240,7 +5326,7 @@ async function vistaPromociones() {
   PR.editando = null;
   const otras = PR.tiendas.slice(1);
   $('contenido').innerHTML = `<h2>Promociones</h2>
-    <p class="suave">Una promoción es sobre <b>un solo producto</b> y se aplica sola en la caja al juntar la cantidad. Para combinar productos distintos se usa un <b>kit</b>.</p>
+    <p class="suave">Una promoción es sobre <b>un producto</b>${GS.hay ? ' o un <b>grupo de sabores</b>' : ''} y se aplica sola en la caja al juntar la cantidad. Para combinar productos distintos se usa un <b>kit</b>.</p>
     <div class="tarjeta" id="prTarjeta">
       <h3 id="prTitulo">Nueva promoción</h3>
       <div id="prEditAviso"></div>
@@ -5274,7 +5360,9 @@ async function vistaPromociones() {
       <table><thead><tr><th>Producto</th><th>Promoción</th><th class="num">Precio normal</th><th class="num">Ganancia</th>
         <th>Sucursal</th><th>Vigencia</th><th>Estado</th><th class="num">Vendidas</th><th></th></tr></thead><tbody id="prLista"></tbody></table>
       <p id="prVacia" class="suave oculto" style="text-align:center;padding:20px">No hay promociones en esta lista.</p>
-    </div>`;
+    </div>
+    ${GS.hay ? '<div class="tarjeta" id="gsCaja"></div>' : ''}`;
+  pintarGrupos();
   $('prBuscar').addEventListener('input', () => {
     PR.elegido = null; pintarElegidoPromo();
     const t = $('prBuscar').value.trim(), lista = $('prSug');
@@ -5340,11 +5428,12 @@ function pintarElegidoPromo() {
   const p = PR.elegido;
   $('prElegido').classList.toggle('oculto', !p);
   if (p) {
-    const ya = PR.promos.filter(x => x.producto_id === p.id && x.activa && (x.estado === 'vigente' || x.estado === 'programada')
+    const ya = PR.promos.filter(x => (p.grupo ? x.grupo_id === p.grupo : x.producto_id === p.id) && x.activa && (x.estado === 'vigente' || x.estado === 'programada')
       && (!PR.editando || x.id !== PR.editando.id));
     const normales = PR.tiendas.length > 1 && PR.pt[p.id]
       ? PR.tiendas.map(t => `${esc(t.nombre)} <b>${dinero(normalEn(p, t.id))}</b>`).join(' · ') : `<b>${dinero(p.precio)}</b>`;
-    $('prElegido').innerHTML = `<b>${esc(p.nombre)}</b> · código ${esc(p.codigo)} · precio normal ${normales} por pieza · costo ${dinero(p.costo)}`
+    $('prElegido').innerHTML = (p.grupo ? `<b>${esc(p.nombre)}</b> · cualquier combinación de sus ${esc(p.codigo)} · precio normal desde ${normales} por pieza · costo hasta ${dinero(p.costo)}`
+      : `<b>${esc(p.nombre)}</b> · código ${esc(p.codigo)} · precio normal ${normales} por pieza · costo ${dinero(p.costo)}`)
       + ya.map(x => `<div class="msg aviso" style="margin:8px 0 0">Ya tiene promoción ${x.estado}: ${x.cantidad} por ${dinero(x.precio)} (${esc(x.tienda)}), hasta ${fechaPromo(x.fin)}.</div>`).join('');
   }
   resumenPromo();
@@ -5385,7 +5474,7 @@ function limpiarPromo() {
 // Botón "Editar" de la lista: sube los datos al formulario de arriba
 function editarPromo(x) {
   limpiarPromo();
-  const p = PR.productos.find(q => q.id === x.producto_id)
+  const p = (x.promo_grupo ? PR.productos.find(q => q.grupo === x.grupo_id) : PR.productos.find(q => q.id === x.producto_id))
     || { id: x.producto_id, nombre: x.producto, codigo: x.codigo, precio: x.precio_normal / x.cantidad, costo: x.costo / x.cantidad };
   PR.editando = x; PR.elegido = p;
   $('prBuscar').value = p.nombre; $('prBuscar').disabled = true;
@@ -5405,7 +5494,7 @@ function editarPromo(x) {
   $('prTarjeta').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('prCantidad').focus();
 }
-async function guardarPromo(aceptoBajoCosto) {
+async function guardarPromo(aceptoBajoCosto, reemplazar) {
   msg('prMsg', '');
   if (!PR.elegido) { msg('prMsg', 'Elige un producto de la lista.'); return; }
   if (!$('prInicio').value || !$('prFin').value) { msg('prMsg', 'Escribe la fecha y hora de inicio y de fin.'); return; }
@@ -5419,8 +5508,10 @@ async function guardarPromo(aceptoBajoCosto) {
   }
   const editando = PR.editando;
   $('prGuardar').disabled = true;
-  const { data: r, error } = await sb.rpc('guardar_promo', {
-    p_id: editando ? editando.id : null, p_producto: PR.elegido.id, p_nombre: $('prNombre').value.trim(),
+  const grupo = PR.elegido.grupo || (editando && editando.promo_grupo);
+  const { data: r, error } = await sb.rpc(grupo ? 'guardar_promo_grupo' : 'guardar_promo', {
+    ...(grupo ? { p_promo_grupo: editando ? editando.promo_grupo : null, p_grupo: PR.elegido.grupo || editando.grupo_id, p_reemplazar: !!reemplazar }
+      : { p_id: editando ? editando.id : null, p_producto: PR.elegido.id }), p_nombre: $('prNombre').value.trim(),
     p_cantidad: parseInt($('prCantidad').value, 10) || 0, p_precio: parseFloat($('prPrecio').value) || 0, p_precios: precios,
     p_inicio: new Date($('prInicio').value).toISOString(), p_fin: new Date($('prFin').value).toISOString(),
     p_tienda: tid, p_acepto_bajo_costo: aceptoBajoCosto });
@@ -5431,12 +5522,17 @@ async function guardarPromo(aceptoBajoCosto) {
     return;
   }
   if (!r.ok) {
+    if (r.motivo === 'sustituye_sueltas') {
+      if (confirm(`Estos sabores ya tienen su propia promoción:\n${r.promos}\n\nLa del grupo las sustituye (no se pueden tener dos a la vez). ¿Continuar?`)) guardarPromo(aceptoBajoCosto, true);
+      return;
+    }
     if (r.motivo === 'bajo_costo') {
-      if (confirm(`Esta promoción queda BAJO COSTO: el costo de las piezas es ${dinero(r.costo)}.\n\n¿Guardarla de todos modos?`)) guardarPromo(true);
+      if (confirm(`Esta promoción queda BAJO COSTO: el costo de las piezas${r.producto ? ' de ' + r.producto : ''} es ${dinero(r.costo)}.\n\n¿Guardarla de todos modos?`)) guardarPromo(true, reemplazar);
       return;
     }
     let t = textoError(r);
     if (r.motivo === 'no_es_descuento') t += ` (precio normal${r.tienda ? ' en ' + esc(r.tienda) : ''}: ${dinero(r.precio_normal)})`;
+    if (r.producto) t = `${esc(r.producto)}: ${t}`;
     if (r.otra) t += `<br>Promoción que choca: ${r.otra.cantidad} por ${dinero(r.otra.precio)}, ${esc(r.otra.tienda)}, del ${fechaPromo(r.otra.inicio)} al ${fechaPromo(r.otra.fin)}.`;
     msg('prMsg', t); return;
   }
@@ -5449,7 +5545,21 @@ async function guardarPromo(aceptoBajoCosto) {
 async function cargarListaPromo() {
   const r = await rpc('admin_promociones');
   if (!r.ok) { msg('prLsMsg', textoError(r)); return; }
-  PR.promos = r.promociones; pintarListaPromo();
+  PR.promos = juntarGrupos(r.promociones); pintarListaPromo();
+}
+// Paso 86: la promoción de un grupo es una por sabor en la nube; aquí se ve como UNA
+function juntarGrupos(lista) {
+  const vistos = new Map(), res = [];
+  // Los sabores que ya salieron del grupo quedan desactivados: manda uno activo
+  for (const x of [...lista].sort((a, b) => b.activa - a.activa)) {
+    if (!x.promo_grupo) { res.push(x); continue; }
+    const y = vistos.get(x.promo_grupo);
+    if (y) { y.veces_usada += Number(x.veces_usada); if (x.activa) { y.sabores++; y.costo = Math.max(y.costo, Number(x.costo)); } continue; }
+    const z = { ...x, id: x.promo_grupo, producto: 'GRUPO ' + (x.grupo || x.nombre || 'de sabores'), veces_usada: Number(x.veces_usada), sabores: 1, costo: Number(x.costo) };
+    vistos.set(x.promo_grupo, z); res.push(z);
+  }
+  res.forEach(x => { x.veces_usada = Math.round(x.veces_usada); if (x.promo_grupo) x.codigo = x.activa ? x.sabores + ' sabores, se combinan' : 'sabores combinados'; });
+  return res;
 }
 function pintarListaPromo() {
   const lista = PR.promos.filter(x => PR.filtro === 'todas' || x.estado === PR.filtro);
@@ -5480,7 +5590,8 @@ function pintarListaPromo() {
           <button class="chico" data-gfin="${x.id}">Guardar</button><button class="sec chico" data-cfin="${x.id}">Cancelar</button></div></td></tr>`; }).join('');
   const L = $('prLista');
   const cambiar = async (args, ok) => {
-    const r = await rpc('cambiar_promocion', args);
+    const pg = (PR.promos.find(p => p.id === args.p_id) || {}).promo_grupo;
+    const r = pg ? await rpc('cambiar_promo_grupo', { p_promo_grupo: pg, p_fin: args.p_fin, p_activa: args.p_activa }) : await rpc('cambiar_promocion', args);
     if (!r.ok) { msg('prLsMsg', textoError(r)); return; }
     msg('prLsMsg', ok, 'ok'); cargarListaPromo();
   };
@@ -5513,7 +5624,7 @@ Object.assign(MENSAJES, {
 const diasSinRespaldo = () => { try { const f = localStorage.getItem('ultimo-respaldo'); return f ? Math.floor((Date.now() - new Date(f)) / 864e5) : Infinity; } catch (e) { return 0; } };
 const horaArchivo = () => new Date().toLocaleTimeString('es-MX', { timeZone: 'America/Merida', hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '');
 const NOMBRE_TABLA = { productos: 'Productos', ventas: 'Ventas (tickets)', venta_renglones: 'Renglones de venta', turnos: 'Turnos', cortes: 'Cortes',
-  existencias: 'Existencias', clientes: 'Clientes', empleados: 'Usuarios', promociones: 'Promociones', kit_componentes: 'Kits (componentes)',
+  existencias: 'Existencias', clientes: 'Clientes', empleados: 'Usuarios', promociones: 'Promociones', grupos_sabor: 'Grupos de sabores', grupo_sabor_productos: 'Sabores de cada grupo', kit_grupo: 'Kits con sabor a elegir', kit_componentes: 'Kits (componentes)',
   departamentos: 'Departamentos', proveedores: 'Proveedores', bitacora: 'Bitácora', conteos: 'Conteos de inventario', recepciones: 'Recepciones',
   traspasos: 'Traspasos', cuentas_pagar: 'Créditos por pagar', pagos_proveedor: 'Pagos y adelantos a proveedores', entregas_proveedor: 'Entregas de proveedores', retiros: 'Retiros', gastos: 'Gastos', cancelaciones: 'Cancelaciones' };
 
@@ -5646,7 +5757,7 @@ function previaRestaurar(r, nombreArchivo) {
       const copia = await bajarRespaldo('copia_antes_de_restaurar');
       if (!copia.ok) { msg('rsProg', 'No se pudo guardar la copia de cómo está ahora, así que no se cambió nada. ' + textoError(copia)); return; }
       const carga = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-      const catalogo = ['departamentos', 'proveedores', 'clientes', 'productos', 'kit_componentes', 'promociones'];
+      const catalogo = ['departamentos', 'proveedores', 'clientes', 'productos', 'kit_componentes', 'promociones', 'grupos_sabor', 'grupo_sabor_productos', 'kit_grupo'];
       const tablas = Object.keys(r.tablas).filter(t => modo === 'todo' || catalogo.includes(t));
       const PARTE = 1000;
       for (const [k, t] of tablas.entries()) {

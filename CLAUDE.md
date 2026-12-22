@@ -395,3 +395,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   el total ya no es el de la ventana (la abre otra vez y avisa). (2) App del celular: tocar el aviso de la revisión nocturna (`revision.html?r=N`) abre esa página.
   Pendiente: `_rc_*` en Supabase dice "el ticket y el cambio salieron con" el total de la nube; en ventas locales el ticket sale con el de la caja.
   Pruebas: `pruebas/deposito_al_cobrar.py` 24/24 (con la anterior falla).
+- También en la 1.18.0 (22 dic, paso 86 en Supabase, SIN instalar; va después del 85): GRUPOS DE SABORES. `grupos_sabor` / `grupo_sabor_productos` (un producto solo en un grupo).
+  Promoción de grupo = UNA fila de `promociones` por sabor con la misma `promo_grupo` (se guardan, cambian y apagan juntas: `guardar_promo_grupo`, `cambiar_promo_grupo`;
+  el panel las junta en un renglón con `juntarGrupos`). Primero los paquetes del mismo sabor, como siempre; lo que sobra se combina: `mezclas()` en la caja y
+  `aplicar_promos` en la nube hacen LA MISMA cuenta (piezas más caras primero, centavos repartidos): si se cambia una, cambiar la otra. Pieza combinada = renglón con
+  `promocion_id` y `piezas_por_unidad` 1. La venta local manda `mezcla_caja`. Devolución: `ajusteSabores` (caja) = bloque "Paso 86" de `cancelar_venta`; sin internet,
+  si rompe una promoción combinada pide esperar o cancelar completa. Kit con sabor a elegir: `kit_grupo` + un kit por sabor (`productos.kit_padre`, `sabor_id`) que crea y
+  mantiene `_sincronizar_kit` (triggers `kit_sabores`); la caja pregunta con `elegirSabor` y agrega el kit de ese sabor; el panel oculta los `kit_padre`. Solo 1 pieza a elegir por kit.
+  Sin grupos creados nada cambia. NO crear grupos hasta que las dos cajas tengan la 1.18.0 (una caja vieja no combina y mostraría otro total).
+  Pruebas (Postgres local 't' con la estructura de Supabase y el paso 86): `pruebas/grupos_sabores.py` 48/48 (400 carritos y 250 ventas con devoluciones, caja = nube) y
+  `pruebas/grupos_panel.py` 28/28.

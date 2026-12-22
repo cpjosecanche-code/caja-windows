@@ -580,6 +580,7 @@ const MENSAJES = {
   venta_no_es_de_este_turno: 'Solo se pueden cancelar ventas de este turno.',
   ya_cancelada: 'Esa venta ya está cancelada.',
   falta_causa: 'Escribe la causa de la cancelación.',
+  elige_sabor: 'Ese kit lleva un sabor a elegir: quítalo de la venta, vuelve a marcarlo y elige el sabor.',
   sueltas_primero: 'El cliente también llevó piezas sueltas de ese producto: quita primero las sueltas y después las de la promoción o kit.',
   solo_paquete_completo: 'Ese paquete (mayoreo o kit de varios productos) solo se puede devolver completo.',
   premio_paquete_completo: 'En una venta con Premio Modelo la promoción o el kit solo se devuelve completo.',
@@ -1177,6 +1178,12 @@ async function leerCatalogo() {
       const s = new Set(cm.map(x => x.id));
       prods.forEach(p => { p.canje_modelo = s.has(p.id); });
     } catch (e) {}   // sin el paso 64: nadie tiene la casilla y el Premio Modelo no se deja usar
+    // Paso 86: kits con sabor a elegir (kit_padre = el kit que marca el cajero; sabor_id = el sabor que lleva)
+    try {
+      const [vs, kg] = await Promise.all([leer('productos', 'id,kit_padre,sabor_id', q => q.eq('activo', true).not('kit_padre', 'is', null)), leer('kit_grupo', 'kit_id')]);
+      const m = new Map(vs.map(x => [x.id, x])), g = new Set(kg.map(x => x.kit_id));
+      prods.forEach(p => { const v = m.get(p.id); if (v) { p.kit_padre = v.kit_padre; p.sabor_id = v.sabor_id; } if (g.has(p.id)) p.elige_sabor = true; });
+    } catch (e) {}   // sin el paso 86: no hay kits de esos
     aplicarDatos(emps, prods, kits, clis, promos, emp, tiendas);
     guardarCache();
 }
@@ -1513,7 +1520,8 @@ function llevaEnvase(p) {
 
 // Promociones activas: con nombre y precio por sucursal (paso 35); si falta el paso 35, como antes
 function leerPromos() {
-  return leer('promociones', 'id,producto_id,cantidad,precio,inicio,fin,tienda_id,nombre,precios_tienda', q => q.eq('activa', true))
+  return leer('promociones', 'id,producto_id,cantidad,precio,inicio,fin,tienda_id,nombre,precios_tienda,promo_grupo', q => q.eq('activa', true))
+    .catch(() => leer('promociones', 'id,producto_id,cantidad,precio,inicio,fin,tienda_id,nombre,precios_tienda', q => q.eq('activa', true)))
     .catch(() => leer('promociones', 'id,producto_id,cantidad,precio,inicio,fin,tienda_id', q => q.eq('activa', true)));
 }
 
@@ -1525,7 +1533,7 @@ function promosDe(productoId) {
       && (pr.tienda_id == null || pr.tienda_id === S.estado.tienda_id)
       && new Date(pr.inicio) <= ahora && ahora <= new Date(pr.fin))
     .map(pr => { const pt = pr.precios_tienda || {}, precio = Number(pt[S.estado.tienda_id] != null ? pt[S.estado.tienda_id] : pr.precio);
-      return { id: pr.id, n: pr.cantidad, precio, nombre: (pr.nombre ? pr.nombre + ' — ' : '') + `${pr.cantidad} por ${dinero(precio)}` }; })
+      return { id: pr.id, n: pr.cantidad, precio, grupo: pr.promo_grupo || null, nombre: (pr.nombre ? pr.nombre + ' — ' : '') + `${pr.cantidad} por ${dinero(precio)}` }; })
     .sort((x, y) => y.n - x.n).slice(0, 1);
 }
 // Las promociones se vuelven a leer cada 5 minutos (por si una empieza o termina a media jornada)
@@ -1534,6 +1542,34 @@ setInterval(async () => {
   try { S.promos = await leerPromos(); if (S.lineas.length) pintarLineas(); } catch (e) {}
 }, 5 * 60 * 1000);
 
+// Paso 86: promoción de grupo (ej. 2 Vicky de cualquier sabor por $48). Lo que sobra de cada sabor, después de sus propios paquetes, se
+// combina con los demás. Es LA MISMA cuenta que aplicar_promos en la nube: entran primero las piezas más caras y los centavos se reparten.
+// Regresa Map producto_id → { id, partes: [{ cantidad, precio }], piezas, importe }
+function mezclas(lineas = S.lineas) {
+  const grupos = new Map(), res = new Map();
+  for (const l of lineas) {
+    const pr = promosDe(l.producto_id)[0], p = S.porId.get(l.producto_id);
+    if (!pr || !pr.grupo || !p || p.tipo_producto !== 'normal' || !(l.cantidad % pr.n)) continue;
+    if (!grupos.has(pr.grupo)) grupos.set(pr.grupo, []);
+    grupos.get(pr.grupo).push({ pid: l.producto_id, q: l.cantidad % pr.n, precio: Number(l.precio), pr });
+  }
+  for (const xs of grupos.values()) {
+    const n = Math.min(...xs.map(x => x.pr.n)), cent = Math.round(Math.min(...xs.map(x => x.pr.precio)) * 100);
+    let faltan = Math.floor(xs.reduce((s, x) => s + x.q, 0) / n) * n, pos = 0;
+    const base = Math.floor(cent / n), extra = cent % n;
+    xs.sort((a, b) => b.precio - a.precio || (a.pid < b.pid ? -1 : 1));
+    for (const x of xs) {
+      const c = Math.min(x.q, faltan); let altos = 0;
+      if (!c) break;
+      for (let k = 0; k < c; k++) if ((pos + k) % n < extra) altos++;
+      const partes = [{ cantidad: altos, precio: (base + 1) / 100 }, { cantidad: c - altos, precio: base / 100 }].filter(y => y.cantidad > 0);
+      res.set(x.pid, { id: x.pr.id, partes, piezas: c, importe: (altos * (base + 1) + (c - altos) * base) / 100 });
+      faltan -= c; pos += c;
+    }
+  }
+  return res;
+}
+
 // Importe de un renglón ya con promoción
 function precioLinea(l) {
   let q = l.cantidad, importe = 0; const partes = [];
@@ -1541,13 +1577,41 @@ function precioLinea(l) {
     const k = Math.floor(q / pr.n);
     if (k > 0) { importe += k * pr.precio; q -= k * pr.n; partes.push(`${k} × promo ${pr.nombre}`); }
   }
+  const mz = q > 0 ? mezclas().get(l.producto_id) : null;
+  if (mz) { importe += mz.importe; q -= mz.piezas; partes.push(`${mz.piezas} en promo ${promosDe(l.producto_id)[0].nombre} (sabores combinados)`); }
   importe += q * l.precio;
   if (partes.length && q > 0) partes.push(`${q} × ${dinero(l.precio)}`);
   return { importe: Math.round(importe * 100) / 100, promo: partes.length ? partes.join(' + ') : '' };
 }
 function totalProductos() { return Math.round(S.lineas.reduce((s, l) => s + precioLinea(l).importe, 0) * 100) / 100; }
 
+// Paso 86: kit con sabor a elegir. Se escanea el sabor que se lleva el cliente o se toca en la lista; si son varios kits, se elige uno por uno.
+function elegirSabor(kit, cantidad = 1, van = 0) {
+  const ops = S.productos.filter(p => p.kit_padre === kit.id).map(v => ({ v, s: S.porId.get(v.sabor_id) })).filter(x => x.s).sort((a, b) => a.s.nombre.localeCompare(b.s.nombre));
+  if (!ops.length) { sonido(); alert('Este kit no tiene sabores activos. Avisa al encargado.'); return; }
+  abrirModal(`<h2>${esc(kit.nombre)}</h2>
+    <p>¿Qué sabor se lleva?${cantidad > 1 ? ` <b>Kit ${van + 1} de ${cantidad}</b>` : ''} <span class="suave">Escanéalo o tócalo en la lista.</span></p>
+    <input id="saScan" placeholder="Escanea el sabor" autocomplete="off" autofocus>
+    <div class="rejilla" id="saLista">${ops.map((x, i) => `<button data-i="${i}">${esc(x.s.nombre)}</button>`).join('')}</div>
+    <div id="saMsg"></div>
+    <div class="pie"><button class="sec" onclick="cerrarModal()">Cancelar <kbd>Esc</kbd></button></div>`);
+  const poner = x => { cerrarModal(); agregar(x.v, 1); if (van + 1 < cantidad) elegirSabor(kit, cantidad, van + 1); else $('scan').focus(); };
+  $('saLista').querySelectorAll('button').forEach(b => b.onclick = () => poner(ops[+b.dataset.i]));
+  $('saScan').onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); e.stopPropagation();
+    const t = $('saScan').value.trim().toUpperCase(); if (!t) return;
+    const x = ops.find(y => y.s.codigo_barras.toUpperCase() === t);
+    if (x) { poner(x); return; }
+    const pal = sinAcento(t).split(/\s+/), cs = ops.filter(y => puntajeNombre(y.s.nombre, pal) >= 0);
+    if (cs.length === 1) { poner(cs[0]); return; }
+    sonido(); $('saScan').select(); msg('saMsg', cs.length ? 'Hay varios sabores así: toca el que se lleva.' : 'Ese producto no es de los sabores de este kit.');
+  };
+  $('saScan').focus();
+}
+
 function agregar(producto, cantidad = 1) {
+  if (producto.elige_sabor) { elegirSabor(producto, cantidad); return; }
   // Llegó con el proveedor y todavía no tiene precio: se pide antes de venderlo (nunca se cobra en $0)
   if (producto.tipo_producto === 'normal' && !(Number(producto.precio_venta) > 0)) { pedirPrecioProvisional(producto, cantidad); return; }
   if (!S.lineas.length) $('ultimaVenta').classList.add('oculto');
@@ -1735,7 +1799,7 @@ function buscarEnCatalogo(texto, max = 12) {
   const t = sinAcento(texto).trim();
   if (!t || (t.length < 2 && !/^\d$/.test(t))) return null;   // un solo número sí busca (ej. "3")
   const mayoreo = !!S.cliente;
-  const vale = p => mayoreo ? p.tipo_producto === 'mayoreo' : p.tipo_producto !== 'mayoreo';
+  const vale = p => !p.kit_padre && (mayoreo ? p.tipo_producto === 'mayoreo' : p.tipo_producto !== 'mayoreo');
   const res = [], exacto = S.porCodigo.get(t);
   if (exacto && vale(exacto)) res.push({ p: exacto, s: 99 });
   const palabras = t.split(/\s+/).filter(Boolean);
@@ -2001,7 +2065,7 @@ function consultarPrecio() {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const p = S.porCodigo.get($('cpScan').value.trim().toUpperCase())
-      || S.productos.find(x => x.nombre.toUpperCase().includes($('cpScan').value.trim().toUpperCase()) && $('cpScan').value.trim().length > 2);
+      || S.productos.find(x => !x.kit_padre && x.nombre.toUpperCase().includes($('cpScan').value.trim().toUpperCase()) && $('cpScan').value.trim().length > 2);
     if (!p) { $('cpRes').innerHTML = '<div class="msg err">No encontrado.</div>'; sonido(); $('cpScan').select(); return; }
     const promos = promosDe(p.id);
     $('cpRes').innerHTML = `<div style="font-size:20px"><b>${esc(p.nombre)}</b></div>
@@ -3086,7 +3150,7 @@ async function abrirVentas() {
       q => q.eq('turno_id', S.estado.turno.id).order('folio', { ascending: false }));
     const cols = 'id,venta_id,tipo,producto_id,descripcion,cantidad,precio_unitario,importe,cantidad_cancelada,piezas_sin_envase,piezas_por_unidad';
     const deEstas = q => q.in('venta_id', ventas.map(v => v.id));
-    renglones = ventas.length ? await leer('venta_renglones', cols + ',por_cancelacion', deEstas).catch(() => leer('venta_renglones', cols, deEstas)) : [];
+    renglones = ventas.length ? await leer('venta_renglones', cols + ',por_cancelacion,promocion_id', deEstas).catch(() => leer('venta_renglones', cols, deEstas)) : [];
   } catch (e) { if (MODO_DUENO) { alert(MENSAJES.error_red); return; } si = true; }
   if (si) {
     if (!S.estado || !S.estado.turno) return;
@@ -3347,7 +3411,7 @@ function cancelarVenta(v, renglones, si) {
   }).filter(x => x[1].q > 0));
   const listaNube = q => [...q].map(([renglon_id, x]) => x.quedan ? { renglon_id, piezas: x.piezas, precio: x.precio, nuevo_id: x.nuevo_id } : { renglon_id, cantidad: x.q });
   // Si llevó piezas sueltas del mismo producto, primero se devuelven esas
-  const faltanSueltas = q => [...q.values()].some(x => x.quedan && renglones.some(s => s.producto_id === x.pid && Number(s.piezas_por_unidad || 1) === 1
+  const faltanSueltas = q => [...q.values()].some(x => x.quedan && renglones.some(s => s.producto_id === x.pid && Number(s.piezas_por_unidad || 1) === 1 && !s.promocion_id
     && s.cantidad - s.cantidad_cancelada - (q.has(s.id) ? q.get(s.id).q : 0) > 0));
   const textoQuedan = q => q ? [...q.values()].filter(x => x.quedan).map(x => `${x.quedan} ${x.nombre} a ${dinero(x.precio)}`).join(', ') : '';
   // Cuánto se devuelve o se cobra, ANTES de confirmar (la misma cuenta que hace la nube)
@@ -3359,6 +3423,9 @@ function cancelarVenta(v, renglones, si) {
     $('caCuenta').innerHTML = (abiertos.length ? `<div class="totales">${abiertos.map(x => `
         <div><span>${esc(x.r.descripcion)}: devuelve ${x.piezas}</span><b>${dinero(x.q * Number(x.r.precio_unitario))}</b></div>
         <div><span>Se queda con ${x.quedan} a precio individual (${dinero(x.precio)} c/u)</span><b>− ${dinero(x.quedan * x.precio)}</b></div>`).join('')}</div>` : '')
+      + (c.sabores.length ? `<div class="msg aviso" style="font-weight:400">${c.sabores.map(m => m.a > m.de
+        ? `Ya no completa la promoción de sabores: ${m.piezas} ${esc(m.nombre)} queda a <b>${dinero(m.a)}</b> (precio individual).`
+        : `Con lo que se queda completa la promoción: ${m.piezas} ${esc(m.nombre)} queda a <b>${dinero(m.a)}</b>.`).join('<br>')}</div>` : '')
       + (c.total < 0
         ? `<div class="msg aviso">Cobrar diferencia al cliente: <b>${dinero(-c.total)}</b> en efectivo.<br><small style="font-weight:400">Las piezas sueltas cuestan más que la promoción.</small></div>`
         : `<div class="msg ok" style="font-weight:400">${c.efectivo ? `Dar cambio: <b>${dinero(c.efectivo)}</b> en efectivo` : c.tarjeta ? '' : 'No se devuelve dinero'}`
@@ -3392,6 +3459,7 @@ function cancelarVenta(v, renglones, si) {
     if (!causa) { msg('caMsg', MENSAJES.falta_causa); return null; }
     const c = cuentaCancelacion(v, q);
     const cx = corteXSinInternet();
+    if (c.sabores.length) { msg('caMsg', 'Esta devolución rompe una promoción de sabores combinados y se necesita internet para acomodarla. Espera a que regrese, o cancela la venta completa y vuelve a cobrar lo que se queda.'); return null; }
     if (cx && c.efectivo > Number(cx.r.cuenta.debe_haber) + 0.005) { msg('caMsg', MENSAJES.efectivo_insuficiente); return null; }
     const a = await autorizarSinInternet('caa', 'caMsg');
     if (!a) return null;
@@ -3410,7 +3478,7 @@ function cancelarVenta(v, renglones, si) {
     try {
       if (si) r = await sinInternet();
       else {
-        const q = leerQuitar(), lista = listaNube(q), queda = textoQuedan(q);
+        const q = leerQuitar(), lista = listaNube(q), queda = cuentaCancelacion(v, q).sabores.length ? '' : textoQuedan(q);
         if (!lista.length) { msg('caMsg', 'Escribe cuántas piezas se quitan.'); return; }
         if (faltanSueltas(q)) { msg('caMsg', MENSAJES.sueltas_primero); return; }
         r = await rpc('cancelar_venta', { p_turno: S.estado.turno.id, p_venta: v.id, p_renglones: lista,
@@ -4309,6 +4377,39 @@ function ventasTurnoSI() {
   return vs;
 }
 
+// Paso 86: al devolver parte de una promoción de sabores combinados, con TODO lo que se queda el cliente de ese grupo se arman los paquetes
+// que alcancen; lo que ya no completa va a precio individual y, si con sueltas se completa otro, se le respeta la promoción.
+// Regresa los cambios de precio: [{ nombre, piezas, de, a }] (la misma cuenta que cancelar_venta).
+function ajusteSabores(v, quitar) {
+  const mov = [];
+  if (!quitar || v.local) return mov;
+  const rs = v.renglones.filter(r => r.tipo === 'producto'), deGrupo = (pid, g) => (S.promos || []).some(p => p.producto_id === pid && p.promo_grupo === g);
+  const grupos = new Map();
+  for (const r of rs) {
+    const pr = r.promocion_id && r.cantidad > r.cantidad_cancelada && (S.promos || []).find(p => p.id === r.promocion_id);
+    if (!pr || !pr.promo_grupo) continue;
+    const g = grupos.get(pr.promo_grupo) || { n: Number(pr.cantidad), pp: 0 };
+    g.pp = Math.max(g.pp, r2(Number(r.precio_unitario) / (r.piezas_por_unidad || 1))); grupos.set(pr.promo_grupo, g);
+  }
+  for (const [id, g] of grupos) {
+    if (!rs.some(r => quitar.has(r.id) && deGrupo(r.producto_id, id))) continue;
+    const una = rs.filter(r => (r.piezas_por_unidad || 1) === 1 && deGrupo(r.producto_id, id)).sort((a, b) => a.id < b.id ? -1 : 1)
+      .map(r => ({ r, resto: r.cantidad - r.cantidad_cancelada - (quitar.has(r.id) ? quitar.get(r.id).q : 0) }));
+    const abiertos = [...quitar.values()].filter(x => x.quedan && deGrupo(x.pid, id));
+    const suma = xs => xs.reduce((s, x) => s + x, 0);
+    const a = suma(una.filter(x => x.r.promocion_id).map(x => x.resto)), l = suma(una.filter(x => !x.r.promocion_id).map(x => x.resto)), qn = suma(abiertos.map(x => x.quedan));
+    const d = Math.floor((a + l + qn) / g.n) * g.n; let falta = Math.abs(d - a);
+    if (d > a) for (const x of abiertos) { const k = Math.min(x.quedan, falta); if (k) { mov.push({ nombre: x.nombre, piezas: k, de: x.precio, a: g.pp }); falta -= k; } }
+    for (const x of una) {
+      if (!!x.r.promocion_id !== (d < a)) continue;
+      const k = Math.min(x.resto, falta); if (k <= 0) continue;
+      const p = S.porId.get(x.r.producto_id);
+      mov.push({ nombre: p ? p.nombre : x.r.descripcion, piezas: k, de: Number(x.r.precio_unitario), a: d < a ? r2(p ? p.precio_venta : x.r.precio_unitario) : g.pp }); falta -= k;
+    }
+  }
+  return mov;
+}
+
 // Lo que se devuelve al cancelar (la misma cuenta que hace la nube en cancelar_venta)
 function cuentaCancelacion(v, quitar /* Map renglon_id → { q, quedan, pid, precio }; null = todo */) {
   let prod = 0, n12 = 0, n24 = 0, queda = 0;
@@ -4329,6 +4430,8 @@ function cuentaCancelacion(v, quitar /* Map renglon_id → { q, quedan, pid, pre
       if (Number(c.piezas_por_caja) === 12) n12 += n; else if (Number(c.piezas_por_caja) === 24) n24 += n;
     }
   }
+  const sabores = ajusteSabores(v, quitar);   // paso 86
+  for (const m of sabores) prod += m.piezas * (m.de - m.a);
   const dep = v.deposito && v.deposito.estado === 'pendiente' ? Number(v.deposito.monto) : 0;
   const depNuevo = dep > 0 && !v.local && n12 + n24 > 0 ? calcularDeposito(n12, n24).monto : 0;
   const depCancel = r2(Math.max(dep - depNuevo, 0));
@@ -4337,7 +4440,7 @@ function cuentaCancelacion(v, quitar /* Map renglon_id → { q, quedan, pid, pre
   // Paso 64: en una venta con Premio Modelo, lo que no fue efectivo (ni tarjeta) regresa al premio (no sale dinero)
   let tj = r2(total - ef), pr = 0;
   if (Number(v.pago_premio) > 0) { tj = r2(Math.min(tj, Math.max(Number(v.pago_tarjeta || 0), 0))); pr = r2(total - ef - tj); }
-  return { productos: r2(prod), deposito: depCancel, deposito_nuevo: depNuevo, total, efectivo: ef, tarjeta: tj, premio: pr, completa: v.local || queda === 0 };
+  return { productos: r2(prod), deposito: depCancel, deposito_nuevo: depNuevo, total, efectivo: ef, tarjeta: tj, premio: pr, completa: v.local || queda === 0, sabores };
 }
 
 // Corte X sin internet: la foto del turno + lo hecho aquí desde entonces
@@ -4666,8 +4769,9 @@ function cobrarSinInternet(id, d) {
   const renglones = d.renglones.map(r => {
     const l = S.lineas.find(x => x.producto_id === r.producto_id);
     if (!l) return r;
-    const pr = promosDe(l.producto_id)[0];
-    return { ...r, precio_caja: l.precio, ...(pr && l.cantidad >= pr.n ? { promo_caja: { id: pr.id, cantidad: pr.n, precio: pr.precio } } : {}) };
+    const pr = promosDe(l.producto_id)[0], mz = mezclas().get(l.producto_id);
+    return { ...r, precio_caja: l.precio, ...(pr && l.cantidad >= pr.n ? { promo_caja: { id: pr.id, cantidad: pr.n, precio: pr.precio } } : {}),
+      ...(mz ? { mezcla_caja: { id: mz.id, partes: mz.partes } } : {}) };   // paso 86
   });
   const lineasTicket = S.lineas.map(l => { const pl = precioLinea(l);
       return { nombre: l.nombre + (pl.promo ? ` (${pl.promo})` : ''), cantidad: l.cantidad,
