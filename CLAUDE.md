@@ -409,3 +409,13 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   renovaba la sesión, y una falla de internet en `mis_permisos` cerraba la sesión. Ahora arranca en `#vAbriendo` ("Abriendo…"); con error de red o de la nube
   (`mostrarReintentar`) conserva la sesión y ofrece Reintentar / Entrar con otra cuenta. `#vLogin` solo sale si no hay sesión guardada (`sesionGuardada`), con Salir
   o si la cuenta no es del negocio. Pruebas: `pruebas/abrir_sin_contrasena.py` 35/35 (supabase-js de verdad, nube simulada; con el panel anterior falla).
+- También en la 1.18.0 (22 dic, paso 84 en Supabase, SIN instalar; orden al publicar: 84, 85, 86): PAGO A PROVEEDOR SOLO CON MONTO y DEJAR UN INGRESO A MEDIAS.
+  Decisiones del propietario: todavía no hay celulares en las tiendas, así que la mercancía la ingresa el cajero EN LA CAJA cuando no hay gente (no en el panel);
+  en la caja va número de ticket en lugar de foto. F10 → 3 (`abrirProveedor`): proveedor, monto, casilla "ya conté" y autorización → `pago_rapido` por `caja_subir`
+  (número fijo; también sin internet); sale el dinero y NO entra mercancía. Alt+E (`abrirMercancia`): pagos por ingresar (`compras_por_ingresar`), lo que quedó a medias y
+  "Recibir otra mercancía" (`abrirRecepcion`, pedidos de Modelo y reposiciones). `abrirIngresoPago` → `ingresar_compra` compara pagado / ticket / piezas; si no cuadra pide motivo y
+  avisa al propietario; terminar necesita internet. A medias: `caja-ingresos` (se guarda en CADA cambio; F5 o Esc sale a cobrar) + copia en la nube (`ingreso_borrador`).
+  Recibir mercancía con internet ahora va por `caja_subir` con número fijo: no entra dos veces si se pierde la respuesta. El corte avisa lo que falta, nunca lo impide.
+  Sin el paso 84 (`P84.sin` / `caja-paso84`) se usa el pago de antes (`abrirProveedorCompleto`). El pago nuevo sale solo de la caja (no de la caja fuerte).
+  Panel → Mercancía → "Pagos a proveedor por ingresar" (`vistaPagosProv`): faltantes, diferencias, corregir monto, anular (0) y resolver; avisos en la campana.
+  Pruebas: `pruebas/pago_e_ingreso.py` 60/60 (Postgres local 't' con la estructura de Supabase y el paso 84).

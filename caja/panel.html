@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-22-sabores">
+<meta name="panel-version" content="2026-12-22-ingresos">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -512,6 +512,7 @@ const MENU = [
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
     { id: 'existencia', nombre: 'Consultar existencia', estado: 'listo', permiso: 'inventarios' },
     { id: 'recepcion', nombre: 'Recepción de mercancía', estado: 'listo', permiso: 'recepcion' },
+    { id: 'pagosprov', nombre: 'Pagos a proveedor por ingresar', estado: 'listo', permiso: 'recepcion' },
     { id: 'pedido', nombre: 'Pedido sugerido', estado: 'listo', permiso: 'inventarios' },
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
     { id: 'proveedores', nombre: 'Proveedores', estado: 'listo', permiso: 'proveedores' },
@@ -571,6 +572,7 @@ const ICONOS = {
   inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   catalogo: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
   inventarios: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9z"/><path d="M9 11h6M9 15h4"/>',
+  pagosprov: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   recepcion: '<path d="M2 6h12v10H2z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   traspasos: '<path d="M4 8h15l-3-3"/><path d="M20 16H5l3 3"/>',
   promociones: '<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
@@ -607,6 +609,7 @@ function guardarAvisos(pe) {
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
   S.porAlta = pe.por_alta || 0; S.negativos = pe.negativos || []; S.rotos = pe.rotos || 0;
   S.provAsignar = pe.proveedores_por_asignar || 0;
+  S.sinIngresar = pe.compras_sin_ingresar || 0; S.conDiferencia = pe.compras_con_diferencia || 0;   // paso 84
 }
 const avisosInventario = () => (S.avisoInv || []).filter(r => r.toca).length + (S.porCerrar || 0);
 
@@ -743,6 +746,8 @@ function listaAvisos() {
   if (S.porCerrar) mas('Mercancía', `${S.porCerrar} ${pl(S.porCerrar, 'conteo', 'conteos')} por cerrar`, 'Falta que lo revises y lo cierres', 'Revisar', () => { I.pestana = 'conteos'; ir('inventarios'); });
   if (S.porAlta) mas('Mercancía', `${S.porAlta} ${pl(S.porAlta, 'producto', 'productos')} sin registrar`, 'Se vendieron en la caja: falta completar su alta', 'Dar de alta', () => ir('catalogo'));
   if (S.rotos) mas('Mercancía', `${S.rotos} ${pl(S.rotos, 'pieza rota', 'piezas rotas')}`, 'El proveedor las debe reponer', 'Ver', () => { R.pestana = 'rotos'; ir('recepcion'); });
+  if (S.conDiferencia) mas('Mercancía', `${S.conDiferencia} ${pl(S.conDiferencia, 'pago', 'pagos')} a proveedor con diferencia`, 'Lo pagado, el ticket o lo que llegó no cuadran', 'Revisar', () => ir('pagosprov'));
+  if (S.sinIngresar) mas('Mercancía', `${S.sinIngresar} ${pl(S.sinIngresar, 'pago', 'pagos')} sin ingresar la mercancía`, 'Ya se pagó en la caja; falta capturar lo que llegó', 'Ver', () => ir('pagosprov'));
   if (S.provAsignar) mas('Mercancía', `${S.provAsignar} de "Otro proveedor"`, 'Pagos o recepciones: falta decir de qué proveedor son', 'Asignar', () => ir('proveedores'));
   if (S.yo && S.yo.rol === 'dueno') { const d = diasSinRespaldo(); if (d >= 7) mas('Sistema', 'Respaldo pendiente', d === Infinity ? 'No has descargado ninguno en este equipo' : `Hace ${d} días del último en este equipo`, 'Descargar', () => ir('respaldos')); }
   return [...Object.values(AV.extra).flat(), ...l];
@@ -1191,7 +1196,7 @@ async function avisoOpsCaja() {
   if (!caja) return;
   if (!np) { caja.innerHTML = ''; return; }
   const TIPO = { venta: 'Venta', retiro: 'Retiro', corte: 'Corte', abrir: 'Apertura de turno', gasto: 'Gasto',
-    entrada: 'Entrada de efectivo', saldo_proveedor: 'Saldo a proveedor', compra_envase: 'Compra de envase',
+    entrada: 'Entrada de efectivo', saldo_proveedor: 'Saldo a proveedor', pago_rapido: 'Pago a proveedor', compra_envase: 'Compra de envase',
     pago_proveedor: 'Pago a proveedor', recepcion: 'Recepción de mercancía' };
   caja.innerHTML = `<div class="msg err"><b>📡 ${r.problemas.length} operaci${r.problemas.length === 1 ? 'ón hecha' : 'ones hechas'} sin internet no se pudo guardar.</b>
     El dinero ya se movió en la caja: revisa el corte de ese turno.
@@ -6701,6 +6706,67 @@ async function dvRefrescar() {
   dvReloj();
 }
 Object.assign(VISTAS_VENTAS, { dvr: () => vistaDvr() });
+
+// =====================================================================
+//  1.18.0 (paso 84): PAGOS A PROVEEDOR que se hicieron en la caja solo con el monto.
+//  La mercancía la ingresa el cajero en la caja. Aquí se ve lo que falta, lo que no cuadró, y se corrige un monto mal escrito.
+// =====================================================================
+Object.assign(MENSAJES, { mismo_monto: 'Es el mismo monto.', pago_no_corregible: 'Ese pago ya no se puede corregir.', ya_ingresado: 'La mercancía ya se ingresó: ese pago no se puede anular.',
+  sin_diferencia_pendiente: 'Esa diferencia ya estaba resuelta.', falta_nota: 'Escribe cómo se arregló.', pago_no_encontrado: 'Ese pago ya no existe.' });
+const PG = { todas: false };
+const MOTIVO_PG = { falto_producto: 'Faltó producto', roto: 'Llegó roto', precio_distinto: 'Cobró otro precio', pago_parcial: 'Se pagó una parte', otro: 'Otra cosa' };
+const ESTADO_PG = { pendiente: ['no', 'SIN INGRESAR'], conciliado: ['si', 'CUADRÓ'], con_diferencia: ['no', 'CON DIFERENCIA'], anulado: ['gris', 'ANULADO'] };
+async function vistaPagosProv(mensaje) {
+  $('contenido').innerHTML = '<h2>Pagos a proveedor por ingresar</h2><p class="suave">Cargando…</p>';
+  const [a, b] = await Promise.all([rpc('compras_por_ingresar'), rpc('pagos_con_diferencia', { p_todas: PG.todas })]);
+  if (S.vista !== 'pagosprov') return;
+  if (!a || !a.ok || !b || !b.ok) { $('contenido').innerHTML = `<h2>Pagos a proveedor por ingresar</h2><div class="msg err">${esc(textoError(!a || !a.ok ? a : b))}</div>`; return; }
+  const difs = b.pagos.filter(x => x.estado !== 'pendiente'), abiertas = difs.filter(x => x.estado === 'con_diferencia' && !x.resuelta_en).length;
+  const corregir = x => puedo('recepcion') ? `<button class="sec chico" data-cor="${x.id}">Corregir monto</button>` : '';
+  const detalle = x => {
+    const l = [];
+    if (Math.abs(Number(x.dif_dinero || 0)) > 1) l.push(`Se pagó ${Number(x.dif_dinero) > 0 ? 'de más' : 'de menos'} <b>${dinero(Math.abs(x.dif_dinero))}</b>.`);
+    if (Math.abs(Number(x.dif_captura || 0)) > 1) l.push(`Lo capturado no suma el ticket: diferencia de <b>${dinero(Math.abs(x.dif_captura))}</b>.`);
+    (x.renglones || []).forEach(p => { const f = Number(p.ticket ?? 0) - Number(p.piezas) - Number(p.rotos);
+      if (f) l.push(`${esc(p.producto)}: ${f > 0 ? 'faltaron' : 'llegaron de más'} <b>${entero(Math.abs(f))}</b>.`); if (Number(p.rotos)) l.push(`${esc(p.producto)}: <b>${entero(p.rotos)}</b> ${pl(p.rotos, 'rota', 'rotas')} (queda por reponer).`); });
+    if (x.motivo) l.push(`Dijo el cajero: ${esc(MOTIVO_PG[x.motivo] || x.motivo)}${x.nota ? ' — ' + esc(x.nota) : ''}.`);
+    (x.correcciones || []).forEach(c => l.push(`Monto corregido de ${dinero(c.antes)} a ${dinero(c.despues)} por ${esc(c.quien)}: ${esc(c.motivo)}${c.turno_abierto ? '' : ' (el corte ya estaba hecho y no se movió)'}.`));
+    if (x.resuelta_en) l.push(`✔ Resuelto: ${esc(x.resuelta_nota || '')}`);
+    return l.join('<br>');
+  };
+  $('contenido').innerHTML = `<h2>Pagos a proveedor por ingresar</h2>
+    <p class="suave">En la caja se paga solo con el monto. Después el cajero ingresa la mercancía en la caja (Recibir mercancía, Alt + E) y el sistema compara lo pagado, el ticket y lo que llegó.</p>
+    ${mensaje ? `<div class="msg ok">${esc(mensaje)}</div>` : ''}<div id="pgForm"></div>
+    <div class="tarjeta"><h3 style="margin-top:0">Falta ingresar (${a.pagos.length})</h3>
+      ${a.pagos.length ? a.pagos.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--linea);padding:10px 0"><div><b>${esc(x.proveedor || '')}</b> · ${dinero(x.monto)}
+        ${x.a_medias ? ' <span class="etq gris">A MEDIAS</span>' : ''}<br><small class="suave">${esc(x.tienda)} · pago ${x.folio}${x.ticket ? ' · ticket ' + esc(x.ticket) : ''} · ${fechaHora(x.fecha)} · ${esc(x.pago || '')}</small></div>${corregir(x)}</div>`).join('') : '<p class="suave">Todo lo pagado ya está en el inventario. 👍</p>'}</div>
+    <div class="tarjeta"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">${PG.todas ? 'Todos los pagos' : `No cuadraron (${abiertas})`}</h3>
+        <button class="sec chico" id="pgTodas">${PG.todas ? 'Ver solo lo que no cuadró' : 'Ver todos'}</button></div>
+      ${difs.length ? difs.map(x => `<div style="border-top:1px solid var(--linea);padding:10px 0;margin-top:8px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(x.proveedor || '')}</b> · pagado ${dinero(x.monto_corregido ?? x.pagado_en_caja)}${x.total_ticket != null ? ` · ticket ${dinero(x.total_ticket)}` : ''}
+          <span class="etq ${x.resuelta_en ? 'si' : ESTADO_PG[x.estado][0]}">${x.resuelta_en ? 'RESUELTO' : ESTADO_PG[x.estado][1]}</span><br><small class="suave">${esc(x.tienda)} · pago ${x.folio}${x.ticket ? ' · ticket ' + esc(x.ticket) : ''} · ${fechaHora(x.fecha)} · pagó ${esc(x.pago || '')}${x.ingreso ? ' · ingresó ' + esc(x.ingreso) : ''}</small></div>
+          <div style="display:flex;gap:6px;align-items:center">${x.estado !== 'anulado' ? corregir(x) : ''}${x.estado === 'con_diferencia' && !x.resuelta_en && S.yo.rol === 'dueno' ? `<button class="verde chico" data-res="${x.id}">Ya se arregló</button>` : ''}</div></div>
+        <div style="margin-top:6px">${detalle(x)}</div></div>`).join('') : `<p class="suave">${PG.todas ? 'Todavía no hay pagos ingresados.' : 'Nada pendiente de revisar. 👍'}</p>`}</div>`;
+  $('pgTodas').onclick = () => { PG.todas = !PG.todas; vistaPagosProv(); };
+  const todos = [...a.pagos.map(x => ({ ...x, estado: 'pendiente', actual: x.monto })), ...difs.map(x => ({ ...x, actual: x.monto_corregido ?? x.pagado_en_caja }))];
+  const forma = (titulo, cuerpo, boton, hacer) => {
+    $('pgForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2)"><h3 style="margin-top:0">${titulo}</h3>${cuerpo}<div id="pgMsg"></div>
+      <div class="pie"><button class="sec" id="pgNo">Cancelar</button><button class="verde" id="pgSi">${boton}</button></div></div>`;
+    $('pgNo').onclick = () => { $('pgForm').innerHTML = ''; };
+    $('pgSi').onclick = async () => { $('pgSi').disabled = true; const t = await hacer(); if (t) { const pe = await rpc('pendientes_panel'); if (pe && pe.ok !== false) actualizarAvisos(pe); vistaPagosProv(t); } else if ($('pgSi')) $('pgSi').disabled = false; };
+    $('pgForm').scrollIntoView({ block: 'center' }); const i = $('pgForm').querySelector('input'); if (i) i.focus();
+  };
+  $('contenido').querySelectorAll('[data-cor]').forEach(btn => btn.onclick = () => { const x = todos.find(y => y.id === btn.dataset.cor);
+    forma(`Corregir el pago ${x.folio} de ${esc(x.proveedor || '')}`, `<p class="suave">Se anotó ${dinero(x.actual)}. Si el turno sigue abierto se ajusta el efectivo; si ya hizo corte, el corte no se toca y queda anotado.${x.estado === 'pendiente' ? ' Si ese pago nunca se hizo, escribe 0 y se anula.' : ''}</p>
+      <div class="filtros"><div><label>Lo que de verdad se pagó</label><input id="pgMonto" inputmode="decimal" placeholder="$"></div><div style="flex:2;min-width:220px"><label>Motivo</label><input id="pgMotivo" placeholder="Ej. escribió un cero de más"></div></div>`, 'Corregir', async () => {
+      const t = $('pgMonto').value.replace(/[$,\s]/g, ''), n = Number(t); if (t === '' || !(n >= 0)) { msg('pgMsg', 'Escribe el monto.'); return null; }
+      if (n === 0 && !confirm('Con 0 el pago se ANULA. ¿Seguro que ese pago nunca se hizo?')) return null;
+      const g = await rpc('corregir_pago_proveedor', { p_compra: x.id, p_monto: n, p_motivo: $('pgMotivo').value }); if (!g || !g.ok) { msg('pgMsg', textoError(g)); return null; }
+      return n === 0 ? 'Pago anulado.' : `Corregido: de ${dinero(g.antes)} a ${dinero(g.despues)}.`; }); });
+  $('contenido').querySelectorAll('[data-res]').forEach(btn => btn.onclick = () => { const x = todos.find(y => y.id === btn.dataset.res);
+    forma(`Diferencia del pago ${x.folio} de ${esc(x.proveedor || '')}`, '<label>¿Cómo se arregló?</label><input id="pgNota" placeholder="Ej. el proveedor repuso las 2 piezas">', 'Guardar', async () => {
+      const g = await rpc('resolver_diferencia_pago', { p_compra: x.id, p_nota: $('pgNota').value }); if (!g || !g.ok) { msg('pgMsg', textoError(g)); return null; } return 'Diferencia resuelta.'; }); });
+}
+Object.assign(VISTAS_VENTAS, { pagosprov: () => vistaPagosProv() });
 
 // =====================================================================
 //  Sobrantes y faltantes (paso 68, 12 dic): por cajero, cuántos cortes cuadraron, sobraron o faltaron y cuánto.
