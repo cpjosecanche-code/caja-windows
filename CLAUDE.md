@@ -405,3 +405,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Sin grupos creados nada cambia. NO crear grupos hasta que las dos cajas tengan la 1.18.0 (una caja vieja no combina y mostraría otro total).
   Pruebas (Postgres local 't' con la estructura de Supabase y el paso 86): `pruebas/grupos_sabores.py` 48/48 (400 carritos y 250 ventas con devoluciones, caja = nube) y
   `pruebas/grupos_panel.py` 28/28.
+- También en la 1.18.0 (22 dic, solo caja/panel.html, sin SQL): AL VOLVER A ABRIR EL PANEL YA NO SE ENSEÑA LA CONTRASEÑA. Antes `#vLogin` se veía mientras se
+  renovaba la sesión, y una falla de internet en `mis_permisos` cerraba la sesión. Ahora arranca en `#vAbriendo` ("Abriendo…"); con error de red o de la nube
+  (`mostrarReintentar`) conserva la sesión y ofrece Reintentar / Entrar con otra cuenta. `#vLogin` solo sale si no hay sesión guardada (`sesionGuardada`), con Salir
+  o si la cuenta no es del negocio. Pruebas: `pruebas/abrir_sin_contrasena.py` 35/35 (supabase-js de verdad, nube simulada; con el panel anterior falla).

@@ -61,6 +61,10 @@
   .modulo:hover { border-color: var(--azul2); }
   .modulo b { display: block; color: var(--azul); font-size: 16px; margin-bottom: 4px; }
   .login { max-width: 420px; margin: 60px auto; }
+  #vAbriendo { text-align: center; } #vAbriendo button { width: 100%; margin-top: 14px; }
+  #vAbriendo .demora { visibility: hidden; animation: abTarda 0s linear 8s forwards; } #vAbriendo.fallo .demora { visibility: visible; animation: none; }
+  #vAbriendo:not(.fallo) #btnOtraCuenta { display: none; }
+  @keyframes abTarda { to { visibility: visible; } }
   .ticket { font-family: "Courier New", monospace; background: #fffdf5; border: 1px dashed #bbb; padding: 12px; width: 300px; font-size: 13px; text-align: center; white-space: pre-line; }
   .totales { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
   .totales div { background: var(--tarjeta); border-radius: 10px; padding: 10px 14px; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
@@ -411,7 +415,14 @@
 </div>
 </div>
 
-<div id="vLogin" class="tarjeta login">
+<!-- 22 dic: mientras se revisa la sesión no se enseña la contraseña. "Reintentar" sale a los 8 s aunque no haya cargado nada más -->
+<div id="vAbriendo" class="tarjeta login">
+  <h3 id="abTitulo">Abriendo…</h3>
+  <p class="suave" id="abTexto">Un momento, por favor.</p>
+  <button class="demora" onclick="location.reload()">Reintentar</button>
+  <button class="sec" id="btnOtraCuenta">Entrar con otra cuenta</button>
+</div>
+<div id="vLogin" class="tarjeta login oculto">
   <h3>Entrar al panel</h3>
   <p class="suave">Con tu correo y contraseña (los mismos con los que entras a Supabase, sin el "+caja").</p>
   <label>Correo</label><input id="lgCorreo" type="email" autocomplete="username">
@@ -671,10 +682,29 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(revisarVersionPanel, 30 * 60e3);
 setTimeout(revisarVersionPanel, 4000);
 async function iniciar() {
-  const { data } = await sb.auth.getSession();
-  if (data.session) await entrarAlPanel(false); else mostrarLogin();
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data && data.session) await entrarAlPanel(false);
+    else if (sesionGuardada()) mostrarReintentar();   // no se pudo renovar por falta de internet, pero la sesión sigue aquí
+    else mostrarLogin();
+  } catch (e) { console.error('iniciar', e); if (sesionGuardada()) mostrarReintentar(); else mostrarLogin(); }
 }
+// Si la nube ya no reconoce la sesión, supabase la borra sola de aquí; si solo falló el internet, la deja
+const sesionGuardada = () => { try { return !!localStorage.getItem('modelorama-panel'); } catch (e) { return false; } };
+function mostrarReintentar(r) {
+  $('vLogin').classList.add('oculto'); $('vApp').classList.add('oculto');
+  $('vAbriendo').classList.remove('oculto'); $('vAbriendo').classList.add('fallo');
+  const sistema = r && r.motivo === 'error_sistema';
+  $('abTitulo').textContent = sistema ? 'No se pudo abrir el panel' : 'No hay conexión';
+  $('abTexto').textContent = (sistema ? textoError(r) : 'Revisa el internet y toca Reintentar.') + ' Tu sesión sigue abierta.';
+}
+$('btnOtraCuenta').onclick = async () => {
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+  try { localStorage.removeItem('modelorama-panel'); } catch (e) {}   // sin internet, signOut puede no borrarla
+  mostrarLogin();
+};
 function mostrarLogin() {
+  $('vAbriendo').classList.add('oculto');
   $('vLogin').classList.remove('oculto'); $('vApp').classList.add('oculto');
   $('btnSalir').classList.add('oculto'); $('quien').textContent = '';
   $('btnMenu').classList.add('oculto'); $('btnAvisos').classList.add('oculto'); document.body.classList.remove('dentro'); $('menu').classList.remove('abierto'); cerrarAvisos();
@@ -776,16 +806,17 @@ function pintarBarraAbajo() {
 
 async function entrarAlPanel(nuevaEntrada) {
   const r = await rpc('mis_permisos');
+  if (r && (r.motivo === 'error_red' || r.motivo === 'error_sistema')) { mostrarReintentar(r); return; }   // 22 dic: una falla de conexión ya no cierra la sesión
   if (!r || r.ok === false || !r.rol) {
     await sb.auth.signOut({ scope: 'local' }); mostrarLogin();
-    msg('lgMsg', r && r.motivo === 'error_red' ? MENSAJES.error_red : 'Esa cuenta no es de una persona del negocio (las cuentas de caja no entran al panel).');
+    msg('lgMsg', 'Esa cuenta no es de una persona del negocio (las cuentas de caja no entran al panel).');
     return;
   }
   S.yo = { nombre: r.nombre, rol: r.rol }; S.permisos = r.permisos || [];
   const pe = await rpc('pendientes_panel'); guardarAvisos(pe);
   if (APP) renovarAvisosApp();
   if (nuevaEntrada) rpc('registrar_entrada', { p_pantalla: 'panel' });
-  $('vLogin').classList.add('oculto'); $('vApp').classList.remove('oculto'); $('btnSalir').classList.remove('oculto');
+  $('vAbriendo').classList.add('oculto'); $('vLogin').classList.add('oculto'); $('vApp').classList.remove('oculto'); $('btnSalir').classList.remove('oculto');
   $('btnMenu').classList.remove('oculto');
   $('btnAvisos').classList.remove('oculto'); document.body.classList.add('dentro'); altoCabecera();
   $('quien').textContent = `${r.nombre} · ${({ dueno: 'Propietario', encargado: 'Encargado', cajero: 'Cajero' })[r.rol]}`;
