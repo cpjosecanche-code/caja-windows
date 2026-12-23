@@ -82,7 +82,7 @@ async def main():
         await pc.fill(card(1, '[data-k=clave]'), 'aMedias'); await refr(); c = await pc.inner_text('[data-dv="1"]')
         ok('Panel: dice que falló y qué revisar, sin borrar lo que se escribe', 'La foto de prueba falló' in c and 'mayúsculas' in c and await pc.input_value(card(1, '[data-k=clave]')) == 'aMedias', c)
         await sj.evaluate('DVR.falla = null'); await llenar(1, clave='Buena#2'); await sj.evaluate('sincronizarCamara()')
-        sql("insert into fotos_caja values(1,'otro','prueba 2','1/2026-12-22/1766430000000-aaaaaaaa.jpg',now())"); await refr()
+        sql("insert into fotos_caja(caja_id,tipo,referencia,ruta,tomada_en,tienda_id) values(1,'otro','prueba 2','1/2026-12-22/1766430000000-aaaaaaaa.jpg',now(),1)"); await refr()
         ok('Panel: funciona y enseña la foto', 'Funciona' in await pc.inner_text('[data-dv="1"]') and await pc.locator('[data-dv="1"] [data-foto] img').count() == 1, await pc.inner_text('[data-dv="1"]'))
         await sj.evaluate('sincronizarCamara()'); ok('Sin cambios: ni aplica ni toma otra foto', await sj.evaluate('DVR.aplicadas') == 2 and await sj.evaluate('DVR.fotos') == 2)
         m = await llenar(3, clave=''); await pio.evaluate('sincronizarCamara()')

@@ -419,3 +419,6 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   Sin el paso 84 (`P84.sin` / `caja-paso84`) se usa el pago de antes (`abrirProveedorCompleto`). El pago nuevo sale solo de la caja (no de la caja fuerte).
   Panel → Mercancía → "Pagos a proveedor por ingresar" (`vistaPagosProv`): faltantes, diferencias, corregir monto, anular (0) y resolver; avisos en la campana.
   Pruebas: `pruebas/pago_e_ingreso.py` 60/60 (Postgres local 't' con la estructura de Supabase y el paso 84).
+- Pruebas finales de la 1.18.0 (23 dic, madrugada) con los pasos 84, 85 y 86 instalados juntos (dos veces) en copias locales: todas bien. `pruebas/base_igual.py` (nueva): 12 turnos con las mismas
+  operaciones de una caja vieja contra la base de hoy y la nueva = 4,461 respuestas y renglones idénticos (la 1.17.0 puede seguir trabajando con la base nueva). `creditos.py` se puso al día
+  (los créditos salen en la campana, ya no en el Inicio). `paquete_d.py` termina con código 1 desde antes: su nube simulada no trae `resumen_ejecutivo`; sus 30 revisiones pasan.

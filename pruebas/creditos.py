@@ -38,20 +38,16 @@ async def main():
             await pg.expose_function('baseLocal', lambda n, a: rpc(n, a))
             await pg.evaluate(NUBE)
             await pg.evaluate("""mias => { const otra = window.rpc; window.CONFIRMA = []; window.confirm = t => { CONFIRMA.push(t); return true; };
-              window.rpc = async (n, a = {}) => { if (window.SINRED) return { ok: false, motivo: 'error_red' }; return mias.includes(n) ? await baseLocal(n, a) : otra(n, a); };
+              window.rpc = async (n, a = {}) => { if (window.SINRED || n === 'resumen_ejecutivo') return { ok: false, motivo: 'error_red' }; return mias.includes(n) ? await baseLocal(n, a) : otra(n, a); };
               window.SUBIDAS = []; sb.storage.from = c => ({ upload: async (r, bl) => { SUBIDAS.push([c, r, bl.size]); return window.FOTOFALLA ? { error: { message: 'x' } } : { error: null }; }, remove: async r => { SUBIDAS.push(['borrar', r[0]]); return {}; },
                 createSignedUrl: async r => ({ data: { signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } }) }); }""", MIAS)
             t = lambda s='#contenido': pg.inner_text(s)
             async def listo(): await pg.wait_for_timeout(450)
             print('---', nom)
             await pg.evaluate("ir('inicio')"); await pg.wait_for_timeout(900)
-            c = await t('#tbCred'); ok('Inicio: total y próximo vencimiento', '$168,329.05' in c and '$41,302.41' in c and '23 dic' in c and 'faltan 6 días' in c, c)
-            await pg.screenshot(path=f'/tmp/cr_inicio_{nom}.png')
-            await pg.evaluate("document.querySelector('[data-tbt=\"2\"]').click()"); await listo()
-            ok('Inicio: en Pioneros no sale (no debe nada)', await pg.query_selector('#tbCred') is None)
-            await pg.evaluate("document.querySelector('[data-tbt=\"\"]').click()"); await listo()
-            ok('Inicio: una sola tarjeta después de filtrar', await pg.evaluate("document.querySelectorAll('#tbCred').length") == 1)
-            await pg.click('#tbCred'); await listo()
+            # Desde el panel ordenado (20 dic) los créditos salen en la campana, no como tarjeta del Inicio
+            a = await pg.evaluate("listaAvisos().filter(x => /^Crédito de/.test(x.t)).map(x => x.t + ' ' + x.s)"); ok('Campana: avisa el crédito que vence', any('$41,302.41' in x and 'San José' in x and '23 dic' in x for x in a), a)
+            await pg.screenshot(path=f'/tmp/cr_inicio_{nom}.png'); await pg.evaluate("ir('creditos')"); await listo()
             c = await t(); ok('Créditos: lista por fecha', all(x in c for x in ('mié 23 dic', 'mié 30 dic', '$127,026.64', '3532070101', 'Pagar las 3')), c)
             await pg.screenshot(path=f'/tmp/cr_lista_{nom}.png', full_page=True)
             # pedido de contado para el 23
@@ -61,7 +57,7 @@ async def main():
             c = await t(); ok('Entrega del 23 = 50,000 + 41,302.41', '$91,302.41' in c and 'Pedido de contado' in c, c)
             # adelanto con foto
             await pg.click('#crNuevoA'); await pg.fill('#cfMonto', '30000')
-            await pg.set_input_files('#cfFoto', '/mnt/user-data/uploads/72021fc2-image.jpg'); await pg.screenshot(path=f'/tmp/cr_form_{nom}.png', full_page=True)
+            await pg.set_input_files('#cfFoto', '/tmp/cr_foto.jpg'); await pg.screenshot(path=f'/tmp/cr_form_{nom}.png', full_page=True)
             await pg.evaluate("{ const x = document.getElementById('cfOk'); x.click(); x.click(); }"); await pg.wait_for_timeout(2500)
             c = await t(); ok('Adelanto baja lo que falta juntar: 61,302.41', '$61,302.41' in c and 'A favor: $30,000.00' in c, c)
             ok('Doble clic: un solo adelanto', sql('select count(*) from pagos_proveedor') == '1')
@@ -89,15 +85,15 @@ async def main():
             await pg.evaluate("[...document.querySelectorAll('[data-cre]')].pop().click()"); await listo(); await pg.fill('#cfRef', '3532070101'); await pg.click('#cfOk'); await listo()
             ok('Orden repetida se rechaza', 'ya está capturado' in await t('#cfMsg'), await t('#cfMsg')); await pg.click('#cfNo')
             # foto que no sube / sin internet
-            await pg.evaluate("window.FOTOFALLA = true"); await pg.click('#crNuevoA'); await pg.fill('#cfMonto', '100'); await pg.set_input_files('#cfFoto', '/mnt/user-data/uploads/72021fc2-image.jpg'); await pg.click('#cfOk'); await pg.wait_for_timeout(2500)
+            await pg.evaluate("window.FOTOFALLA = true"); await pg.click('#crNuevoA'); await pg.fill('#cfMonto', '100'); await pg.set_input_files('#cfFoto', '/tmp/cr_foto.jpg'); await pg.click('#cfOk'); await pg.wait_for_timeout(2500)
             ok('Si la foto falla, pregunta y guarda sin ella', 'sin la foto' in (await pg.evaluate('CONFIRMA')).pop() and sql("select foto is null from pagos_proveedor where monto=100") == 't')
             await pg.click('#crNuevoA'); await pg.fill('#cfMonto', '200'); await pg.evaluate("window.SINRED = true"); await pg.click('#cfOk'); await listo()
             ok('Sin internet avisa y conserva lo escrito', 'internet' in await t('#cfMsg') and await pg.input_value('#cfMonto') == '200' and await pg.is_enabled('#cfOk')); await pg.evaluate("window.SINRED = false")
             ok('Nada se sale del ancho', await pg.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             ok('El encargado no lo ve en el menú', await pg.evaluate("(() => { S.yo.rol = 'encargado'; const v = veo(buscarItem('creditos')); S.yo.rol = 'dueno'; return !v; })()"))
-            sql("update cuentas_pagar set vence = '2026-12-16' where referencia='3532141671'"); sql("update cuentas_pagar set vence='2026-12-19' where referencia='3532141656'"); sql('delete from pagos_proveedor_uso'); sql('delete from pagos_proveedor')
+            sql("update cuentas_pagar set vence = dia_campeche(now()) - 1 where referencia='3532141671'"); sql("update cuentas_pagar set vence = dia_campeche(now()) + 2 where referencia='3532141656'"); sql('delete from pagos_proveedor_uso'); sql('delete from pagos_proveedor')
             await pg.evaluate("ir('creditos')"); await pg.wait_for_timeout(600); c = await t(); ok('Vencido y por vencer se marcan', 'venció ayer' in c and 'faltan 2 días' in c and await pg.evaluate("!!document.querySelector('.cr-ven.rojo') && !!document.querySelector('.cr-ven.ambar')"), c)
-            await pg.evaluate("ir('inicio')"); await pg.wait_for_timeout(900); await pg.evaluate("document.getElementById('tbCred').scrollIntoView({block:'center'})"); await pg.screenshot(path=f'/tmp/cr_vencido_{nom}.png')
+            await pg.evaluate("ir('inicio')"); await pg.wait_for_timeout(900); await pg.screenshot(path=f'/tmp/cr_vencido_{nom}.png')
             ok('Sin errores de JS', not errores, errores)
         await b.close()
     print(f'{sum(res)}/{len(res)}')
