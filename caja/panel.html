@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-22-ingresos">
+<meta name="panel-version" content="2026-12-24-ieps">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -1908,6 +1908,7 @@ async function cargarCatalogo() {
   } catch (e) {}
   await cargarPresModelo();
   await cargarCanjeModelo();
+  await cargarIeps();
   C.pendiente = new Map(r.solicitudes.map(s => [s.producto_id, s]));
   // Precios distintos por sucursal (paso 28). Sin el paso 28: C.pt = null y todo funciona como antes
   const pt = await rpc('precios_por_tienda');
@@ -1953,6 +1954,39 @@ async function guardarCanjeModelo(productoId, valor) {
   const r = await rpc('guardar_canje_modelo', { p_producto: productoId, p_canje: !!valor });
   if (r && r.ok) { if (valor) CM.si.add(productoId); else CM.si.delete(productoId); }
   return r || { ok: false };
+}
+// Paso 87: productos que llevan IEPS de 8%. La caja y la nube (ingresar_compra) hacen la MISMA cuenta: si se cambia una, cambiar las otras.
+const IEPS_TASA = 0.08, IE = { hay: false, si: new Set() };
+async function cargarIeps() {
+  try {
+    const q = await sb.from('productos').select('id').eq('lleva_ieps', true);
+    if (q.error) return;
+    IE.hay = true; IE.si = new Set(q.data.map(x => x.id));
+  } catch (e) {}
+}
+// Sin el paso 87: los del departamento Sabritas
+function llevaIeps(p, deps) {
+  if (IE.hay) return IE.si.has(p.id);
+  const s = (deps || []).find(x => (x.nombre || '').trim().toUpperCase() === 'SABRITAS');
+  return !!s && String(p.departamento_id) === String(s.id);
+}
+async function guardarLlevaIeps(ids, valor) {
+  ids = ids.filter(i => IE.si.has(i) !== !!valor);
+  if (!IE.hay || !ids.length) return { ok: true, cambiados: 0 };
+  const r = await rpc('guardar_lleva_ieps', { p_productos: ids, p_valor: !!valor });
+  if (r && r.ok) ids.forEach(i => valor ? IE.si.add(i) : IE.si.delete(i));
+  return r || { ok: false };
+}
+// lineas: [{ importe, lleva }]. Si el IEPS del ticket es el 8% de TODO, todos lo llevan aunque a uno le falte la marca.
+function cuentaIeps(lineas, delTicket) {
+  const t = f => lineas.filter(f).reduce((s, l) => s + l.importe, 0) * IEPS_TASA, r = n => Math.round(n * 100) / 100, marcados = t(l => l.lleva), todo = t(() => true);
+  const todos = delTicket > 0 && Math.abs(delTicket - marcados) > 1.000001 && Math.abs(delTicket - todo) <= 1.000001, calc = r(todos ? todo : marcados);
+  return { calc, todos, dif: r(delTicket - calc), bien: Math.abs(delTicket - calc) <= 1.000001 };
+}
+function htmlLlevaIeps(id, valor) {
+  if (!IE.hay) return '';
+  return `<div><label style="display:flex;gap:8px;align-items:center;margin-top:22px"><input type="checkbox" id="${id}" style="width:auto;transform:scale(1.3)" ${valor ? 'checked' : ''}>
+    Lleva IEPS 8%</label><small class="suave">Botanas, dulces, chocolates y galletas. No la cerveza ni el refresco: su impuesto ya viene en el precio.</small></div>`;
 }
 async function cargarPresModelo() {
   try {
@@ -2469,6 +2503,7 @@ function pintarCatalogo(mensaje) {
         ${d.es_dueno ? '<button class="rojo chico" id="ctSelBorrar">🗑 Eliminar</button>' : ''}
         <button class="sec chico" id="ctSelDes">🚫 Deshabilitar</button>
         <button class="sec chico" id="ctSelHab">✅ Habilitar</button>
+        ${IE.hay ? '<button class="sec chico" id="ctSelIeps">Lleva IEPS 8%</button><button class="sec chico" id="ctSelSinIeps">No lleva IEPS</button>' : ''}
         <button class="sec chico" id="ctSelNada">Quitar selección</button></div>
       <div id="ctTot"></div>
       <div class="tabla-scroll" style="margin-top:10px"><table><thead><tr><th style="width:34px"><input type="checkbox" id="ctSelTodos" title="Seleccionar todos los que se ven" style="width:auto;transform:scale(1.3)"></th><th>Código</th><th>Producto</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Margen</th>
@@ -2486,7 +2521,7 @@ function pintarCatalogo(mensaje) {
       return `<tr class="clic" data-id="${p.id}" style="${p.activo ? '' : 'opacity:.55'}">
         <td data-nosel><input type="checkbox" data-sel="${p.id}" ${C.sel.has(p.id) ? 'checked' : ''} style="width:auto;transform:scale(1.3)"></td>
         <td style="font-size:13px">${esc(p.codigo)}</td>
-        <td><div style="display:flex;gap:10px;align-items:center">${p.foto ? `<img src="${urlFoto(p.foto)}" alt="" loading="lazy" style="width:38px;height:38px;object-fit:contain;border-radius:6px;border:1px solid #eee;background:#fff;flex-shrink:0">` : '<span style="width:38px;flex-shrink:0"></span>'}<div><b>${esc(p.nombre)}</b>${p.provisional ? ' <span class="etq no">SIN REGISTRAR</span>' : ''}${p.tipo !== 'normal' ? ` <span class="etq gris">${p.tipo === 'kit' ? 'KIT' : 'MAYOREO'}</span>` : ''}${p.activo ? '' : ' <span class="etq no">INACTIVO</span>'}
+        <td><div style="display:flex;gap:10px;align-items:center">${p.foto ? `<img src="${urlFoto(p.foto)}" alt="" loading="lazy" style="width:38px;height:38px;object-fit:contain;border-radius:6px;border:1px solid #eee;background:#fff;flex-shrink:0">` : '<span style="width:38px;flex-shrink:0"></span>'}<div><b>${esc(p.nombre)}</b>${p.provisional ? ' <span class="etq no">SIN REGISTRAR</span>' : ''}${IE.si.has(p.id) ? ' <span class="etq gris">IEPS</span>' : ''}${p.tipo !== 'normal' ? ` <span class="etq gris">${p.tipo === 'kit' ? 'KIT' : 'MAYOREO'}</span>` : ''}${p.activo ? '' : ' <span class="etq no">INACTIVO</span>'}
           ${p.presentacion ? `<br><small class="suave">${esc(p.presentacion)}</small>` : ''}</div></div></td>
         <td class="num">${dinero(p.costo)}</td>
         <td class="num"><b>${dinero(p.precio)}</b>${pen ? `<br><small class="etq gris">→ ${dinero(pen.precio_nuevo)} pendiente</small>` : ''}${htmlOtrosPrecios(p.id)}</td>
@@ -2511,6 +2546,12 @@ function pintarCatalogo(mensaje) {
     $('ctSelTodos').checked = C.visibles && C.visibles.length > 0 && C.visibles.every(id => C.sel.has(id));
   };
   $('ctSelTodos').onchange = e => { (C.visibles || []).forEach(id => e.target.checked ? C.sel.add(id) : C.sel.delete(id)); pintarFilas(); };
+  const marcarIeps = async v => {
+    const ids = [...C.sel].filter(i => (C.porId.get(i) || {}).tipo === 'normal'), r = await guardarLlevaIeps(ids, v);
+    if (!r.ok) { msg('ctMsg', textoError(r)); return; }
+    C.sel.clear(); pintarFilas(); msg('ctMsg', `${r.cambiados} producto${r.cambiados === 1 ? '' : 's'} ${v ? 'con' : 'sin'} IEPS de 8%.`, 'ok');
+  };
+  if ($('ctSelIeps')) { $('ctSelIeps').onclick = () => marcarIeps(true); $('ctSelSinIeps').onclick = () => marcarIeps(false); }
   $('ctSelNada').onclick = () => { C.sel.clear(); pintarFilas(); };
   if ($('ctSelBorrar')) $('ctSelBorrar').onclick = () => eliminarProductos([...C.sel], 'ctMsg');
   $('ctSelDes').onclick = () => activarProductos([...C.sel], false, 'ctMsg');
@@ -2584,6 +2625,8 @@ function pintarTotalesCat(lista) {
     ${ts.length > 1 ? `<p class="suave" style="margin:-6px 0 4px;font-size:14px">${porT.map(linea).join('<br>')}</p>` : ''}
     <p class="suave" style="margin:0;font-size:13px">Suma lo que hay en existencia de los productos que se ven con los filtros puestos. No cuenta mayoreo ni existencias en negativo.</p>`;
 }
+// Producto nuevo o que cambia de departamento: lo de Sabritas se propone marcado
+const llevaIepsDep = dep => ((((C.datos || {}).departamentos || []).find(x => String(x.id) === String(dep)) || {}).nombre || '').trim().toUpperCase() === 'SABRITAS';
 function formProducto(p, completar = false) {
   const d = C.datos, nuevo = !p; p = p || { envase: 'Sin envase', activo: true, departamento_id: (d.departamentos[0] || {}).id };
   const pen = !nuevo && C.pendiente.get(p.id);
@@ -2608,6 +2651,7 @@ function formProducto(p, completar = false) {
       <div><label>Piezas por caja (para contar y recibir en cajas)</label><input id="pf_piezas_por_caja" type="number" min="1" value="${p.piezas_por_caja ?? ''}" placeholder="Ej. 12, 24, 20"></div>
       ${htmlPresModelo('pf_pres_modelo', nuevo ? '' : PM.de.get(p.id))}
       ${htmlCanjeModelo('pf_canje', nuevo ? null : p.id)}
+      ${htmlLlevaIeps('pf_ieps', nuevo ? llevaIepsDep(p.departamento_id) : IE.si.has(p.id))}
       <div><label>Estado</label><select id="pf_activo"><option value="true">Activo (se vende)</option><option value="false" ${p.activo ? '' : 'selected'}>Inactivo (no aparece en la caja)</option></select></div>
     </div>
     ${htmlPreciosTienda('pfPt', nuevo ? null : p)}
@@ -2638,6 +2682,7 @@ function formProducto(p, completar = false) {
   calc();
   activarPreciosTienda('pfPt', 'pf_precio', 'Precio de venta');
   if ($('pf_pres_modelo') && $('pf_canje')) $('pf_pres_modelo').addEventListener('change', () => { if ($('pf_pres_modelo').value) $('pf_canje').checked = true; });
+  if ($('pf_ieps')) $('pf_departamento_id').addEventListener('change', () => { if (nuevo || llevaIepsDep($('pf_departamento_id').value)) $('pf_ieps').checked = llevaIepsDep($('pf_departamento_id').value); });
   const wFoto = activarFoto('pfFoto', p.foto);
   $('pfCancelar').onclick = () => { $('caForm').innerHTML = ''; };
   if ($('pfBorrar')) $('pfBorrar').onclick = () => eliminarProductos([p.id], 'ctMsg');
@@ -2660,9 +2705,11 @@ function formProducto(p, completar = false) {
     const fotoOk = await guardarFotoSiCambio(wFoto, r.id);
     const pmOk = !$('pf_pres_modelo') || (await guardarPresModelo(r.id, $('pf_pres_modelo').value)).ok;
     const cmOk = !$('pf_canje') || (await guardarCanjeModelo(r.id, $('pf_canje').checked)).ok;
+    if ($('pf_ieps')) await cargarIeps();   // la nube marca sola lo que entra al departamento Sabritas
+    const ieOk = !$('pf_ieps') || (await guardarLlevaIeps([r.id], $('pf_ieps').checked)).ok;
     if (completar) r.cambio = 'nuevo';
     C.ultimasAltas = r.cambio === 'nuevo' ? [{ ...datos, nombre: datos.nombre.toUpperCase(), codigo: datos.codigo.toUpperCase() }] : null;
-    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (pmOk ? '' : ' (La presentación Modelo no se pudo guardar.)') + (cmOk ? '' : ' (La casilla de Premio Modelo no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
+    await cargarCatalogo(); pintarCatalogo(textoCambio(r, datos.nombre.toUpperCase()) + (fotoOk ? '' : ' (La foto no se pudo guardar.)') + (pmOk ? '' : ' (La presentación Modelo no se pudo guardar.)') + (cmOk ? '' : ' (La casilla de Premio Modelo no se pudo guardar.)') + (ieOk ? '' : ' (La casilla de IEPS no se pudo guardar.)') + (C.ultimasAltas ? htmlBotonesAlta() : ''));
   };
   $('caForm').scrollIntoView({ behavior: 'smooth' });
   setTimeout(() => { const el = $(nuevo ? 'pf_codigo' : 'pf_precio'); if (el) el.focus(); }, 300);
@@ -4200,7 +4247,7 @@ function buscadorProductos(input, { lista, alElegir, detalle = () => '' }) {
   return { cerrar, abrir: buscar };
 }
 
-function capturaRenglones(cont, { productos, rotos = false, costo = false, existencia = null, alCambiar = () => {}, altaRapida = false }) {
+function capturaRenglones(cont, { productos, rotos = false, costo = false, existencia = null, alCambiar = () => {}, altaRapida = false, costoDe = p => p.costo ?? '' }) {
   const porCodigo = new Map(productos.map(p => [p.codigo.toUpperCase(), p])), lineas = [];
   cont.innerHTML = `<div class="filtros"><div style="flex:2;min-width:260px"><label>Escanea o escribe el código o nombre</label>
       <div class="scan-fila"><input data-scan placeholder="Escanea, o escribe parte del nombre (ej. modelo 710)" autocomplete="off">
@@ -4227,7 +4274,7 @@ function capturaRenglones(cont, { productos, rotos = false, costo = false, exist
       <td><button class="rojo chico" data-q>✕</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="suave">Escanea los productos.</td></tr>';
     filas.querySelectorAll('tr[data-i]').forEach(tr => { const l = lineas[+tr.dataset.i];
       tr.querySelectorAll('input').forEach(inp => {
-        inp.oninput = () => { l[inp.dataset.k] = inp.value; tr.querySelector('[data-t]').textContent = entero(total(l)); alCambiar(); };
+        inp.oninput = () => { l[inp.dataset.k] = inp.value; if (inp.dataset.k === 'costo') l.aMano = true; tr.querySelector('[data-t]').textContent = entero(total(l)); alCambiar(); };
         inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); scan.focus(); } };
       });
       tr.querySelector('[data-q]').onclick = () => { lineas.splice(+tr.dataset.i, 1); pintar(); alCambiar(); };
@@ -4235,7 +4282,7 @@ function capturaRenglones(cont, { productos, rotos = false, costo = false, exist
   };
   const agregar = (p, piezas = '') => {
     let l = lineas.find(x => x.p.id === p.id);
-    if (!l) { l = { p, ppc: Number(p.piezas_por_caja || 0), cajas: '', piezas, rotos: '', costo: p.costo ?? '' }; lineas.unshift(l); }
+    if (!l) { l = { p, ppc: Number(p.piezas_por_caja || 0), cajas: '', piezas, rotos: '', costo: costoDe(p) }; lineas.unshift(l); }
     pintar(); alCambiar();
     const tr = filas.querySelector(`tr[data-i="${lineas.indexOf(l)}"]`);
     (tr.querySelector('[data-k="cajas"]') || tr.querySelector('[data-k="piezas"]')).focus();
@@ -4277,7 +4324,8 @@ function capturaRenglones(cont, { productos, rotos = false, costo = false, exist
   return {
     agregar,
     lineas: () => lineas.map(l => ({ producto_id: l.p.id, p: l.p, piezas: total(l), rotos: num(l.rotos), costo: l.costo === '' ? null : num(l.costo) })).filter(x => x.piezas > 0 || x.rotos > 0),
-    limpiar: () => { lineas.length = 0; pintar(); }
+    limpiar: () => { lineas.length = 0; pintar(); },
+    recostear: () => { lineas.forEach(l => { if (!l.aMano) l.costo = costoDe(l.p); }); pintar(); }   // los que se escribieron a mano no cambian
   };
 }
 
@@ -4434,10 +4482,13 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
       <div><label>Envase</label><select data-ar="envase">${['Sin envase', 'Normal', 'Premium'].map(x => `<option>${x}</option>`).join('')}</select></div>
       <div><label>Piezas por caja</label><input data-ar="piezas_por_caja" type="number" min="1" placeholder="Ej. 12, 24"></div>
       ${htmlPresModelo('arPresModelo', '')}
+      ${htmlLlevaIeps('arIeps', false)}
     </div>
     <div data-armsg></div>
     <div class="pie" style="justify-content:flex-start"><button type="button" class="verde" data-arok>Dar de alta y agregar</button><button type="button" class="sec" data-arno>Cancelar</button></div></div>`;
   const v = k => caja.querySelector(`[data-ar="${k}"]`).value.trim();
+  const chIeps = caja.querySelector('#arIeps');
+  if (chIeps) caja.querySelector('[data-ar="departamento_id"]').addEventListener('change', () => { chIeps.checked = llevaIepsDep(v('departamento_id')); });
   const enfocar = () => { const el = caja.querySelector(esCodigo ? '[data-ar="nombre"]' : '[data-ar="codigo"]'); if (el) el.focus(); };
   enfocar(); setTimeout(enfocar, 80);
   caja.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); caja.querySelector('[data-arok]').click(); } });
@@ -4456,6 +4507,7 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
     if (!r || !r.ok) { if (!r || r.motivo !== 'cancelado') am.innerHTML = `<div class="msg err">${errorProducto(r)}</div>`; return; }
     const selPm = caja.querySelector('#arPresModelo');
     if (selPm && selPm.value) await guardarPresModelo(r.id, selPm.value);
+    if (chIeps) { await cargarIeps(); await guardarLlevaIeps([r.id], chIeps.checked); }
     C.datos = null;   // el catálogo se vuelve a leer la próxima vez
     alGuardar({ id: r.id, codigo: datos.codigo.toUpperCase(), nombre: datos.nombre.toUpperCase(), presentacion: datos.presentacion || null,
       piezas_por_caja: datos.piezas_por_caja ? Number(datos.piezas_por_caja) : null, costo: datos.costo, precio: datos.precio,
@@ -4534,16 +4586,16 @@ async function vistaRecepcion() {
 async function nuevaRecepcion(mensaje) {
   const d = I.datos, tienda = d.tiendas.find(t => t.id === I.tienda);
   let provs = [];
-  provs = await listaProveedores();
+  provs = await listaProveedores(); await cargarIeps();
   $('rcCuerpo').innerHTML = `${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}<div class="tarjeta">
     <div class="rej3">
       <div><label>Tipo</label><select id="rcTipo"><option value="compra">Compra (llega el pedido)</option><option value="reposicion">Reposición de rotos (sin comprobante)</option></select></div>
       <div><label>Proveedor</label>${selectorProveedor('rcProv', provs)}</div>
       <div><label>Número de ticket o remisión</label><input id="rcTicket" placeholder="El que viene en el ticket del proveedor"></div>
     </div>
-    <div id="rcIepsCaja" class="rej3"><div><label>IEPS del ticket (si viene aparte, ej. Sabritas)</label><input id="rcIeps" inputmode="decimal" placeholder="0.00"></div>
-      <div style="grid-column:span 2;align-self:end"><small class="suave">Se reparte en el costo de los productos del departamento Sabritas, según lo que cuesta cada uno.
-        En "Costo x pieza" pon el costo del ticket <b>sin</b> IEPS.</small></div></div>
+    <div id="rcIepsCaja" class="rej3"><div><label>IEPS que dice el ticket</label><input id="rcIeps" inputmode="decimal" placeholder="$"></div>
+      <div style="grid-column:span 2;align-self:end"><label style="display:flex;gap:8px;align-items:center;color:var(--texto);margin:0"><input type="checkbox" id="rcIncl" style="width:auto"> El ticket no trae el IEPS aparte (ya viene en el precio)</label>
+        <small class="suave">A cada producto que lleva IEPS se le suma 8% y se compara con el del ticket. En "Costo x pieza" va el costo del ticket <b>sin</b> IEPS.</small></div></div>
     <div id="rcPend"></div>
     <div id="rcCaptura" style="margin-top:10px"></div>
     <div id="rcResumen"></div>
@@ -4554,38 +4606,45 @@ async function nuevaRecepcion(mensaje) {
     <div class="pie"><button class="verde" id="rcGuardar">Guardar recepción en ${esc(tienda.nombre)}</button></div></div>`;
   const ex = p => Number((p.existencias || {})[I.tienda] || 0);
   let cap;
-  // IEPS: se reparte solo entre los de Sabritas (si no hay ninguno, entre todos), en proporción a costo x piezas
-  const depSab = (d.departamentos.find(x => (x.nombre || '').trim().toUpperCase() === 'SABRITAS') || {}).id;
+  // Paso 87: 8% por producto, comparado con el IEPS del ticket
+  const incluido = () => $('rcTipo').value !== 'compra' || $('rcIncl').checked, lleva = p => llevaIeps(p, d.departamentos);
+  // El costo del catálogo ya trae el IEPS: para proponer el del ticket se le quita (si no, se cobraría dos veces)
+  const costoDe = p => !incluido() && lleva(p) && Number(p.costo) > 0 ? Math.round(Number(p.costo) / (1 + IEPS_TASA) * 100) / 100 : p.costo ?? '';
   const conIeps = ls => {
-    const ieps = $('rcTipo').value === 'compra' ? Math.max(0, num($('rcIeps').value)) : 0;
-    const pzs = l => l.piezas + l.rotos, base = l => (l.costo ?? Number(l.p.costo || 0));
-    let reciben = ls.filter(l => depSab != null && String(l.p.departamento_id) === String(depSab));
-    if (!reciben.length) reciben = ls;
-    const totalBase = reciben.reduce((s, l) => s + base(l) * pzs(l), 0);
-    return { ieps, sinSabritas: !ls.some(l => String(l.p.departamento_id) === String(depSab)),
-      lineas: ls.map(l => { const recibe = ieps > 0 && totalBase > 0 && reciben.includes(l);
-        const extra = recibe ? ieps * base(l) / totalBase : 0;
-        return { ...l, ieps_pieza: extra, costo_final: l.costo == null && !extra ? l.costo : Math.round((base(l) + extra) * 100) / 100 }; }),
-      totalBase: ls.reduce((s, l) => s + base(l) * pzs(l), 0) };
+    const ieps = incluido() ? 0 : Math.max(0, num($('rcIeps').value)), base = l => (l.costo ?? Number(costoDe(l.p) || 0)), imp = l => base(l) * (l.piezas + l.rotos);
+    const x = cuentaIeps(ls.map(l => ({ importe: imp(l), lleva: lleva(l.p) })), ieps);
+    if (incluido()) Object.assign(x, { calc: 0, todos: false, bien: true });
+    return { ...x, ieps, vacio: !incluido() && $('rcIeps').value.trim() === '', totalBase: ls.reduce((s, l) => s + imp(l), 0),
+      lineas: ls.map(l => { const paga = !incluido() && (lleva(l.p) || x.todos);
+        return { ...l, paga, costo_final: paga ? Math.round(base(l) * (1 + IEPS_TASA) * 100) / 100 : l.costo }; }) };
   };
   const resumen = () => {
     if (!cap || $('rcTipo').value !== 'compra') { $('rcResumen').innerHTML = ''; return; }
     const x = conIeps(cap.lineas());
     if (!x.lineas.length) { $('rcResumen').innerHTML = ''; return; }
-    const conCambio = x.lineas.filter(l => l.ieps_pieza > 0);
-    $('rcResumen').innerHTML = `<div class="msg aviso" style="font-weight:400;margin-top:8px">
-      Productos: <b>${dinero(x.totalBase)}</b>${x.ieps > 0 ? ` + IEPS: <b>${dinero(x.ieps)}</b>` : ''} = <b>Total del ticket: ${dinero(x.totalBase + x.ieps)}</b>
-      ${x.ieps > 0 && x.sinSabritas ? '<br><small>No hay productos del departamento Sabritas: el IEPS se reparte entre todos.</small>' : ''}
-      ${conCambio.length ? `<br><small>Costo con IEPS: ${conCambio.map(l => esc(l.p.nombre) + ' ' + dinero(l.costo_final)).join(' · ')}</small>` : ''}</div>`;
+    const con = x.lineas.filter(l => l.paga), sin = x.lineas.filter(l => !lleva(l.p));
+    const estado = incluido() || (!x.ieps && !x.calc) ? '' : x.vacio ? `<br>⚠️ Escribe el IEPS que dice el ticket: debe ser como <b>${dinero(x.calc)}</b>.`
+      : x.bien ? `<br>✔ El IEPS cuadra: es el 8%${x.todos ? ' de todo el ticket' : ''}.`
+      : `<br>⚠️ El ticket dice <b>${dinero(x.ieps)}</b> de IEPS y calculo <b>${dinero(x.calc)}</b>. Revisa las piezas, los costos y si a un producto le falta la marca de IEPS.`;
+    const marcar = IE.hay && puedo('productos') && !incluido() && x.ieps > 0 && sin.length && (x.todos || !x.bien);
+    $('rcResumen').innerHTML = `<div class="msg ${x.bien && !(x.vacio && x.calc) ? 'ok' : 'aviso'}" style="font-weight:400;margin-top:8px">
+      Productos: <b>${dinero(x.totalBase)}</b>${x.ieps > 0 ? ` + IEPS: <b>${dinero(x.ieps)}</b>` : ''} = <b>Total del ticket: ${dinero(x.totalBase + x.ieps)}</b>${estado}
+      ${con.length ? `<br><small>Costo con IEPS: ${con.map(l => esc(l.p.nombre) + ' ' + dinero(l.costo_final)).join(' · ')}</small>` : ''}
+      ${marcar ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><small>¿Lleva IEPS? Déjalo marcado para la próxima:</small>${sin.map(l => `<button type="button" class="sec chico" data-ie="${l.p.id}">${esc(l.p.nombre)}</button>`).join('')}</div>` : ''}</div>`;
+    $('rcResumen').querySelectorAll('[data-ie]').forEach(b => b.onclick = async () => {
+      b.disabled = true; const r = await guardarLlevaIeps([b.dataset.ie], true);
+      if (!r.ok) { msg('rcMsg', textoError(r)); b.disabled = false; return; }
+      resumen(); });
   };
   const armar = () => {
     const tipo = $('rcTipo').value;
     $('rcIepsCaja').classList.toggle('oculto', tipo !== 'compra');
-    cap = capturaRenglones($('rcCaptura'), { productos: d.productos, rotos: tipo === 'compra', costo: tipo === 'compra', existencia: ex, altaRapida: true, alCambiar: resumen });
+    cap = capturaRenglones($('rcCaptura'), { productos: d.productos, rotos: tipo === 'compra', costo: tipo === 'compra', existencia: ex, altaRapida: true, alCambiar: resumen, costoDe });
     resumen();
     pendientes();
   };
   $('rcIeps').oninput = resumen;
+  $('rcIncl').onchange = () => { $('rcIeps').disabled = $('rcIncl').checked; if ($('rcIncl').checked) $('rcIeps').value = ''; cap.recostear(); resumen(); };
   const pendientes = async () => {
     if ($('rcTipo').value !== 'reposicion') { $('rcPend').innerHTML = ''; return; }
     const r = await rpc('reposiciones_pendientes', { p_tienda: I.tienda, p_turno: null });
@@ -4602,8 +4661,10 @@ async function nuevaRecepcion(mensaje) {
     const tipo = $('rcTipo').value, x = conIeps(cap.lineas()), ls = x.lineas;
     if (!proveedorElegido('rcProv')) { msg('rcMsg', $('rcProv').value === OTRO_PROV ? 'Escribe el nombre del proveedor nuevo.' : MENSAJES.falta_proveedor); return; }
     if (!ls.length) { msg('rcMsg', MENSAJES.sin_productos); return; }
+    if (x.vacio && x.calc > 0) { msg('rcMsg', `Escribe el IEPS que dice el ticket (debe ser como ${dinero(x.calc)}), o marca que ya viene en el precio.`); $('rcIeps').focus(); return; }
+    if (!x.bien && !$('rcNotas').value.trim()) { msg('rcMsg', `El ticket dice ${dinero(x.ieps)} de IEPS y calculo ${dinero(x.calc)}. Corrige lo que esté mal; si de verdad es así, explica por qué en Notas y vuelve a guardar.`); $('rcNotas').focus(); return; }
     // El IEPS queda anotado en las notas de la recepción (el costo de cada producto ya lo lleva incluido)
-    const notas = [x.ieps > 0 ? `IEPS del ticket ${dinero(x.ieps)} (incluido en el costo${x.sinSabritas ? ' de todos los productos' : ' de los productos de Sabritas'})` : '', $('rcNotas').value.trim()].filter(Boolean).join(' · ');
+    const notas = [x.ieps > 0 ? `IEPS del ticket ${dinero(x.ieps)}${x.bien ? '' : `, calculado ${dinero(x.calc)}: NO CUADRA`} (8% incluido en el costo de los productos que lo llevan)` : '', $('rcNotas').value.trim()].filter(Boolean).join(' · ');
     ls.forEach(l => { l.costo = l.costo_final; });
     $('rcGuardar').disabled = true;
     const r = await rpc('registrar_recepcion', { p_tienda: I.tienda, p_proveedor: proveedorElegido('rcProv'), p_ticket: $('rcTicket').value, p_tipo: tipo,
@@ -6714,7 +6775,7 @@ Object.assign(VISTAS_VENTAS, { dvr: () => vistaDvr() });
 Object.assign(MENSAJES, { mismo_monto: 'Es el mismo monto.', pago_no_corregible: 'Ese pago ya no se puede corregir.', ya_ingresado: 'La mercancía ya se ingresó: ese pago no se puede anular.',
   sin_diferencia_pendiente: 'Esa diferencia ya estaba resuelta.', falta_nota: 'Escribe cómo se arregló.', pago_no_encontrado: 'Ese pago ya no existe.' });
 const PG = { todas: false };
-const MOTIVO_PG = { falto_producto: 'Faltó producto', roto: 'Llegó roto', precio_distinto: 'Cobró otro precio', pago_parcial: 'Se pagó una parte', otro: 'Otra cosa' };
+const MOTIVO_PG = { falto_producto: 'Faltó producto', roto: 'Llegó roto', precio_distinto: 'Cobró otro precio', pago_parcial: 'Se pagó una parte', ieps: 'El ticket cobra otro IEPS', otro: 'Otra cosa' };
 const ESTADO_PG = { pendiente: ['no', 'SIN INGRESAR'], conciliado: ['si', 'CUADRÓ'], con_diferencia: ['no', 'CON DIFERENCIA'], anulado: ['gris', 'ANULADO'] };
 async function vistaPagosProv(mensaje) {
   $('contenido').innerHTML = '<h2>Pagos a proveedor por ingresar</h2><p class="suave">Cargando…</p>';
@@ -6727,6 +6788,7 @@ async function vistaPagosProv(mensaje) {
     const l = [];
     if (Math.abs(Number(x.dif_dinero || 0)) > 1) l.push(`Se pagó ${Number(x.dif_dinero) > 0 ? 'de más' : 'de menos'} <b>${dinero(Math.abs(x.dif_dinero))}</b>.`);
     if (Math.abs(Number(x.dif_captura || 0)) > 1) l.push(`Lo capturado no suma el ticket: diferencia de <b>${dinero(Math.abs(x.dif_captura))}</b>.`);
+    if (Math.abs(Number(x.dif_ieps || 0)) > 1) l.push(`El ticket dice <b>${dinero(x.ieps)}</b> de IEPS y el 8% da <b>${dinero(Number(x.ieps) - Number(x.dif_ieps))}</b>.`);
     (x.renglones || []).forEach(p => { const f = Number(p.ticket ?? 0) - Number(p.piezas) - Number(p.rotos);
       if (f) l.push(`${esc(p.producto)}: ${f > 0 ? 'faltaron' : 'llegaron de más'} <b>${entero(Math.abs(f))}</b>.`); if (Number(p.rotos)) l.push(`${esc(p.producto)}: <b>${entero(p.rotos)}</b> ${pl(p.rotos, 'rota', 'rotas')} (queda por reponer).`); });
     if (x.motivo) l.push(`Dijo el cajero: ${esc(MOTIVO_PG[x.motivo] || x.motivo)}${x.nota ? ' — ' + esc(x.nota) : ''}.`);

@@ -1172,6 +1172,12 @@ async function leerCatalogo() {
       const m = new Map(cs.map(x => [x.id, x.categoria]));
       prods.forEach(p => { if (m.has(p.id)) p.categoria = m.get(p.id); });
     } catch (e) {}   // sin el paso 40: el IEPS se reparte entre todos
+    // Paso 87: productos que llevan IEPS de 8% (para calcularlo al ingresar la mercancía)
+    try {
+      const li = await leer('productos', 'id', q => q.eq('activo', true).eq('lleva_ieps', true));
+      const s = new Set(li.map(x => x.id));
+      prods.forEach(p => { p.lleva_ieps = s.has(p.id); });
+    } catch (e) {}   // sin el paso 87: se toma el departamento Sabritas (llevaIeps)
     // Paso 64: productos que se pueden dar con Premio Modelo (cupón de puntos de Grupo Modelo)
     try {
       const cm = await leer('productos', 'id', q => q.eq('activo', true).eq('canje_modelo', true));
@@ -4253,6 +4259,16 @@ async function abrirMercancia() {
   setTimeout(() => { const b = $('modal').querySelector('[data-pago],[data-rec]'); if (b) b.focus(); }, 40);
 }
 
+// Paso 87: IEPS de 8% por producto. La nube (ingresar_compra) hace la MISMA cuenta: si se cambia una, cambiar la otra.
+// lineas: [{ importe, lleva }]. Si el IEPS del ticket es el 8% de TODO, todos lo llevan aunque a uno le falte la marca en el catálogo.
+const IEPS_TASA = 0.08;
+const llevaIeps = p => !!p && (p.lleva_ieps ?? String(p.categoria || '').trim().toUpperCase() === 'SABRITAS');
+function cuentaIeps(lineas, delTicket) {
+  const t = f => lineas.filter(f).reduce((s, l) => s + l.importe, 0) * IEPS_TASA, marcados = t(l => l.lleva), todo = t(() => true);
+  const todos = delTicket > 0 && Math.abs(delTicket - marcados) > 1.000001 && Math.abs(delTicket - todo) <= 1.000001, calc = r2(todos ? todo : marcados);
+  return { calc, todos, dif: r2(delTicket - calc), bien: Math.abs(delTicket - calc) <= 1.000001 };
+}
+
 // ---------- Ingresar la mercancía de un pago ----------
 async function abrirIngresoPago(pago) {
   let d = leerIngresos().find(x => x.id === pago.id && x.tipo === 'pago');
@@ -4265,16 +4281,18 @@ async function abrirIngresoPago(pago) {
   let hecho = false, cambiado = false;
   const ls = d.lineas, tk = l => num(l.tk), llego = l => l.ok === '' || l.ok == null ? Math.max(0, tk(l) - num(l.ro)) : num(l.ok), pagado = Number(pago.monto);
   const suma = () => r2(ls.reduce((s, l) => s + tk(l) * num(l.costo), 0) + num(d.ieps));
+  const lleva = l => l.nuevo ? !!(l.nuevo.ieps ?? l.nuevo.sabritas) : llevaIeps(S.porId.get(l.pid)), sinIeps = () => String(d.ieps ?? '').trim() === '';
+  const ieps = () => cuentaIeps(ls.map(l => ({ importe: tk(l) * num(l.costo), lleva: lleva(l) })), num(d.ieps));
   const guardar = () => { cambiado = true; if (ls.length || d.total || d.ieps) { if (!guardarIngreso(d)) msg('ipMsg', '⚠️ No se está pudiendo guardar en esta computadora: termina el ingreso antes de cerrar esta ventana.'); } };
   abrirModal(`<h2>📦 Ingresar mercancía · ${esc(pago.proveedor)}</h2>
     <div class="msg aviso" style="font-weight:400">Pago ${pago.folio} · ${fechaHora(pago.fecha)} · se pagaron <b>${dinero(pagado)}</b></div>
     <div class="fila"><div><label>Número de ticket</label><input id="ipTicket" value="${esc(d.ticket || '')}" autocomplete="off" placeholder="S/N si no trae"></div>
-      <div><label>IEPS <span class="suave">(si viene aparte)</span></label><input id="ipIeps" inputmode="decimal" value="${esc(d.ieps || '')}" placeholder="0"></div>
+      <div><label>IEPS que dice el ticket <span class="suave">(0 si no trae)</span></label><input id="ipIeps" inputmode="decimal" value="${esc(d.ieps ?? '')}" placeholder="$"></div>
       <div><label>Total que dice el ticket</label><input id="ipTotal" inputmode="decimal" value="${esc(d.total || '')}" placeholder="$"></div></div>
     <label>Escanea cada producto (o escribe parte del nombre)</label>
     <div style="position:relative"><input id="ipScan" placeholder="Código de barras y Enter" autocomplete="off"><div id="ipLista" class="oculto" style="${LISTA_BUSCADOR}"></div></div>
     <div id="ipNuevo"></div>
-    <table style="margin-top:6px"><thead><tr><th>Producto</th><th>Dice el ticket</th><th>Llegaron bien</th><th>Rotas</th><th>Costo por pieza</th><th class="num">Importe</th><th></th></tr></thead><tbody id="ipFilas"></tbody></table>
+    <table style="margin-top:6px"><thead><tr><th>Producto</th><th>Dice el ticket</th><th>Llegaron bien</th><th>Rotas</th><th>Costo del ticket (sin IEPS)</th><th class="num">Importe</th><th></th></tr></thead><tbody id="ipFilas"></tbody></table>
     <div id="ipCuadra" style="margin-top:8px"></div><div id="ipDif"></div><div id="ipMsg"></div>
     <div class="pie"><button class="sec" id="ipBorrar" style="margin-right:auto">Borrar lo capturado</button>
       <button class="sec" onclick="cerrarModal()">⏸️ Dejar a medias y cobrar <kbd>F5</kbd></button><button class="verde" id="ipOk">Ingresar al inventario</button></div>`,
@@ -4286,11 +4304,17 @@ async function abrirIngresoPago(pago) {
     const t = r2(num(d.total)), s = suma(), falta = [];
     if (t > 0 && Math.abs(pagado - t) > 1) falta.push(`Se pagaron ${dinero(pagado)} y el ticket dice ${dinero(t)}: ${pagado > t ? 'se pagó de más' : 'se pagó de menos'} ${dinero(Math.abs(pagado - t))}.`);
     if (t > 0 && ls.length && Math.abs(s - t) > 1) falta.push(s < t ? `Faltan ${dinero(t - s)} por capturar.` : `Lo capturado pasa del ticket por ${dinero(s - t)}.`);
-    $('ipCuadra').innerHTML = `<div class="conteo-total">Capturado: ${dinero(s)}${t > 0 ? ` de ${dinero(t)}` : ''}</div>` + (falta.length ? `<div class="msg aviso" style="font-weight:400">${falta.join('<br>')}</div>`
+    // IEPS: 8% de cada producto que lo lleva, contra el que dice el ticket
+    const x = ieps(), it = num(d.ieps), hayIeps = it > 0 || (sinIeps() && x.calc > 0);
+    $('ipFilas').querySelectorAll('[data-ieps]').forEach(e => { const l = ls[+e.dataset.ieps], c = num(l.costo);
+      e.textContent = c > 0 && hayIeps && (lleva(l) || x.todos) ? `con IEPS 8%: ${dinero(c * (1 + IEPS_TASA))}` : ''; });
+    if (sinIeps() && x.calc > 0) falta.push(`Falta el IEPS del ticket: debe ser como ${dinero(x.calc)}. Si el ticket no lo trae aparte, escribe 0.`);
+    else if (it > 0 && ls.length && !x.bien) falta.push(`El ticket dice ${dinero(it)} de IEPS y calculo ${dinero(x.calc)} (8%). Revisa las piezas, los costos y el IEPS.`);
+    $('ipCuadra').innerHTML = `<div class="conteo-total">Capturado: ${dinero(s)}${t > 0 ? ` de ${dinero(t)}` : ''}</div>` + (it > 0 && x.bien ? `<div class="suave">IEPS: ${dinero(it)} ✔ es el 8%</div>` : '') + (falta.length ? `<div class="msg aviso" style="font-weight:400">${falta.join('<br>')}</div>`
       : t > 0 && ls.length ? '<div class="msg ok">✔ Cuadra con lo que se pagó.</div>' : '');
   };
   const pintar = () => {
-    $('ipFilas').innerHTML = ls.map((l, i) => `<tr data-i="${i}"><td><b>${esc(l.nombre)}</b>${l.nuevo ? '<br><small style="color:var(--ambar)">🆕 Sin registrar: queda pendiente de alta</small>' : ''}</td>
+    $('ipFilas').innerHTML = ls.map((l, i) => `<tr data-i="${i}"><td><b>${esc(l.nombre)}</b>${l.nuevo ? '<br><small style="color:var(--ambar)">🆕 Sin registrar: queda pendiente de alta</small>' : ''}<br><small class="suave" data-ieps="${i}"></small></td>
       <td><input data-k="tk" value="${esc(l.tk)}" inputmode="numeric" style="width:70px"></td><td><input data-k="ok" value="${esc(l.ok ?? '')}" placeholder="${llego(l)}" inputmode="numeric" style="width:70px"></td>
       <td><input data-k="ro" value="${esc(l.ro ?? '')}" placeholder="0" inputmode="numeric" style="width:60px"></td><td><input data-k="costo" value="${esc(l.costo ?? '')}" placeholder="$" inputmode="decimal" style="width:90px"></td>
       <td class="num" data-imp>${dinero(tk(l) * num(l.costo))}</td><td><button class="quitar" data-q title="Quitar">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="suave">Escanea lo que dice el ticket.</td></tr>';
@@ -4314,12 +4338,12 @@ async function abrirIngresoPago(pago) {
     const sab = /SABRI/i.test(pago.proveedor);
     $('ipNuevo').innerHTML = `<div class="msg aviso" style="font-weight:400"><b>⚠️ ${esc(codigo)} no está registrado.</b> Escríbelo como viene en el ticket: entra al inventario y queda pendiente de alta.
       <div class="fila" style="margin-top:8px"><div style="flex:2"><label>Nombre</label><input id="ipnNombre" autocomplete="off" value="${/^\d+$/.test(codigo) ? '' : esc(codigo)}"></div>
-      <div><label>Departamento</label><select id="ipnDep"><option value="1" ${sab ? 'selected' : ''}>Sabritas (paga IEPS)</option><option value="0" ${sab ? '' : 'selected'}>Otro</option></select></div></div>
+      <div><label>¿Qué es?</label><select id="ipnDep"><option value="1" ${sab ? 'selected' : ''}>Botana (Sabritas, Barcel…): lleva IEPS</option><option value="2">Dulce, chocolate o galleta: lleva IEPS</option><option value="0" ${sab ? '' : 'selected'}>Otro: sin IEPS</option></select></div></div>
       <div class="pie" style="margin-top:8px"><button class="sec" id="ipnNo">No agregar</button><button class="verde" id="ipnSi">Agregar</button></div></div>`;
     $('ipnNo').onclick = () => { $('ipNuevo').innerHTML = ''; $('ipScan').focus(); $('ipScan').select(); };
     $('ipnNombre').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('ipnSi').click(); } };
     $('ipnSi').onclick = () => { const n = $('ipnNombre').value.trim().replace(/\s+/g, ' ').toUpperCase(); if (!n) { $('ipnNombre').focus(); return; }
-      $('ipScan').value = ''; agregar(null, { codigo: /^\S+$/.test(codigo) && /\d/.test(codigo) ? codigo : '', nombre: n, sabritas: $('ipnDep').value === '1' }); };
+      $('ipScan').value = ''; agregar(null, { codigo: /^\S+$/.test(codigo) && /\d/.test(codigo) ? codigo : '', nombre: n, sabritas: $('ipnDep').value === '1', ieps: $('ipnDep').value !== '0' }); };
     setTimeout(() => $('ipnNombre') && $('ipnNombre').focus(), 30);
   };
   buscadorProductos('ipScan', 'ipLista', { elegir: p => agregar(p), noEsta: sinRegistrar, aviso: t => msg('ipMsg', t, 'aviso') });
@@ -4332,11 +4356,12 @@ async function abrirIngresoPago(pago) {
     const c = [];
     if (Math.abs(r.dif_dinero) > 1) c.push(`Se pagaron ${dinero(r.pagado)} y el ticket dice ${dinero(r.total_ticket)}.`);
     if (Math.abs(r.dif_captura) > 1) c.push(`Lo capturado suma ${dinero(r.capturado)} y el ticket dice ${dinero(r.total_ticket)}.`);
+    if (Math.abs(r.dif_ieps || 0) > 1) c.push(`El ticket dice ${dinero(r.ieps_ticket)} de IEPS y el 8% da ${dinero(r.ieps_calculado)}.`);
     if (r.dif_piezas > 0) c.push(`${r.dif_piezas} pieza${r.dif_piezas === 1 ? '' : 's'} no coincide${r.dif_piezas === 1 ? '' : 'n'} con el ticket.`);
     sonido();
     $('ipDif').innerHTML = `<div class="msg err" style="font-weight:400"><b>No cuadra.</b> ${c.join(' ')} Revisa y corrige. Si de verdad fue así, di qué pasó (le llega un aviso al propietario):
       <div class="fila" style="margin-top:8px"><select id="ipMotivo"><option value="">— ¿Qué pasó? —</option><option value="falto_producto">Faltó producto</option><option value="roto">Llegó producto roto</option>
-        <option value="precio_distinto">Cobró otro precio</option><option value="pago_parcial">Se pagó una parte</option><option value="otro">Otra cosa</option></select><input id="ipNota" placeholder="Explica (obligatorio si es otra cosa)" value="${esc(d.nota || '')}"></div></div>`;
+        <option value="precio_distinto">Cobró otro precio</option><option value="pago_parcial">Se pagó una parte</option>${Math.abs(r.dif_ieps || 0) > 1 ? '<option value="ieps">El ticket cobra otro IEPS</option>' : ''}<option value="otro">Otra cosa</option></select><input id="ipNota" placeholder="Explica (obligatorio si es otra cosa)" value="${esc(d.nota || '')}"></div></div>`;
     $('ipMotivo').value = d.motivo || ''; $('ipMotivo').onchange = () => { d.motivo = $('ipMotivo').value; guardar(); }; $('ipNota').oninput = () => { d.nota = $('ipNota').value; guardar(); };
     $('ipMotivo').focus();
   };
@@ -4348,6 +4373,7 @@ async function abrirIngresoPago(pago) {
     const caro = ls.findIndex(l => !(num(l.costo) > 0) || num(l.costo) > LIMITE_PAGO);
     if (mal >= 0 || caro >= 0) { const i = mal >= 0 ? mal : caro; msg('ipMsg', `${ls[i].nombre}: ${mal >= 0 ? MENSAJES.cantidad_no_valida : MENSAJES.falta_costo}`); $('ipFilas').querySelector(`tr[data-i="${i}"] [data-k="${mal >= 0 ? 'tk' : 'costo'}"]`).focus(); return; }
     if (!(num(d.total) > 0) || num(d.total) > LIMITE_PAGO) { msg('ipMsg', MENSAJES.falta_total_ticket); $('ipTotal').focus(); return; }
+    if (sinIeps() && ieps().calc > 0) { msg('ipMsg', `Escribe el IEPS que dice el ticket (debe ser como ${dinero(ieps().calc)}). Si no lo trae aparte, escribe 0.`); $('ipIeps').focus(); return; }
     if ($('ipMotivo') && $('ipMotivo').value === 'otro' && !(d.nota || '').trim()) { msg('ipMsg', MENSAJES.falta_nota); $('ipNota').focus(); return; }
     const sinRed = () => msg('ipMsg', '📡 Sin internet no se puede terminar, pero todo lo capturado queda guardado. Déjalo a medias y termínalo cuando regrese.', 'aviso');
     if (RED.sin && !MODO_DUENO) { sinRed(); return; }

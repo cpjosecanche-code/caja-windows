@@ -422,3 +422,9 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Pruebas finales de la 1.18.0 (23 dic, madrugada) con los pasos 84, 85 y 86 instalados juntos (dos veces) en copias locales: todas bien. `pruebas/base_igual.py` (nueva): 12 turnos con las mismas
   operaciones de una caja vieja contra la base de hoy y la nueva = 4,461 respuestas y renglones idénticos (la 1.17.0 puede seguir trabajando con la base nueva). `creditos.py` se puso al día
   (los créditos salen en la campana, ya no en el Inicio). `paquete_d.py` termina con código 1 desde antes: su nube simulada no trae `resumen_ejecutivo`; sus 30 revisiones pasan.
+- También en la 1.18.0 (24 dic, paso 87 en Supabase, SIN instalar; orden: 84, 85, 86, 87): IEPS DE 8% POR PRODUCTO (idea del propietario; antes se prorrateaba entre lo de Sabritas y en
+  un ticket mezclado cargaba de más: La Lupita 11 dic, 23.5%). `productos.lleva_ieps` (casilla en Catálogo y alta rápida, botones para varios a la vez; arranca marcado el departamento Sabritas
+  menos Maruchan/Nissin; trigger `marcar_ieps` para lo nuevo). Costo = ticket x 1.08 solo si el ticket trae el IEPS aparte. `cuentaIeps` (caja y panel) = la cuenta de `ingresar_compra`: si se
+  cambia una, cambiar las otras (y `tasa_ieps()` / `IEPS_TASA`). Hasta $1 es redondeo; más pide motivo 'ieps' (`compras_proveedor.dif_ieps`) y avisa. Si el IEPS del ticket es el 8% de TODO, todos
+  lo llevan aunque falte una marca. Caja: hay que escribir el IEPS (0 = no lo trae aparte). Panel → Recepción: propone el costo del catálogo SIN el 8%, y deja marcar ahí mismo; si no cuadra pide Notas.
+  Pruebas: `pruebas/ieps_producto.py` 42/42 (tickets reales; Postgres local 't' con pasos 84 y 87) y `pago_e_ingreso.py` 60/60. FALTA repetir las pruebas con 84, 85, 86 y 87 juntos antes de publicar.
