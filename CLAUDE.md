@@ -427,4 +427,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   menos Maruchan/Nissin; trigger `marcar_ieps` para lo nuevo). Costo = ticket x 1.08 solo si el ticket trae el IEPS aparte. `cuentaIeps` (caja y panel) = la cuenta de `ingresar_compra`: si se
   cambia una, cambiar las otras (y `tasa_ieps()` / `IEPS_TASA`). Hasta $1 es redondeo; más pide motivo 'ieps' (`compras_proveedor.dif_ieps`) y avisa. Si el IEPS del ticket es el 8% de TODO, todos
   lo llevan aunque falte una marca. Caja: hay que escribir el IEPS (0 = no lo trae aparte). Panel → Recepción: propone el costo del catálogo SIN el 8%, y deja marcar ahí mismo; si no cuadra pide Notas.
-  Pruebas: `pruebas/ieps_producto.py` 42/42 (tickets reales; Postgres local 't' con pasos 84 y 87) y `pago_e_ingreso.py` 60/60. FALTA repetir las pruebas con 84, 85, 86 y 87 juntos antes de publicar.
+  Pruebas: `pruebas/ieps_producto.py` 42/42 (tickets reales; Postgres local 't' con pasos 84 y 87) y `pago_e_ingreso.py` 60/60. Hecho el 24 dic (ver abajo).
+- Pruebas finales de la 1.18.0 (24 dic) con los pasos 84, 85, 86 y 87 instalados juntos (dos veces) en copias locales con las 294 funciones iguales a la real: ieps_producto 42/42, pago_e_ingreso 60/60,
+  grupos_sabores 48/48, grupos_panel 28/28, camaras_dvr 28/28, creditos 48/48, base_igual 4,180 comparaciones y 0 distintas, y las de siempre. `segundo_clic.js` se atora en ese equipo también con la 1.17.0
+  publicada (no es del cambio). grupos_* piden una base SIN catálogo (BASE=…/ts); creditos y camaras_dvr piden tiendas 1 y 2, cajas 1 y 3 y un dueño.
