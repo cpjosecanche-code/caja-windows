@@ -429,6 +429,25 @@
   <label>Contraseña</label><input id="lgPass" type="password" autocomplete="current-password">
   <div id="lgMsg"></div>
   <button id="btnEntrar" style="width:100%;margin-top:14px">Entrar</button>
+  <button class="sec" id="btnOlvide" style="width:100%;margin-top:10px">¿Olvidaste tu contraseña?</button>
+</div>
+<!-- 25 dic: recuperar la contraseña con un código que llega al correo (sin link: el link abriría Chrome y no la app) -->
+<div id="vRecuperar" class="tarjeta login oculto">
+  <h3>Recuperar contraseña</h3>
+  <div id="rcp1">
+    <p class="suave">Escribe el correo con el que entras al panel. Te mandamos un código.</p>
+    <label>Correo</label><input id="rcpCorreo" type="email" autocomplete="username">
+  </div>
+  <div id="rcp2" class="oculto">
+    <p class="suave" id="rcpTexto"></p>
+    <label>Código del correo</label><input id="rcpCodigo" type="text" inputmode="numeric" maxlength="12" autocomplete="one-time-code" data-sin-auto="1">
+    <label>Contraseña nueva (mínimo 10 caracteres)</label><input id="rcpNueva" type="password" autocomplete="new-password" data-sin-auto="1">
+    <label>Repite la contraseña nueva</label><input id="rcpNueva2" type="password" autocomplete="new-password" data-sin-auto="1">
+  </div>
+  <div id="rcpMsg"></div>
+  <button id="rcpOk" style="width:100%;margin-top:14px">Mandar código</button>
+  <button class="sec oculto" id="rcpOtro" style="width:100%;margin-top:10px">Mandar otro código</button>
+  <button class="sec" id="rcpVolver" style="width:100%;margin-top:10px">Regresar</button>
 </div>
 
 <section id="avisosPanel" class="oculto" aria-label="Avisos"></section>
@@ -543,6 +562,7 @@ const MENU = [
     { id: 'maximos', nombre: 'Máximos de efectivo', estado: 'listo', permiso: 'empresa' },
     { id: 'dvr', nombre: 'Cámaras (DVR)', estado: 'listo', permiso: 'empresa', soloDueno: true },
     { id: 'usuarios', nombre: 'Usuarios y permisos', estado: 'listo', permiso: 'usuarios' },
+    { id: 'contrasena', nombre: 'Mi contraseña', estado: 'listo', permiso: null },
     { id: 'nomina', nombre: 'Asistencia y nómina', estado: 'listo', permiso: 'empresa' },
     { id: 'correo', nombre: 'Resumen por correo', estado: 'listo', permiso: 'empresa' },
     { id: 'respaldos', nombre: 'Respaldos', estado: 'listo', permiso: 'empresa' } ] }
@@ -593,6 +613,7 @@ const ICONOS = {
   maximos: '<rect x="2" y="7" width="20" height="12" rx="2"/><circle cx="12" cy="13" r="2.5"/><path d="M6 3h12"/><path d="M12 3v4"/>',
   proveedores: '<path d="M1 5h13v11H1z"/><path d="M14 9h5l3 3v4h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  contrasena: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2"/>',
   respaldos: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>',
   nomina: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -603,7 +624,7 @@ const icono = k => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curr
 const S = { yo: null, permisos: [], datos: null, vista: 'inicio' };
 const puedo = p => S.permisos.includes(p);
 // Paso 65: algunas pantallas son solo del propietario aunque otro puesto tenga el permiso
-const veo = i => puedo(i.permiso) && (!i.soloDueno || (S.yo && S.yo.rol === 'dueno'));
+const veo = i => (!i.permiso || puedo(i.permiso)) && (!i.soloDueno || (S.yo && S.yo.rol === 'dueno'));
 function guardarAvisos(pe) {
   pe = pe || {};
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
@@ -689,7 +710,7 @@ async function iniciar() {
     const { data } = await sb.auth.getSession();
     if (data && data.session) await entrarAlPanel(false);
     else if (sesionGuardada()) mostrarReintentar();   // no se pudo renovar por falta de internet, pero la sesión sigue aquí
-    else mostrarLogin();
+    else { mostrarLogin(); if (rcpGuardado()) mostrarRecuperar(); }   // fue por el código a su correo y Android cerró la app
   } catch (e) { console.error('iniciar', e); if (sesionGuardada()) mostrarReintentar(); else mostrarLogin(); }
 }
 // Si la nube ya no reconoce la sesión, supabase la borra sola de aquí; si solo falló el internet, la deja
@@ -707,7 +728,7 @@ $('btnOtraCuenta').onclick = async () => {
   mostrarLogin();
 };
 function mostrarLogin() {
-  $('vAbriendo').classList.add('oculto');
+  $('vAbriendo').classList.add('oculto'); $('vRecuperar').classList.add('oculto');
   $('vLogin').classList.remove('oculto'); $('vApp').classList.add('oculto');
   $('btnSalir').classList.add('oculto'); $('quien').textContent = '';
   $('btnMenu').classList.add('oculto'); $('btnAvisos').classList.add('oculto'); document.body.classList.remove('dentro'); $('menu').classList.remove('abierto'); cerrarAvisos();
@@ -717,10 +738,142 @@ $('btnEntrar').onclick = async () => {
   msg('lgMsg', '');
   const { error } = await sb.auth.signInWithPassword({ email: $('lgCorreo').value.trim(), password: $('lgPass').value });
   $('lgPass').value = '';
-  if (error) { msg('lgMsg', 'Correo o contraseña incorrectos.'); return; }
+  if (error) { msg('lgMsg', errorContrasena(error, 'Correo o contraseña incorrectos.')); return; }
   await entrarAlPanel(true);
 };
 $('lgPass').onkeydown = e => { if (e.key === 'Enter') $('btnEntrar').click(); };
+// ---------- 25 dic: recuperar y cambiar la contraseña ----------
+// Todo se hace con una sesión aparte que no se guarda (clienteTemporal): si se deja a medias, nadie queda dentro del panel.
+const LARGO_CONTRASENA = 10;
+const clienteTemporal = () => supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'panel-contrasena' } });
+function errorContrasena(e, otro) {
+  const c = (e && e.code) || '', st = e && e.status;
+  if (/rate_limit|over_/.test(c) || st === 429) return 'Se pidió demasiadas veces. Espera un rato y vuelve a intentar.';
+  if (e && (e.name === 'AuthRetryableFetchError' || st === 0 || st >= 500)) return 'No se pudo conectar. Revisa el internet y vuelve a intentar.';
+  if (c === 'same_password') return 'La contraseña nueva debe ser distinta de la que tenías.';
+  if (c === 'weak_password') return 'Esa contraseña es muy fácil de adivinar o ya apareció en filtraciones. Elige otra.';
+  return otro;
+}
+function revisarNueva(a, b, correo) {
+  if (a.length < LARGO_CONTRASENA) return `La contraseña nueva debe tener al menos ${LARGO_CONTRASENA} caracteres.`;
+  if (new TextEncoder().encode(a).length > 72) return 'La contraseña nueva es demasiado larga.';
+  if (new Set(a).size < 5) return 'Esa contraseña es muy fácil de adivinar. Usa más letras o números distintos.';
+  const n = String(correo || '').split('@')[0].toLowerCase();
+  if (n.length > 3 && a.toLowerCase().includes(n)) return 'La contraseña no debe llevar tu correo.';
+  if (a !== b) return 'Las dos contraseñas nuevas no son iguales.';
+  return '';
+}
+// Cambia la contraseña, cierra TODAS las sesiones de esa cuenta y entra aquí con la nueva
+async function ponerContrasena(tmp, correo, nueva, actual) {
+  const { error } = await tmp.auth.updateUser(actual ? { password: nueva, current_password: actual } : { password: nueva });
+  if (error) return { ok: false, texto: errorContrasena(error, 'No se pudo cambiar la contraseña. Vuelve a intentar.') };
+  let cerradas = false;
+  try { cerradas = !(await tmp.auth.signOut({ scope: 'global' })).error; } catch (e) {}
+  let dentro = false;
+  try { dentro = !(await sb.auth.signInWithPassword({ email: correo, password: nueva })).error; } catch (e) {}
+  return { ok: true, cerradas, dentro };
+}
+const RCP = { t: null };
+function rcpGuardado() {
+  try { const g = JSON.parse(localStorage.getItem('panel-recuperar')); return g && Date.now() - g.cuando < 3600e3 ? g : null; } catch (e) { return null; }
+}
+const rcpOlvidar = () => { try { localStorage.removeItem('panel-recuperar'); } catch (e) {} };
+function mostrarRecuperar() {
+  const g = rcpGuardado();
+  $('vLogin').classList.add('oculto'); $('vRecuperar').classList.remove('oculto'); msg('rcpMsg', '');
+  $('rcp1').classList.toggle('oculto', !!g); $('rcp2').classList.toggle('oculto', !g); $('rcpOtro').classList.toggle('oculto', !g);
+  $('rcpOk').textContent = g ? 'Cambiar contraseña' : 'Mandar código';
+  if (g) $('rcpTexto').textContent = `Si ${g.correo} tiene cuenta, en unos minutos le llega un código. Revisa también Spam. Usa el del último correo.`;
+  else $('rcpCorreo').value = $('lgCorreo').value.trim();
+  ['rcpCodigo', 'rcpNueva', 'rcpNueva2'].forEach(i => { $(i).value = ''; });
+  clearInterval(RCP.t);
+  const espera = () => { const f = g ? Math.ceil((g.cuando + 60e3 - Date.now()) / 1000) : 0; $('rcpOtro').disabled = f > 0;
+    $('rcpOtro').textContent = f > 0 ? `Mandar otro código (en ${f} s)` : 'Mandar otro código'; if (f <= 0) clearInterval(RCP.t); };
+  RCP.t = setInterval(espera, 1000); espera();
+  setTimeout(() => $(g ? 'rcpCodigo' : 'rcpCorreo').focus(), 50);
+}
+async function pedirCodigo(correo) {
+  $('rcpOk').disabled = $('rcpOtro').disabled = true;
+  try {
+    const { error } = await clienteTemporal().auth.resetPasswordForEmail(correo);
+    if (error) { msg('rcpMsg', errorContrasena(error, 'No se pudo mandar el código. Revisa el correo y vuelve a intentar.')); return; }
+    try { localStorage.setItem('panel-recuperar', JSON.stringify({ correo, cuando: Date.now() })); } catch (e) {}
+    mostrarRecuperar();
+  } finally { $('rcpOk').disabled = false; if (!rcpGuardado()) $('rcpOtro').disabled = false; }
+}
+$('btnOlvide').onclick = () => { msg('lgMsg', ''); mostrarRecuperar(); };
+$('rcpVolver').onclick = () => { if (RCP.tmp) { RCP.tmp.auth.signOut({ scope: 'local' }).catch(() => {}); RCP.tmp = null; } rcpOlvidar(); clearInterval(RCP.t); mostrarLogin(); };
+$('rcpOtro').onclick = () => { const g = rcpGuardado(); if (g) pedirCodigo(g.correo); else { rcpOlvidar(); mostrarRecuperar(); } };
+$('rcpOk').onclick = async () => {
+  msg('rcpMsg', '');
+  if (!$('rcp1').classList.contains('oculto')) {
+    const c = $('rcpCorreo').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) { msg('rcpMsg', 'Escribe tu correo completo.'); return; }
+    if (c.split('@')[0].includes('+caja')) { msg('rcpMsg', 'Las cuentas de caja no se recuperan aquí.'); return; }
+    await pedirCodigo(c); return;
+  }
+  const g = rcpGuardado();
+  if (!g) { rcpOlvidar(); mostrarRecuperar(); msg('rcpMsg', 'Pasó más de una hora: pide otro código.'); return; }
+  const cod = $('rcpCodigo').value.replace(/\D/g, ''), n1 = $('rcpNueva').value;
+  if (cod.length < 6) { msg('rcpMsg', 'Escribe el código completo que llegó a tu correo.'); return; }
+  const mal = revisarNueva(n1, $('rcpNueva2').value, g.correo);
+  if (mal) { msg('rcpMsg', mal); return; }
+  $('rcpOk').disabled = true;
+  try {
+    // El código sirve una sola vez: si ya se aceptó y falló lo demás (contraseña repetida, internet), se sigue con esa misma sesión
+    if (!RCP.tmp || RCP.correo !== g.correo) {
+      const tmp = clienteTemporal();
+      const { error } = await tmp.auth.verifyOtp({ email: g.correo, token: cod, type: 'recovery' });
+      if (error) { msg('rcpMsg', errorContrasena(error, 'El código no es correcto o ya venció. Revisa el último correo o pide otro.')); return; }
+      RCP.tmp = tmp; RCP.correo = g.correo;
+    }
+    const { data: pm, error: ep } = await RCP.tmp.rpc('mis_permisos');
+    if (ep) { msg('rcpMsg', 'No se pudo conectar. Vuelve a tocar Cambiar contraseña.'); return; }
+    if (!pm || pm.ok === false || !pm.rol) {
+      try { await RCP.tmp.auth.signOut({ scope: 'local' }); } catch (e) {}
+      RCP.tmp = null; rcpOlvidar(); mostrarLogin(); msg('lgMsg', 'Esa cuenta no es de una persona del negocio. No se cambió nada.'); return;
+    }
+    const r = await ponerContrasena(RCP.tmp, g.correo, n1);
+    if (!r.ok) { msg('rcpMsg', r.texto); return; }
+    RCP.tmp = null; rcpOlvidar(); clearInterval(RCP.t); $('rcpNueva').value = $('rcpNueva2').value = $('rcpCodigo').value = '';
+    mostrarLogin();
+    if (r.dentro) await entrarAlPanel(true); else msg('lgMsg', 'Tu contraseña ya cambió. Entra con la nueva.', 'ok');
+  } finally { $('rcpOk').disabled = false; }
+};
+$('rcpNueva2').onkeydown = $('rcpCorreo').onkeydown = e => { if (e.key === 'Enter') $('rcpOk').click(); };
+function vistaContrasena(mensaje) {
+  $('contenido').innerHTML = `<h2>Mi contraseña</h2>
+    <p class="suave">Es la contraseña con la que entras al panel. Al cambiarla se cierra tu cuenta en los demás celulares y computadoras.</p>
+    <div class="tarjeta" style="max-width:460px">
+      <label>Contraseña actual</label><input id="ccActual" type="password" autocomplete="current-password" data-sin-auto="1">
+      <label>Contraseña nueva (mínimo ${LARGO_CONTRASENA} caracteres)</label><input id="ccNueva" type="password" autocomplete="new-password" data-sin-auto="1">
+      <label>Repite la contraseña nueva</label><input id="ccNueva2" type="password" autocomplete="new-password" data-sin-auto="1">
+      <div id="ccMsg"></div>
+      <button id="ccOk" style="margin-top:14px">Cambiar contraseña</button>
+      <p class="suave" style="margin-top:14px">Usa una que no tengas en otra página, como tu correo o Supabase. Si no recuerdas la actual, toca Salir y luego "¿Olvidaste tu contraseña?".</p>
+    </div>`;
+  if (mensaje) msg('ccMsg', mensaje, 'ok');
+  $('ccOk').onclick = async () => {
+    msg('ccMsg', '');
+    const actual = $('ccActual').value, n1 = $('ccNueva').value, b = $('ccOk');
+    if (!actual) { msg('ccMsg', 'Escribe tu contraseña actual.'); return; }
+    b.disabled = true;
+    try {
+      const { data } = await sb.auth.getSession();
+      const correo = data && data.session && data.session.user && data.session.user.email;
+      if (!correo) { msg('ccMsg', 'No se pudo conectar. Revisa el internet y vuelve a intentar.'); return; }
+      const mal = revisarNueva(n1, $('ccNueva2').value, correo) || (n1 === actual ? 'La contraseña nueva debe ser distinta de la actual.' : '');
+      if (mal) { msg('ccMsg', mal); return; }
+      const tmp = clienteTemporal();
+      const { error } = await tmp.auth.signInWithPassword({ email: correo, password: actual });
+      if (error) { msg('ccMsg', errorContrasena(error, 'La contraseña actual no es correcta.')); return; }
+      const r = await ponerContrasena(tmp, correo, n1, actual);
+      if (!r.ok) { try { await tmp.auth.signOut({ scope: 'local' }); } catch (e) {} msg('ccMsg', r.texto); return; }
+      if (!r.dentro) { try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} mostrarLogin(); msg('lgMsg', 'Tu contraseña ya cambió. Entra con la nueva.', 'ok'); return; }
+      if (S.vista === 'contrasena') vistaContrasena(r.cerradas ? 'Listo: tu contraseña cambió y se cerraron tus otras sesiones.' : 'Tu contraseña cambió, pero no se pudo confirmar que se cerraran tus otras sesiones.');
+    } finally { b.disabled = false; }
+  };
+}
 $('btnSalir').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); mostrarLogin(); };   // solo aquí: el celular y otras computadoras siguen dentro
 $('btnMenu').onclick = () => {
   if (window.innerWidth <= 860) { $('menu').classList.toggle('abierto'); pintarBarraAbajo(); return; }
@@ -3556,7 +3709,7 @@ function permisosCambiados(rol) {
 
 // ---------- Bitácora ----------
 const ACCION_B = { alta: ['si', 'ALTA'], cambio: ['gris', 'CAMBIO'], baja: ['no', 'BAJA'], entrada: ['si', 'ENTRADA'],
-  entrada_fallida: ['no', 'NIP EQUIVOCADO'], cambio_nip: ['gris', 'CAMBIO DE NIP'], reimpresion: ['gris', 'REIMPRESIÓN'], importacion: ['si', 'IMPORTACIÓN'] };
+  entrada_fallida: ['no', 'NIP EQUIVOCADO'], cambio_nip: ['gris', 'CAMBIO DE NIP'], cambio_contrasena: ['gris', 'CAMBIO DE CONTRASEÑA'], reimpresion: ['gris', 'REIMPRESIÓN'], importacion: ['si', 'IMPORTACIÓN'] };
 const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Usuario', tiendas: 'Sucursal', cajas: 'Caja', departamentos: 'Departamento',
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
   turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', compras_envase: 'Compra de envase',
@@ -6347,7 +6500,7 @@ async function vistaHectos() {
   });
 }
 
-Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
+Object.assign(VISTAS_VENTAS, { estadisticas: vistaEstadisticas, clientes: () => vistaClientes(), correo: () => vistaCorreo(), catalogo: vistaCatalogo, kits: vistaKits, usuarios: vistaUsuarios, bitacora: vistaBitacora, inventarios: vistaInventarios, recepcion: vistaRecepcion, traspasos: () => vistaTraspasos(), promociones: vistaPromociones, respaldos: () => vistaRespaldos(), contrasena: () => vistaContrasena(), pedido: () => vistaPedido(), autorizaciones: () => vistaAutorizaciones(), etiquetas: () => vistaEtiquetas(), existencia: () => vistaExistencia(), cortex: () => vistaCorteX(), maximos: () => vistaMaximos(), proveedores: () => vistaProveedores(), hectos: () => vistaHectos() });
 
 // =====================================================================
 //  RECOGER RETIROS DE LA CAJA FUERTE (paso 65) — solo el propietario

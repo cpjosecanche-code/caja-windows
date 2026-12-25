@@ -51,7 +51,7 @@ const res = [], ok = (n, c, i = '') => res.push([n, !!c, String(i).slice(0, 500)
 await entrarAlPanel(true); await esp(150);
 const hoy = hoyMerida();
 // Menú
-ok('Menú: 7 grupos y 41 apartados, sin repetir', qa('#menuLista [data-grupo]').length === 7 && new Set(qa('#menuLista .lista a').map(a => a.dataset.v)).size === 41 && qa('#menuLista .lista a').length === 41, qa('#menuLista .lista a').length);
+ok('Menú: 7 grupos y 42 apartados, sin repetir', qa('#menuLista [data-grupo]').length === 7 && new Set(qa('#menuLista .lista a').map(a => a.dataset.v)).size === 42 && qa('#menuLista .lista a').length === 42, qa('#menuLista .lista a').length);
 ok('Menú: ya no están los botones de arriba ni las tarjetas "Listo"', !$('accesos') && !$('contenido').innerText.includes('Listo') && !q('.modulo'));
 const mer = () => q('[data-grupo="Mercancía"]'); ok('Menú: grupo cerrado enseña cuántos avisos tiene', mer().getAttribute('aria-expanded') === 'false' && mer().textContent.includes('1'), mer().textContent);
 mer().click(); ok('Menú: se abre y se recuerda', mer().getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('panel-grupos'))['Mercancía'] === true); mer().click();
