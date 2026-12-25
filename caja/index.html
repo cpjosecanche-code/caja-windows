@@ -1302,7 +1302,7 @@ async function crearPrimerNip(emp) {
     <div class="fila"><div><label>NIP nuevo</label><input id="pnNip" type="password" inputmode="numeric" maxlength="4"></div>
     <div><label>Repite el NIP</label><input id="pnNip2" type="password" inputmode="numeric" maxlength="4"></div></div>
     ${esAdmin
-      ? `<p class="suave" style="margin-top:12px">Para confirmar que eres tú, escribe tu correo y contraseña de Supabase (los mismos de tu usuario de propietario o encargado).</p>
+      ? `<p class="suave" style="margin-top:12px">Para confirmar que eres tú, escribe tu correo y contraseña del panel (tu usuario de propietario o encargado).</p>
          <label>Tu correo</label><input id="pnCorreo" type="email"><label>Tu contraseña</label><input id="pnPass" type="password">`
       : htmlAutorizacion('pna', 'el propietario o el encargado deben estar presentes')}
     <div id="pnMsg"></div>
