@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   apk:
+    needs: candado   # si el candado falla, no sale ninguna APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,7 +56,7 @@ jobs:
           PANEL_KEYSTORE_CLAVE: ${{ secrets.PANEL_KEYSTORE_CLAVE }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Panel-Modelorama.apk"
           rm -f "$PANEL_KEYSTORE"
           # Que la APK salga con la llave nueva (huella SHA-256 82:DD:A0:06…), no con la vieja del repo (2C:A6:C5:C3…)
@@ -89,7 +90,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - run: npm ci && npx cap sync android && cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+      - run: npm ci && npx cap sync android && cd android && chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
         working-directory: android-panel
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -101,6 +102,12 @@ jobs:
           target: google_apis
           disable-animations: true
           script: python3 pruebas/candado_android.py android-panel/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Miniaturas de las pantallas en el registro
+        if: always()
+        run: |
+          sudo apt-get install -yq imagemagick > /dev/null 2>&1 || true
+          montage candado-*.png -resize 230x -tile 6x -geometry +6+6 /tmp/m.jpg || true
+          convert /tmp/m.jpg -quality 45 /tmp/m2.jpg && echo "MINI:$(base64 -w0 /tmp/m2.jpg)" | fold -w 4000 | sed 's/^/@@/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

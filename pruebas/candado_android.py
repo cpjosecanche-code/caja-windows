@@ -40,7 +40,10 @@ pin(); ok, x = esperar(libre); rev('con el PIN del celular abre', ok, x)
 casa(); time.sleep(3); abrir(); time.sleep(2); ok, x = esperar(libre, 10); rev('salir un momento no vuelve a pedirla', ok, x)
 matar(); prefs(5000); abrir(); esperar(bloq); pin(); esperar(libre); casa(); time.sleep(8); abrir()
 ok, x = esperar(bloq); rev('pasado el tiempo fuera, se bloquea', ok, x)
-sh('input keyevent KEYCODE_BACK'); time.sleep(2); ok, x = esperar(lambda v: 'Panel bloqueado' in v, 10); rev('cancelar la huella deja la tapa', ok, x)
+for _ in range(3):   # el primer "atrás" solo cierra el teclado del PIN
+    if 'Panel bloqueado' in ver(): break
+    sh('input keyevent KEYCODE_BACK'); time.sleep(2)
+ok, x = esperar(lambda v: 'Panel bloqueado' in v, 10); rev('cancelar la huella deja la tapa', ok, x)
 sh('input keyevent KEYCODE_BACK'); time.sleep(2); x = ver(); rev('atrás no abre el panel', f'package="{P}"' not in x or bloq(x))
 abrir(); ok, x = esperar(bloq, 15); rev('al regresar sigue bloqueado', ok, x)
 if 'Panel bloqueado' not in ver(): sh('input keyevent KEYCODE_BACK'); time.sleep(2)
