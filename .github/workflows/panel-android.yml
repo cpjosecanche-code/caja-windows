@@ -3,6 +3,7 @@ name: App de Android del panel
 # Arma la APK del panel (carpeta android-panel/) cuando algo cambia ahí, o con "Run workflow".
 # La APK queda en la rama "panel-apk" (sin historial) para bajarla directo desde el celular:
 #   https://github.com/cpjosecanche-code/caja-windows/raw/panel-apk/Panel-Modelorama.apk
+# Las ramas android-* quedan aparte, en "panel-apk-prueba": solo main cambia la que se usa.
 # NO crea Releases (esos son del programa de Windows y las cajas los leen para actualizarse).
 # Firma: secretos PANEL_KEYSTORE_B64 y PANEL_KEYSTORE_CLAVE (llave de dic 2026; copia en la computadora del propietario).
 on:
@@ -54,7 +55,7 @@ jobs:
           PANEL_KEYSTORE_CLAVE: ${{ secrets.PANEL_KEYSTORE_CLAVE }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Panel-Modelorama.apk"
           rm -f "$PANEL_KEYSTORE"
           # Que la APK salga con la llave nueva (huella SHA-256 82:DD:A0:06…), no con la vieja del repo (2C:A6:C5:C3…)
@@ -65,13 +66,43 @@ jobs:
         with:
           name: Panel-Modelorama-${{ github.run_number }}
           path: Panel-Modelorama.apk
-      - name: Dejarla en la rama panel-apk (para descargarla desde el celular)
+      - name: Dejarla en la rama panel-apk o panel-apk-prueba (para descargarla desde el celular)
         working-directory: ${{ github.workspace }}
         run: |
+          RAMA=panel-apk-prueba; [ "${{ github.ref_name }}" = main ] && RAMA=panel-apk
           mkdir /tmp/apk && cp Panel-Modelorama.apk /tmp/apk/
           cd /tmp/apk
           printf 'Versión %s (rama %s, %s)\n' "${{ github.run_number }}" "${{ github.ref_name }}" "$(date -u +%Y-%m-%dT%H:%MZ)" > VERSION.txt
-          git init -q -b panel-apk
+          git init -q -b "$RAMA"
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
           git add . && git commit -qm "APK del panel ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" panel-apk
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$RAMA"
+
+  # Candado con huella en un Android de verdad (emulador): se bloquea, abre con el PIN y vuelve a bloquearse
+  candado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: npm ci && npx cap sync android && cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+        working-directory: android-panel
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python3 pruebas/candado_android.py android-panel/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candado-pantallas
+          path: candado-*.png
