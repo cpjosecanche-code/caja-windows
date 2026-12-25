@@ -35,7 +35,7 @@ async def main():
                 u = r.request.url
                 js = lambda o, s=200: r.fulfill(status=s, headers=CORS, content_type='application/json', body=json.dumps(o))
                 if u.split('#')[0].split('?')[0] == URL: return await r.fulfill(content_type='text/html', path=PANEL)
-                if 'supabase-js' in u: return await (r.fulfill(content_type='text/javascript', path=LIB) if lib else r.abort())
+                if 'supabase-js' in u: return await (r.fulfill(content_type='text/javascript', path=LIB, headers={'Access-Control-Allow-Origin': '*'}) if lib else r.abort())
                 if 'supabase.co' not in u: return await r.abort()
                 if r.request.method == 'OPTIONS': return await r.fulfill(status=200, headers=CORS)
                 if '/auth/v1/token' in u:
