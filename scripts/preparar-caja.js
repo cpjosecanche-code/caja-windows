@@ -20,7 +20,7 @@ let html = fs.readFileSync(origen, 'utf8');
 if (!html.includes('iniciar();')) falla('caja/index.html no parece la caja (no tiene iniciar();)');
 
 // 1. supabase-js dentro del programa
-const CDN = /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:[^"]*)"><\/script>/;
+const CDN = /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:[^"]*)"[^>]*><\/script>/;
 if (!CDN.test(html)) falla('no encontré el <script> de supabase-js (cdn.jsdelivr.net) en caja/index.html');
 const umd = nm('@supabase', 'supabase-js', 'dist', 'umd', 'supabase.js');
 if (!fs.existsSync(umd)) falla('no encontré ' + umd + ' (¿se corrió npm install?)');

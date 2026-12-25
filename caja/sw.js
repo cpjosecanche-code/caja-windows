@@ -2,12 +2,12 @@
 // Siempre se intenta primero internet (así los cambios llegan solos); si no hay, se usa la copia.
 // Los datos (ventas, productos, etc.) NO pasan por aquí: esos los maneja la caja.
 // También recibe las notificaciones del celular del dueño (paso 24).
-const CACHE = 'modelorama-caja-v2';
-const BASICOS = ['./', './index.html', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
+const CACHE = 'modelorama-caja-v3';
+const BASICOS = ['./', './index.html', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
-    .then(c => Promise.all(BASICOS.map(u => c.add(new Request(u, { mode: u.startsWith('http') ? 'no-cors' : 'same-origin' })).catch(() => {}))))
+    .then(c => Promise.all(BASICOS.map(u => c.add(new Request(u, { mode: u.startsWith('http') ? 'cors' : 'same-origin' })).catch(() => {}))))
     .then(() => self.skipWaiting()));
 });
 

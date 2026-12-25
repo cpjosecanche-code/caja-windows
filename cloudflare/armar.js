@@ -13,5 +13,6 @@ fs.rmSync(sitio, { recursive: true, force: true });
 fs.cpSync(origen, sitio, { recursive: true, filter: f => !SOLO_NETLIFY.includes(path.relative(origen, f)) });
 // Lo mismo que caja/netlify.toml: pedir SIEMPRE la página nueva
 fs.writeFileSync(path.join(sitio, '_headers'),
+  "/*\n  X-Frame-Options: SAMEORIGIN\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=()\n  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'\n" +
   '/*.html\n  ! Cache-Control\n  Cache-Control: no-cache, no-store, must-revalidate\n/sw.js\n  ! Cache-Control\n  Cache-Control: no-cache\n');
 console.log('Sitio armado: ' + fs.readdirSync(sitio).join(', '));

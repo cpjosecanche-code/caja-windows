@@ -10,7 +10,7 @@
 <link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <style>
   :root { --azul: #0b3d91; --azul2: #1456c4; --oro: #f2b705; --rojo: #c62828; --verde: #1b7f3b;
           --gris: #f3f4f6; --borde: #d1d5db; --texto: #111827; --suave: #6b7280; }
@@ -1409,7 +1409,7 @@ function vistaCajas() {
         <tr class="oculto" id="cta-${c.id}"><td colspan="7" style="background:var(--hover)">
           <div style="display:flex;gap:10px;align-items:center">
             <span style="white-space:nowrap">Correo de la cuenta de esta caja:</span>
-            <input value="${esc(c.correo || '')}" placeholder="tucorreo+caja1centro@gmail.com">
+            <input value="${esc(c.correo || '')}" placeholder="correo@ejemplo.com">
             <button class="chico" data-ligar="${c.id}">Ligar</button>
             ${c.correo ? `<button class="rojo chico" data-desligar="${c.id}">Quitar</button>` : ''}
           </div></td></tr>`).join('')}</tbody></table>
@@ -3454,7 +3454,7 @@ function pintarUsuarios(mensaje) {
           <span class="suave">${u.bloqueado ? 'Con esto también se desbloquea.' : 'Díselo en persona; nadie más debe saberlo.'}</span></div></td></tr>
         <tr class="oculto" id="usCor-${u.id}"><td colspan="7" style="background:var(--hover)"><div style="display:flex;gap:10px;align-items:center">
           <span style="white-space:nowrap">Correo para entrar al panel:</span>
-          <input value="${esc(u.correo || '')}" placeholder="correo@gmail.com">
+          <input value="${esc(u.correo || '')}" placeholder="correo@ejemplo.com">
           <button class="chico" data-gcor="${u.id}">Ligar</button>
           ${u.correo ? `<button class="rojo chico" data-qcor="${u.id}">Quitar</button>` : ''}</div></td></tr>`).join('')}</tbody></table>
     </div>`;
@@ -5092,7 +5092,7 @@ async function vistaCorreo(mensaje) {
             ${r.llave_guardada ? '<span class="etq si">LLAVE GUARDADA</span>' : '<span class="etq no">SIN LLAVE</span>'}</div></li>
         <li>Escribe el correo donde te llega:
           <div style="display:flex;gap:10px;align-items:center;margin:6px 0;flex-wrap:wrap">
-            <input id="coCorreo" type="email" value="${esc(r.correo || '')}" placeholder="tucorreo@gmail.com" style="max-width:320px">
+            <input id="coCorreo" type="email" value="${esc(r.correo || '')}" placeholder="correo@ejemplo.com" style="max-width:320px">
             <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="coActivo" style="width:auto" ${r.activo !== false ? 'checked' : ''}> Mandar después de cada corte</label>
             <button class="verde" id="coGuardar">Guardar</button></div></li>
         <li>Presiona <b>Enviar prueba</b> (manda el resumen del último corte) y revisa tu correo. Si no está en la bandeja, búscalo en <b>Spam</b> y márcalo como "No es spam".</li>
@@ -5131,7 +5131,7 @@ async function vistaCorreo(mensaje) {
     const g = await rpc('vista_resumen_corte', { p_turno: null });
     if (!g.ok) { msg('coMsg', textoError(g)); return; }
     $('coVista').innerHTML = `<div class="tarjeta"><div style="display:flex;justify-content:space-between;align-items:center"><div><small class="suave">Asunto:</small> <b>${esc(g.asunto)}</b></div>
-      <button class="sec chico" id="coCerrarVista">Cerrar</button></div><iframe id="coFrame" style="width:100%;height:900px;border:1px solid var(--borde);border-radius:8px;margin-top:10px;background:#fff"></iframe></div>`;
+      <button class="sec chico" id="coCerrarVista">Cerrar</button></div><iframe id="coFrame" sandbox="" style="width:100%;height:900px;border:1px solid var(--borde);border-radius:8px;margin-top:10px;background:#fff"></iframe></div>`;
     $('coFrame').srcdoc = `<!DOCTYPE html><html><body style="margin:16px">${g.html}</body></html>`;
     $('coCerrarVista').onclick = () => { $('coVista').innerHTML = ''; };
     $('coVista').scrollIntoView({ behavior: 'smooth' });
