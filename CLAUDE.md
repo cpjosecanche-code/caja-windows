@@ -431,3 +431,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - Pruebas finales de la 1.18.0 (24 dic) con los pasos 84, 85, 86 y 87 instalados juntos (dos veces) en copias locales con las 294 funciones iguales a la real: ieps_producto 42/42, pago_e_ingreso 60/60,
   grupos_sabores 48/48, grupos_panel 28/28, camaras_dvr 28/28, creditos 48/48, base_igual 4,180 comparaciones y 0 distintas, y las de siempre. `segundo_clic.js` se atora en ese equipo también con la 1.17.0
   publicada (no es del cambio). grupos_* piden una base SIN catálogo (BASE=…/ts); creditos y camaras_dvr piden tiendas 1 y 2, cajas 1 y 3 y un dueño.
+- También en la 1.18.0 (24 dic, sin SQL): LOS TICKETS DEL PANEL SALEN SIN ELEGIR IMPRESORA (pedido del propietario). `src/preload-panel.js` da `window.panelApp.imprimirTicket`
+  a la ventana del panel; `imprimir-panel` en main.js usa la impresora y la forma (driver o directo) de la caja. Aplica a Recoger retiros → Reimprimir y a
+  reimprimir una venta; reportes y etiquetas siguen preguntando. Directo: `ticketEscPos` del panel es copia del de la caja SIN abrir el cajón (si se cambia uno,
+  revisar el otro). Si falla, pregunta si abre la ventana de siempre. En celular y navegador no cambia. Prueba: `xvfb-run -a node pruebas/panel_imprime.js`.

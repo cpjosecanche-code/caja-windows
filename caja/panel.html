@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-24-ieps">
+<meta name="panel-version" content="2026-12-24-imprime">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -1814,8 +1814,96 @@ function htmlTicket(r) {
         : r.deposito_estado === 'devuelto' ? 'Depósito YA DEVUELTO.' : r.deposito_estado === 'cancelado' ? 'Depósito cancelado.' : 'Depósito vencido el ' + venceTxt + '.'} El depósito no es venta.</div>` : ''}
     <hr><div class="c">${esc(e.leyenda_ticket || '¡Gracias por su compra!')}</div><div class="c" style="font-size:10px">Prohibida la venta de alcohol a menores de edad</div>`;
 }
+// ---------- Imprimir directo (programa de Windows 1.18.0) ----------
+// En el programa sale en la impresora de la caja sin ventana; en celular o navegador, como siempre.
+const CP850 = { 'á': 0xA0, 'é': 0x82, 'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'Á': 0xB5, 'É': 0x90, 'Í': 0xD6, 'Ó': 0xE0, 'Ú': 0xE9, 'ñ': 0xA4, 'Ñ': 0xA5,
+  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E };
+function bytesTexto(t) {
+  const out = [];
+  for (const ch of t) {
+    const c = ch.charCodeAt(0);
+    if (c >= 32 && c < 127) out.push(c);
+    else if (CP850[ch] != null) out.push(CP850[ch]);
+    else { const s = ch.normalize('NFD')[0]; out.push(s && s.charCodeAt(0) < 127 ? s.charCodeAt(0) : 63); }
+  }
+  return out;
+}
+const partir = (t, n) => { const r = []; let l = '';
+  for (const w of t.split(' ')) { if ((l + (l ? ' ' : '') + w).length > n && l) { r.push(l); l = w; } else l += (l ? ' ' : '') + w;
+    while (l.length > n) { r.push(l.slice(0, n)); l = l.slice(n); } }
+  if (l) r.push(l); return r.length ? r : ['']; };
+function bytesCodigo(codigo) {
+  const pares = [];
+  for (let i = 0; i < codigo.length; i += 2) pares.push(Number(codigo.substr(i, 2)));
+  return [0x1B, 0x61, 1,                          // centrado
+    0x1D, 0x48, 2, 0x1D, 0x66, 0,                 // números abajo del código
+    0x1D, 0x68, 100, 0x1D, 0x77, 3,               // alto 100 puntos, barra de 3 puntos
+    0x1D, 0x6B, 73, pares.length + 2, 0x7B, 0x43, ...pares,   // CODE128 juego C
+    0x0A, 0x1B, 0x61, 0];
+}
+// Igual que en la caja, pero SIN abrir el cajón
+function ticketEscPos(el, cols) {
+  const b = [0x1B, 0x40, 0x1B, 0x74, 0x02];   // iniciar · página de códigos 850
+  const txt = n => (n.textContent || '').replace(/\s+/g, ' ').trim();
+  const linea = (t, { centro, negrita, grande } = {}) => {
+    b.push(0x1B, 0x61, centro ? 1 : 0, 0x1B, 0x45, negrita || grande ? 1 : 0, 0x1D, 0x21, grande ? 0x11 : 0x00);
+    for (const l of partir(t, grande ? Math.floor(cols / 2) : cols)) b.push(...bytesTexto(l), 0x0A);
+  };
+  const recorrer = nodo => {
+    for (const n of nodo.childNodes) {
+      if (n.nodeType === 3) { if (n.textContent.trim()) linea(n.textContent.trim()); continue; }
+      if (n.nodeType !== 1) continue;
+      const cl = n.classList, tag = n.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+      if (tag === 'HR') { linea('-'.repeat(cols)); continue; }
+      if (tag === 'BR') { b.push(0x0A); continue; }
+      if (cl.contains('codbar')) { if (/^\d{12}$/.test(n.dataset.codigo || '')) b.push(...bytesCodigo(n.dataset.codigo)); continue; }
+      if (tag === 'TABLE') { n.querySelectorAll('tr').forEach(tr => {
+          const tds = [...tr.children], grande = !!tr.querySelector('.gr'), negrita = grande || !!tr.querySelector('.b');
+          const ancho = grande ? Math.floor(cols / 2) : cols;
+          if (tds.length < 2) { linea(txt(tr), { negrita, grande }); return; }
+          const izq = txt(tds[0]), der = txt(tds[tds.length - 1]);
+          const ls = partir(izq, Math.max(4, ancho - der.length - 1)), ult = ls.pop();
+          ls.forEach(l => linea(l, { negrita, grande }));
+          linea(ult + ' '.repeat(Math.max(1, ancho - ult.length - der.length)) + der, { negrita, grande });
+        }); continue; }
+      if (tag === 'DIV' && n.querySelector('div, table, hr')) { recorrer(n); continue; }
+      const t = txt(n); if (!t) continue;
+      linea(t, { centro: cl.contains('c'), negrita: cl.contains('b') || !!n.querySelector('b'), grande: cl.contains('gr') });
+    }
+  };
+  recorrer(el);
+  b.push(0x1B, 0x61, 0, 0x1D, 0x21, 0, 0x1B, 0x64, 0x04);    // avanzar papel
+  b.push(0x1D, 0x56, 0x42, 0x00);                              // cortar
+  return new Uint8Array(b);
+}
+// Regresa false si no se está en el programa o si falló y se quiere la ventana de siempre.
+async function imprimirDirecto(cuerpo, estilos) {
+  if (!window.panelApp) return false;
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem('caja-impresion') || '{}'); } catch (e) {}
+  const html = `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><style>${estilos}</style></head><body>${cuerpo}</body></html>`;
+  let r;
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    r = await window.panelApp.imprimirTicket(html, ticketEscPos(doc.body, c.papel === 58 ? 32 : 48));
+  } catch (e) { r = { ok: false, motivo: String(e && e.message || e) }; }
+  if (r && r.ok) { if (r.aviso) alert(r.aviso); return true; }
+  return !confirm('No se pudo imprimir' + (r && r.motivo ? ' (' + r.motivo + ')' : '') + '.\n\n¿Abrir la ventana de impresión para elegir la impresora?');
+}
+
 // Tamaño de hoja del ticket: usa lo que se eligió en la caja (🖨 Impresora) en esta computadora; si no hay nada, 80 mm.
 // Con @page en "auto" la hoja mide lo que mide el ticket y sin márgenes (así no salen fecha, título ni dirección).
+function estiloDirecto() {
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem('caja-impresion') || '{}'); } catch (e) {}
+  const chico = c.papel === 58, m = Number(c.margen), margen = Number.isFinite(m) && m >= 0 && m <= 15 ? m : 4;
+  const tam = chico ? (c.letra === 'grande' ? 12.5 : 11) : (c.letra === 'grande' ? 15 : 13);
+  return `@page { margin: 0; } body { margin: 0; box-sizing: border-box; width: ${chico ? 48 : 72}mm; padding: 1mm 1mm 1mm ${margen}mm; color: #000;
+    font-family: Consolas, "Lucida Console", monospace; font-size: ${tam}px; font-weight: 700; line-height: 1.25; }
+    .c { text-align: center; } .r { text-align: right; } .b { font-weight: 800; } .gr { font-size: 1.2em; }
+    hr { border: 0; border-top: 1px dashed #000; } table { width: 100%; border-collapse: collapse; } td { vertical-align: top; }`;
+}
 function estiloTicket() {
   let c = {};
   try { c = JSON.parse(localStorage.getItem('caja-impresion') || '{}'); } catch (e) {}
@@ -1847,6 +1935,7 @@ async function verTicket(id) {
     if (!r2.ok) { $('tkVista').insertAdjacentHTML('beforeend', `<div class="msg err">${textoError(r2)}</div>`); return; }
     $('ticketImp').innerHTML = htmlTicket(r2);
     estiloTicket();
+    if (window.panelApp && await imprimirDirecto($('ticketImp').innerHTML, estiloDirecto())) return;
     setTimeout(() => window.print(), 50);
   };
 }
@@ -6478,29 +6567,47 @@ function htmlTicketRetiro(x, emp, ti) {
     ${ti && (ti.direccion || ti.municipio) ? `<div class="c">${esc(ti.direccion ? ti.direccion + ', ' : '')}${esc(ti.municipio || '')}, Campeche</div>` : ''}
     ${ti && ti.telefono ? `<div class="c">Tel. ${esc(ti.telefono)}</div>` : ''}
     ${emp && emp.razon_social ? `<div class="c">${esc(emp.razon_social)}</div>` : ''}${emp && emp.rfc ? `<div class="c">RFC: ${esc(emp.rfc)}</div>` : ''}<hr>
-    <div class="c reimp">REIMPRESIÓN</div>
+    <div class="c b reimp">REIMPRESIÓN</div>
     <div class="c b gr">${esc(titulo)}</div><hr>
     <div>${esc(fecha)}</div>
     <div>${esc(x.caja || '')} · Cajero: ${esc(x.cajero || '')}</div><hr>
     <table>${datos.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`).join('')}</table>
     ${des.length ? `<hr><div class="b">Desglose</div><table>${des.map(([d, n]) => `<tr><td>&nbsp;${n} x ${d === '0.5' ? '50¢' : '$' + d}</td><td class="r">${dinero(n * d)}</td></tr>`).join('')}</table>` : ''}
-    ${cod ? `<hr><div class="c">Código del retiro (se escanea al recogerlo)</div>${svgCodigoRetiro(cod)}<div class="c">${cod.replace(/(\d{4})(?=\d)/g, '$1 ')}</div>` : ''}
+    ${cod ? `<hr><div class="c">Código del retiro (se escanea al recogerlo)</div><div class="codbar" data-codigo="${cod}">${svgCodigoRetiro(cod)}</div><div class="c">${cod.replace(/(\d{4})(?=\d)/g, '$1 ')}</div>` : ''}
     <br><br><div class="c">______________________</div><div class="c">Firma</div>
     <hr><div class="c" style="font-size:10px">Reimpreso ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Merida' }))} por ${esc(S.yo ? S.yo.nombre : '')}</div>
     <script>window.onload = () => setTimeout(() => window.print(), 250);<\/script></body></html>`;
 }
 async function reimprimirRetiro(cod) {
-  const w = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
-  if (!w) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
-  w.document.write('<p style="font-family:Arial;padding:20px">Preparando el ticket…</p>');
-  const r = await rpc('reimprimir_retiro', { p_codigo: cod });
-  let x, emp = null, ti = null;
-  if (r && r.ok) { x = r.retiro; emp = r.empresa; ti = r.tienda; }
-  else if (r && r.motivo === 'error_red') {   // sin internet: con lo guardado en el teléfono
-    x = ((RG.datos && RG.datos.retiros) || []).concat(RG.hist || []).find(y => y.codigo === cod);
-  }
-  if (!x) { w.close(); alert(r && r.motivo === 'sin_permiso' ? 'Solo el propietario puede reimprimir retiros.' : r && r.motivo === 'error_red' ? 'Sin internet y ese retiro no está guardado en el teléfono.' : textoError(r)); return; }
-  w.document.open(); w.document.write(htmlTicketRetiro(x, emp, ti)); w.document.close();
+  if (RG.imprimiendo) return;   // doble clic = un solo ticket
+  // En navegador o celular la ventana se abre antes de esperar, para que no la bloquee
+  let w = window.panelApp ? null : window.open('', '_blank');
+  if (!window.panelApp && !w) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  if (w) w.document.write('<p style="font-family:Arial;padding:20px">Preparando el ticket…</p>');
+  RG.imprimiendo = true;
+  try {
+    const r = await rpc('reimprimir_retiro', { p_codigo: cod });
+    let x, emp = null, ti = null;
+    if (r && r.ok) { x = r.retiro; emp = r.empresa; ti = r.tienda; }
+    else if (r && r.motivo === 'error_red') {   // sin internet: con lo guardado en el teléfono
+      x = ((RG.datos && RG.datos.retiros) || []).concat(RG.hist || []).find(y => y.codigo === cod);
+    }
+    if (!x) { if (w) w.close(); alert(r && r.motivo === 'sin_permiso' ? 'Solo el propietario puede reimprimir retiros.' : r && r.motivo === 'error_red' ? 'Sin internet y ese retiro no está guardado en el teléfono.' : textoError(r)); return; }
+    const html = htmlTicketRetiro(x, emp, ti);
+    if (window.panelApp) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('script').forEach(n => n.remove());
+      const estilos = doc.querySelector('style').textContent;
+      let c = {};
+      try { c = JSON.parse(localStorage.getItem('caja-impresion') || '{}'); } catch (e) {}
+      const m = Number(c.margen), margen = Number.isFinite(m) && m >= 0 && m <= 15 ? m : 4;
+      if (await imprimirDirecto(doc.body.innerHTML, estilos + ` @page { margin: 0; }
+        body { margin: 0; box-sizing: border-box; width: ${c.papel === 58 ? 48 : 72}mm; padding: 1mm 1mm 1mm ${margen}mm; } .codbar svg { max-width: 100%; }`)) return;
+      w = window.open('', '_blank');
+      if (!w) return;
+    }
+    w.document.open(); w.document.write(html); w.document.close();
+  } finally { RG.imprimiendo = false; }
 }
 
 async function quitarSobre(cod) {

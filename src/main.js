@@ -309,7 +309,7 @@ function crearPanel(url) {
   const w = ventanaPanel = new BrowserWindow({
     width: 1366, height: 768, minWidth: 900, minHeight: 600, show: false, title: 'Panel — Modelorama', icon: ICONO,
     backgroundColor: '#EEF2F8', autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true }
+    webPreferences: { preload: path.join(__dirname, 'preload-panel.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true }
   });
   w.setMenu(null);
   w.once('ready-to-show', () => { w.maximize(); w.show(); });
@@ -555,9 +555,9 @@ $nombre = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:CAJA_
 $datos = [IO.File]::ReadAllBytes($env:CAJA_ARCHIVO)
 [Console]::Out.Write([CajaRaw]::Mandar($nombre, $datos))
 `;
-async function nombreReal(nombre) {
+async function nombreReal(nombre, wc) {
   if (nombre) return nombre;
-  const pred = (await listaImpresoras()).find(p => p.predeterminada);
+  const pred = (await listaImpresoras(wc)).find(p => p.predeterminada);
   return pred ? pred.nombre : '';
 }
 async function mandarCrudo(nombre, bytes) {
@@ -614,6 +614,38 @@ ipcMain.handle('imprimir', (e, escpos) => {
     const r = directo ? await mandarCrudo(dest.nombre, escpos) : await mandarAImprimir(wc, dest.nombre);
     if (!r.ok) falla('impresion', r.motivo, { operacion: directo ? 'directo' : 'driver' });
     if (r.ok && dest.aviso) { r.aviso = dest.aviso; falla('impresion', dest.aviso, { operacion: 'cambio_de_impresora' }); }
+    if (!r.ok && dest.aviso) r.motivo = (r.motivo ? r.motivo + '. ' : '') + dest.aviso;
+    return r;
+  });
+  colaImpresion = trabajo.catch(() => {});
+  return trabajo;
+});
+
+// Tickets del panel (retiros y reimpresión de ventas): salen en la misma impresora y de la misma forma que los de la caja.
+// Con el driver se imprimen en una ventana escondida (sin JavaScript); en modo directo van los bytes ESC/POS.
+async function imprimirHtmlOculto(html, nombre) {
+  const os = require('os');
+  const archivo = path.join(os.tmpdir(), 'ticket-panel-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.html');
+  const w = new BrowserWindow({ show: false, width: 400, height: 600, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
+  try {
+    fs.writeFileSync(archivo, html, 'utf8');
+    await w.loadFile(archivo);
+    return await mandarAImprimir(w.webContents, nombre);
+  } catch (err) {
+    return { ok: false, motivo: motivoEnEspanol(err && err.message || err) };
+  } finally {
+    try { fs.unlinkSync(archivo); } catch (e) {}
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 3000);
+  }
+}
+ipcMain.handle('imprimir-panel', (e, html, escpos) => {
+  if (!ventanaPanel || e.sender !== ventanaPanel.webContents) return { ok: false, motivo: 'solo desde el panel' };
+  const trabajo = colaImpresion.then(async () => {
+    const dest = await impresoraParaImprimir(e.sender);
+    const directo = leerConfig().forma === 'directo' && escpos && escpos.length;
+    const r = directo ? await mandarCrudo(await nombreReal(dest.nombre, e.sender), escpos) : await imprimirHtmlOculto(String(html || ''), dest.nombre);
+    if (!r.ok) falla('impresion', r.motivo, { operacion: directo ? 'directo' : 'driver' });
+    if (r.ok && dest.aviso) r.aviso = dest.aviso;
     if (!r.ok && dest.aviso) r.motivo = (r.motivo ? r.motivo + '. ' : '') + dest.aviso;
     return r;
   });
