@@ -1937,40 +1937,61 @@ async function vistaReimpresion() {
     if (vs.length === 1) verTicket(vs[0].id);
   });
 }
-function htmlTicket(r) {
-  const e = r.empresa || {}, t = r.tienda || {};
-  const filas = (r.renglones || []).map(l => `<tr><td colspan="2">${esc(l.nombre)}</td></tr>
-      <tr><td>&nbsp;${l.cantidad} x ${dinero(l.precio)}${l.cancelada > 0 ? ` <b>(${l.cancelada} cancel.)</b>` : ''}</td><td class="r">${dinero(l.importe)}</td></tr>`).join('');
-  const venceTxt = r.deposito_vence ? new Date(r.deposito_vence).toLocaleString('es-MX', { timeZone: 'America/Merida', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="c b gr">${esc((e.nombre_comercial || 'Modelorama').toUpperCase())} ${esc((t.nombre || '').toUpperCase())}</div>
-    <div class="c">${esc(t.direccion ? t.direccion + ', ' : '')}${esc(t.municipio || '')}, Campeche</div>
-    ${t.telefono ? `<div class="c">Tel. ${esc(t.telefono)}</div>` : ''}
-    ${e.razon_social ? `<div class="c">${esc(e.razon_social)}</div>` : ''}
-    ${e.rfc ? `<div class="c">RFC: ${esc(e.rfc)}</div>` : ''}<hr>
-    <div class="c b">*** REIMPRESIÓN ***</div>
-    <div>Folio: <b>${fFolio(r.folio, r.caja_num)}</b></div>
-    <div>${fechaHora(r.fecha)}</div>
-    <div>${esc(r.caja || '')} · Cajero: ${esc(r.cajero || '')}</div>
-    <div>Cliente: ${esc(r.cliente || 'Público en general')}</div><hr>
+// ---------- Ticket corto de venta (1.18.0, pedido por José Manuel el 26 dic) ----------
+// Este bloque es IGUAL en caja/index.html y caja/panel.html (lo revisa pruebas/ticket_corto.py): si se cambia uno, cambiar el otro.
+// Medida acordada en rollo de 80 mm: unos 5 cm con 1 producto y 7.5 cm con 3 productos y depósito. El folio va grande por los depósitos de envase.
+// Retiros, cortes y demás papeles NO lo usan: siguen con su formato.
+const LETRA_CORTO = { 58: 1, 80: .875 };   // respecto a la letra elegida en 🖨 Impresora (80 mm normal: 13 px → 11.4 px)
+const cssCorto = papel => `.tkc { font-size: ${LETRA_CORTO[papel] || LETRA_CORTO[80]}em; line-height: 1.15; }
+  .tkc div, .tkc td { line-height: 1.15; } .tkc table { width: 100%; border-collapse: collapse; }
+  .tkc td { font-size: 1em !important; font-weight: 700; padding: 0 !important; border: 0; vertical-align: top; }
+  .tkc .c { text-align: center; } .tkc .r { text-align: right; white-space: nowrap; padding-left: 1.5mm !important; } .tkc .q { width: 1%; white-space: nowrap; padding-right: 1.5mm !important; }
+  .tkc .nom { font-size: 1.25em; font-weight: 900; } .tkc .chi { font-size: .9em; } .tkc .ley { font-size: .82em; }
+  .tkc .gr, .tkc td.gr { font-size: 1.4em !important; font-weight: 900; } .tkc td.fo { white-space: nowrap; } .tkc td.ab { vertical-align: bottom !important; white-space: normal; }
+  .tkc hr { border: 0; border-top: 1px dashed #000 !important; margin: 2px 0; }`;
+// "Calle 10 Numero 43 Colonia Centro entre 13 y 15" → "Calle 10 No. 43"
+const dirCorta = d => String(d || '').replace(/\bsin\s+n[uú]mero\b/i, 'S/N').replace(/\bn[uú]mero\b/i, 'No.')
+  .replace(/[\s,]+(colonia|col\.|entre|esquina)\s.*$/i, '').trim();
+function htmlTicketCorto(d) {
+  const e = d.empresa || {}, t = d.tienda || {};
+  const lugar = [dirCorta(t.direccion), t.municipio].filter(Boolean).join(', ');
+  const fila = (q, n, imp) => `<tr><td class="q">${q}</td><td>${n}</td><td class="r">${dinero(imp)}</td></tr>`;
+  const filas = (d.renglones || []).map(l => fila(esc(l.cantidad), esc(l.nombre) + (Number(l.cantidad) !== 1 ? ' a ' + dinero(l.precio) : '')
+    + (l.cancelada > 0 ? ` (${esc(l.cancelada)} cancel.)` : ''), l.importe != null ? l.importe : l.cantidad * l.precio)).join('')
+    + (d.deposito > 0 ? fila('+', 'Depósito envase' + (d.deposito_detalle ? ': ' + esc(d.deposito_detalle) : ''), d.deposito) : '');
+  const par = (a, b) => `<tr><td>${a}</td><td class="r">${b}</td></tr>`;
+  return `<div class="tkc"><div class="c b nom">${esc((e.nombre_comercial || 'Modelorama').toUpperCase())} ${esc((t.nombre || '').toUpperCase())}</div>
+    <div class="c chi">${esc([lugar, t.telefono ? 'Tel. ' + t.telefono : ''].filter(Boolean).join(' · '))}</div>
+    ${e.razon_social ? `<div class="c chi">${esc(e.razon_social)}</div>` : ''}
+    ${e.rfc ? `<div class="c chi">RFC: ${esc(e.rfc)}</div>` : ''}<hr>
+    ${(d.avisos || []).map(a => `<div class="c b">${esc(a)}</div>`).join('')}
+    <table><tr><td class="b gr fo">FOLIO ${esc(d.folio)}</td><td class="r ab">Cajero: ${esc(d.cajero || '')}</td></tr></table>
+    <div>${esc(d.fecha)}</div>
+    ${d.cliente ? `<div>Cliente: ${esc(d.cliente)}</div>` : ''}<hr>
     <table>${filas}</table><hr>
-    <table><tr><td>Productos</td><td class="r">${dinero(r.total_productos)}</td></tr>
-    ${r.deposito > 0 ? `<tr><td>Depósito de envase</td><td class="r">${dinero(r.deposito)}</td></tr>
-      <tr><td colspan="2" style="font-size:11px">&nbsp;(${esc(r.deposito_detalle || '')})</td></tr>` : ''}
-    <tr><td class="b gr">TOTAL</td><td class="r b gr">${dinero(r.total)}</td></tr>
-    ${Number(r.premio) > 0 ? `<tr><td>Premio Modelo</td><td class="r">${dinero(r.premio)}</td></tr><tr><td colspan="2">&nbsp;Cupón: ${esc(r.cupon || '')}</td></tr>` : ''}
-    ${r.tarjeta > 0 ? `<tr><td>Tarjeta</td><td class="r">${dinero(r.tarjeta)}</td></tr>` : ''}
-    ${r.efectivo > 0 ? `<tr><td>Efectivo</td><td class="r">${dinero(r.recibido)}</td></tr><tr><td>Cambio</td><td class="r">${dinero(r.cambio)}</td></tr>` : ''}
-    </table>
-    ${(r.cancelaciones || []).length ? '<hr>' + r.cancelaciones.map(c => `<div class="b">CANCELACIÓN ${c.tipo === 'completa' ? 'TOTAL' : 'PARCIAL'}: ${dinero(c.monto)}</div><div style="font-size:11px">${fechaHora(c.fecha)} · ${esc(c.causa)}</div>`).join('') : ''}
-    ${r.deposito > 0 ? `<hr><div class="b">DEPÓSITO DE ENVASE: ${dinero(r.deposito)}</div>
-      <div>${r.deposito_estado === 'pendiente' ? `Regrese los envases con este ticket antes del ${venceTxt} y se le devuelve su depósito.`
-        : r.deposito_estado === 'devuelto' ? 'Depósito YA DEVUELTO.' : r.deposito_estado === 'cancelado' ? 'Depósito cancelado.' : 'Depósito vencido el ' + venceTxt + '.'} El depósito no es venta.</div>` : ''}
-    <hr><div class="c">${esc(e.leyenda_ticket || '¡Gracias por su compra!')}</div><div class="c" style="font-size:10px">Prohibida la venta de alcohol a menores de edad</div>`;
+    <table><tr><td class="b gr">TOTAL</td><td class="r b gr">${dinero(d.total)}</td></tr></table>
+    <table>${Number(d.premio) > 0 ? par('Premio Modelo', dinero(d.premio)) + `<tr><td colspan="2">Cupón: ${esc(d.cupon || '')}</td></tr>` : ''}
+    ${d.tarjeta > 0 ? par('Tarjeta', dinero(d.tarjeta)) : ''}
+    ${d.efectivo > 0 ? par('Efectivo ' + dinero(d.recibido), 'Cambio ' + dinero(d.cambio)) : ''}</table>
+    ${(d.cancelaciones || []).length ? '<hr>' + d.cancelaciones.map(c => `<div class="b">${esc(c.titulo)}</div><div>${esc(c.texto)}</div>`).join('') : ''}
+    ${d.deposito > 0 ? `<hr><div class="b">ENVASE ${dinero(d.deposito)} · FOLIO ${esc(d.folio)}: ${esc(d.deposito_aviso)}</div>` : ''}
+    <hr><div class="c">${esc(e.leyenda_ticket || '¡Gracias por su compra!')}</div><div class="c ley">Prohibida la venta de alcohol a menores de edad</div></div>`;
+}
+// Fecha y hora sin el día de la semana: "26/12/2026 11:41 a.m."
+const fechaCorta = f => new Date(f || Date.now()).toLocaleString('es-MX', { timeZone: 'America/Merida', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+// ---------- fin del ticket corto ----------
+function htmlTicket(r) {
+  const vence = r.deposito_vence ? fechaCorta(r.deposito_vence) : '';
+  return htmlTicketCorto({ ...r, avisos: ['*** REIMPRESIÓN ***'], folio: fFolio(r.folio, r.caja_num), fecha: fechaCorta(r.fecha),
+    cliente: r.cliente && !/^p[uú]blico en general$/i.test(r.cliente) ? r.cliente : '',
+    cancelaciones: (r.cancelaciones || []).map(c => ({ titulo: `CANCELACIÓN ${c.tipo === 'completa' ? 'TOTAL' : 'PARCIAL'}: ${dinero(c.monto)}`, texto: `${fechaCorta(c.fecha)} · ${c.causa}` })),
+    deposito_aviso: r.deposito_estado === 'pendiente' ? `regréselo con este ticket antes del ${vence} y se le devuelve su depósito.`
+      : r.deposito_estado === 'devuelto' ? 'depósito YA DEVUELTO.' : r.deposito_estado === 'cancelado' ? 'depósito cancelado.' : 'depósito vencido el ' + vence + '.' });
 }
 // ---------- Imprimir directo (programa de Windows 1.18.0) ----------
 // En el programa sale en la impresora de la caja sin ventana; en celular o navegador, como siempre.
 const CP850 = { 'á': 0xA0, 'é': 0x82, 'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'Á': 0xB5, 'É': 0x90, 'Í': 0xD6, 'Ó': 0xE0, 'Ú': 0xE9, 'ñ': 0xA4, 'Ñ': 0xA5,
-  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E };
+  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E, '\u00A0': 0x20 };
 function bytesTexto(t) {
   const out = [];
   for (const ch of t) {
@@ -2002,12 +2023,15 @@ function ticketEscPos(el, cols) {
     b.push(0x1B, 0x61, centro ? 1 : 0, 0x1B, 0x45, negrita || grande ? 1 : 0, 0x1D, 0x21, grande ? 0x11 : 0x00);
     for (const l of partir(t, grande ? Math.floor(cols / 2) : cols)) b.push(...bytesTexto(l), 0x0A);
   };
+  let corto = false;   // dentro del ticket corto (.tkc)
   const recorrer = nodo => {
     for (const n of nodo.childNodes) {
       if (n.nodeType === 3) { if (n.textContent.trim()) linea(n.textContent.trim()); continue; }
       if (n.nodeType !== 1) continue;
       const cl = n.classList, tag = n.tagName;
       if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+      if (cl.contains('tkc')) { corto = true; b.push(0x1B, 0x33, 25); recorrer(n); b.push(0x1B, 0x32); corto = false; continue; }   // renglones más juntos
+      if (tag === 'HR' && corto) { b.push(0x1B, 0x33, 17, 0x1B, 0x4D, 1); b.push(0x1D, 0x21, 0, 0x1B, 0x61, 0, 0x1B, 0x45, 0, ...bytesTexto('-'.repeat(cols === 48 ? 64 : 42)), 0x0A, 0x1B, 0x4D, 0, 0x1B, 0x33, 25); continue; }
       if (tag === 'HR') { linea('-'.repeat(cols)); continue; }
       if (tag === 'BR') { b.push(0x0A); continue; }
       if (cl.contains('codbar')) { if (/^\d{12}$/.test(n.dataset.codigo || '')) b.push(...bytesCodigo(n.dataset.codigo)); continue; }
@@ -2015,6 +2039,17 @@ function ticketEscPos(el, cols) {
           const tds = [...tr.children], grande = !!tr.querySelector('.gr'), negrita = grande || !!tr.querySelector('.b');
           const ancho = grande ? Math.floor(cols / 2) : cols;
           if (tds.length < 2) { linea(txt(tr), { negrita, grande }); return; }
+          if (corto && tds.length === 3) {   // cantidad · producto · importe (el importe va en el primer renglón)
+            const q = txt(tds[0]) + ' ', imp = txt(tds[2]), ls = partir(txt(tds[1]), Math.max(4, cols - q.length - imp.length - 1));
+            ls.forEach((l, i) => linea(i ? '\u00A0'.repeat(q.length) + l : q + l + ' '.repeat(cols - q.length - l.length - imp.length) + imp));
+            return;
+          }
+          if (tds[0].classList.contains('fo')) {   // folio grande y el cajero con letra normal; si no cabe, abajo
+            const f = txt(tds[0]), c = txt(tds[1]), libre = cols - f.length * 2 - c.length;
+            if (f.length * 2 > cols || libre < 1) { linea(f, { grande: true }); linea(c); return; }
+            b.push(0x1B, 0x61, 0, 0x1B, 0x45, 1, 0x1D, 0x21, 0x11, ...bytesTexto(f), 0x1D, 0x21, 0, 0x1B, 0x45, 0, ...bytesTexto(' '.repeat(libre) + c), 0x0A);
+            return;
+          }
           const izq = txt(tds[0]), der = txt(tds[tds.length - 1]);
           const ls = partir(izq, Math.max(4, ancho - der.length - 1)), ult = ls.pop();
           ls.forEach(l => linea(l, { negrita, grande }));
@@ -2055,7 +2090,8 @@ function estiloDirecto() {
   return `@page { margin: 0; } body { margin: 0; box-sizing: border-box; width: ${chico ? 48 : 72}mm; padding: 1mm 1mm 1mm ${margen}mm; color: #000;
     font-family: Consolas, "Lucida Console", monospace; font-size: ${tam}px; font-weight: 700; line-height: 1.25; }
     .c { text-align: center; } .r { text-align: right; } .b { font-weight: 800; } .gr { font-size: 1.2em; }
-    hr { border: 0; border-top: 1px dashed #000; } table { width: 100%; border-collapse: collapse; } td { vertical-align: top; }`;
+    hr { border: 0; border-top: 1px dashed #000; } table { width: 100%; border-collapse: collapse; } td { vertical-align: top; }
+    ${cssCorto(chico ? 58 : 80)}`;
 }
 function estiloTicket() {
   let c = {};
@@ -2065,6 +2101,7 @@ function estiloTicket() {
   const m = Number(c.margen), margen = Number.isFinite(m) && m >= 0 && m <= 15 ? m : 4;
   let st = document.getElementById('estiloTicket');
   if (!st) { st = document.createElement('style'); st.id = 'estiloTicket'; document.head.appendChild(st); }
+  st.textContent = cssCorto(papel);   // para medirlo con su letra
   // Se mide el ticket ya armado para que la hoja tenga exactamente su largo (+ un poco para el corte)
   const t = $('ticketImp'), antes = t.getAttribute('style') || '';
   t.classList.add('midiendo');
@@ -2073,13 +2110,14 @@ function estiloTicket() {
   const largo = Math.ceil(t.offsetHeight * 25.4 / 96) + 8;
   t.setAttribute('style', antes); t.classList.remove('midiendo');
   st.textContent = `@media print { @page { size: ${papel}mm ${largo}mm; margin: 0; }
-    #ticketImp { width: ${ancho}mm; padding: 1mm 1mm 1mm ${margen}mm; font-size: ${tam}px; } }`;
+    #ticketImp { width: ${ancho}mm; padding: 1mm 1mm 1mm ${margen}mm; font-size: ${tam}px; } }
+    ${cssCorto(papel)}`;
 }
 async function verTicket(id) {
   $('tkVista').innerHTML = '<p class="suave">Cargando…</p>';
   const r = await rpc('rep_ticket', { p_venta: id, p_reimprimir: false });
   if (!r.ok) { $('tkVista').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
-  $('tkVista').innerHTML = `<div class="tk vista" id="tkPapel">${htmlTicket(r)}</div>
+  $('tkVista').innerHTML = `<style>${cssCorto(80)}</style><div class="tk vista" id="tkPapel">${htmlTicket(r)}</div>
     <div class="pie" style="justify-content:center"><button id="tkImprimir">🖨 Reimprimir</button></div>`;
   $('tkImprimir').onclick = async () => {
     $('tkImprimir').disabled = true;

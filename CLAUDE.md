@@ -382,6 +382,10 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
   Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` apunta ahí desde la 1.17.0;
   la app de Android también (APK versión 9). Probar local: `cd cloudflare && npx wrangler dev`.
+- También en la 1.18.0 (26 dic, caja y panel, sin SQL): TICKET CORTO DE VENTA, pedido por José Manuel para gastar menos papel (unos 5 cm con 1 producto y 7.5 cm con 3 y
+  depósito, en 80 mm; folio grande por los depósitos de envase; con "¡Gracias por su compra!"). `htmlTicketCorto` / `cssCorto` / `dirCorta`: el bloque es IGUAL en
+  index.html y panel.html. Todo va dentro de `.tkc`; en `ticketEscPos` esa clase junta los renglones (ESC 3) y pone la raya con letra B. Retiros, cortes y demás papeles
+  no cambian. El avance de 4 renglones antes del corte se dejó igual (unos 17 mm): se puede quitar cuando se vea un ticket real. Prueba: `pruebas/ticket_corto.py`.
 - Versión 1.18.0 (22 dic, rama prueba-1.18.0; NO publicada; va con el paso 85 en Supabase, tampoco instalado): CÁMARAS (DVR) DESDE EL PANEL.
   Configuración → "Cámaras (DVR)" (`vistaDvr`, `DV`, solo `es_dueno()`): IP, puerto, número de cámara, usuario, contraseña y prender/apagar por caja,
   con instrucciones y qué hacer según el error (`dvAyuda`). El panel NO llega al DVR (otra red): `guardar_camara_caja` sube `camaras_caja.version` y la caja
