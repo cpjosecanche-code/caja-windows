@@ -382,6 +382,12 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
   Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` apunta ahí desde la 1.17.0;
   la app de Android también (APK versión 9). Probar local: `cd cloudflare && npx wrangler dev`.
+- También en la 1.18.0 (26 dic, paso 91 en Supabase, SIN instalar; orden: 84, 85, 86, 87, 90, 91): CORTESÍAS y reporte "Premios y cortesías". Decisiones del propietario: botón discreto en Cobrar
+  (abajo a la izquierda, sin tecla), la misma ventana cambia como con Premio Modelo, CONCEPTO obligatorio, la autoriza SOLO él (NIP o celular), nunca kits ni clientes de mayoreo.
+  NO es una venta: tablas `cortesias`, `cortesia_renglones`, `cortesia_inventario`; folio CT-0001 por tienda; no toca `cobrar`, corte, Corte X ni efectivo. Caja: `registrarCortesia` → `caja_subir` tipo 'cortesia'
+  (número propio `S.cortesiaPend`, aparte del de los cobros; sin internet va a la cola). El papel lleva `data-sincajon`: en modo directo NO abre el cajón (con el driver lo decide Windows).
+  Panel → Reportes → "Premios y cortesías" (`vistaPremiosCort`, `rep_premios_cortesias`, solo `es_dueno()`; sin fechas = desde el primer premio, 11 dic 2026) y `anular_cortesia` (regresa el inventario).
+  Resumen ejecutivo: `cortesias` al costo, baja la utilidad neta. Pruebas: `pruebas/cortesias.py` 50/50 y `pruebas/cortesias_base.py` 45/45 (Postgres local con pasos 84 y 91).
 - También en la 1.18.0 (26 dic, solo caja/index.html): el propietario pidió quitar POR EL MOMENTO "Saldo a proveedor" de F10 Salidas (tecla 5) y el atajo Gasto (botón y F7).
   Gasto sigue en F10 → 2; Retiro voluntario conserva la tecla 6. `abrirSaldoProveedor` y lo de la nube siguen ahí: para regresarlo basta el renglón de `abrirSalidas`.
 - También en la 1.18.0 (26 dic, caja y panel, sin SQL): TICKET CORTO DE VENTA, pedido por José Manuel para gastar menos papel (unos 5 cm con 1 producto y 7.5 cm con 3 y
