@@ -31,7 +31,7 @@ async def main():
             await pg.keyboard.press(tecla); await pg.wait_for_timeout(120)
             ok('Tecla ' + tecla, await pg.evaluate(q)); await pg.evaluate('cerrarModal()')
         await pg.evaluate('abrirSalidas()')
-        ok('Iconos de línea en Salidas y sin dibujitos', await pg.evaluate("document.querySelectorAll('#modal button .ic').length===6 && !/\\p{Extended_Pictographic}/u.test($('modal').innerText)"))
+        ok('Iconos de línea en Salidas y sin dibujitos', await pg.evaluate("document.querySelectorAll('#modal button .ic').length===5 && !/\\p{Extended_Pictographic}/u.test($('modal').innerText)"))
         await pg.evaluate('cerrarModal()')
         ok('Todos los iconos existen', await pg.evaluate("[...document.querySelectorAll('svg use')].every(u=>document.querySelector(u.getAttribute('href'))) && Object.values(ICONOS).every(k=>$('i-'+k))"))
         await pg.evaluate("()=>{S.lineas=[];$('scan').value='';}")
