@@ -461,3 +461,10 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   directa y solo `.tkc`: retiros y cortes igual). El blanco de ARRIBA (unos 12 mm) es la distancia entre la cabeza que imprime y la navaja: no se quita desde el programa sin que la impresora sepa regresar papel.
   Pioneros tiene la 1.18.0 de PRUEBA instalada a mano el 27 dic (pasos 84, 85, 86, 87, 90 y 91 ya en Supabase); por eso el número subió: así se actualiza sola al publicar. San José sigue en 1.17.0.
   También: el ticket de la venta guardada en la computadora lleva un renglón por promoción y otro por las piezas sueltas, como la nube (`lineasTicket`; antes "8 … a $21.63", promedio), y el guion largo ya no sale "?" (CP850).
+- También en la 1.18.1 (27 dic, paso 92 en Supabase, YA instalado; José Manuel lo pidió probando en Pioneros): la CORTESÍA ya NO está en la ventana Cobrar. Se cobra normal y luego Ventas → Cambiar pago → Cortesía
+  (en el lugar que tenía Premio Modelo): `pasarACortesia` → `venta_a_cortesia` cancela la venta y crea la CT- en un solo paso; el inventario no se mueve otra vez, el efectivo/Clip los descuenta la cancelación
+  (causa "Pasó a cortesía CT-…"; también cuenta en las cancelaciones del cajero). Solo la autoriza él (NIP o celular); pide concepto; no mayoreo ni premios; solo ventas del turno abierto y con internet.
+  En Cambiar pago ya no se puede pasar A premio (cancelar y volver a cobrar); de premio a efectivo o Clip sí. `caja_subir` tipo 'cortesia' sigue en la nube por la 1.18.0 de Pioneros.
+  PREMIO MODELO SE PRENDE Y APAGA en Panel → Premios y cortesías (`pintarPremioActivo` → `premio_modelo_activo`, las dos tiendas, `configuracion.premio_activo`). La caja lo lee con `estado_caja`, cada minuto y al abrir
+  el cobro (`refrescarPremio`); la nube NO rechaza un premio que llegue tarde. Una caja anterior a la 1.18.1 no lo obedece.
+  Pruebas: `pruebas/venta_a_cortesia_base.py` 38/38 (Postgres local) y `pruebas/cortesias.py` 58/58.

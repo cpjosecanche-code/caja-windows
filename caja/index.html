@@ -282,7 +282,7 @@ button.sec,.menu button,.formas button,.rapidos button,.cant button,.teclado but
  background:var(--tarjeta)!important;color:var(--texto)!important;border:1px solid var(--bb)!important;border-radius:9px;box-shadow:var(--bs)}
 button.sec:not(:disabled):hover,.formas button:hover,.rapidos button:hover,.cant button:hover,.teclado button:hover,.rejilla button:hover,#pVenta .env button:hover,.ak-t:hover,.ak-lado button:hover,.ak-acciones button:hover{
  background:var(--hf)!important;border-color:var(--hb)!important;filter:none}
-.formas button.sel,#cbCortesia.sel{background:var(--claro)!important;color:var(--azul)!important;border:2px solid var(--azul2)!important}
+.formas button.sel{background:var(--claro)!important;color:var(--azul)!important;border:2px solid var(--azul2)!important}
 .teclado button.verde{background:var(--verde)!important;color:#fff!important;border-color:var(--verde)!important}
 .quitar{width:32px;height:32px;padding:0;font-size:16px;line-height:1;color:var(--suave)!important}
 .quitar:hover,.ak-t.ak-cerrar:hover,.ak-lado .ak-rojo:hover{background:var(--rojoh)!important;border-color:var(--rojo)!important;color:var(--rojo)!important}
@@ -563,7 +563,8 @@ const MENSAJES = {
   cupon_no_valido: 'El código de cupón no es válido: escribe el código que salió en la app de Modelo (mínimo 4 letras o números).',
   cupon_repetido: 'Ese cupón YA se usó en otra venta. No entregues la cerveza.',
   premio_producto_no_modelo: 'Con Premio Modelo solo se pueden dar productos de Grupo Modelo.',
-  cortesia_mayoreo: 'Los kits y clientes de mayoreo no se pueden dar como cortesía.', falta_concepto: 'Escribe el concepto de la cortesía (para quién o por qué).',
+  cortesia_mayoreo: 'Una venta de mayoreo no se puede pasar a cortesía.', falta_concepto: 'Escribe el concepto de la cortesía (para quién o por qué).',
+  premio_apagado: 'El Premio Modelo está apagado por el propietario: por ahora no hay premios. Elige otra forma de pago.', cortesia_premio: 'Esta venta es de Premio Modelo: no se puede pasar a cortesía.',
   premio_mayoreo: 'El Premio Modelo no se puede usar en ventas de mayoreo.',
   premio_sin_paso: 'Para cobrar con Premio Modelo falta instalar el paso 64.',
   todavia_no_toca: 'Todavía no toca el retiro de seguridad.',
@@ -2160,17 +2161,12 @@ function abrirCobro(yaConfirmado) {
       <div class="total-grande">${dinero(total)}</div>
     </div>
     <div class="formas">
-      <button data-f="efectivo" class="sel">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button><button data-f="premio">🎁 Premio Modelo <kbd>P</kbd></button>
+      <button data-f="efectivo" class="sel">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button>${premioActivo() ? '<button data-f="premio">🎁 Premio Modelo <kbd>P</kbd></button>' : ''}
     </div>
     <div id="cbPremioW" class="oculto">
       <div class="msg aviso" style="font-weight:400">Lee el QR del celular del cliente con la app de Modelo y escribe aquí el <b>código de cupón</b> que sale.
         Los productos no se cobran: los paga Modelo con puntos.${S.deposito.monto ? ` <b>El depósito de envase (${dinero(S.deposito.monto)}) sí se cobra en efectivo.</b>` : ''}</div>
       <label>Código de cupón (obligatorio)</label><input id="cbCupon" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:1px;font-size:20px">
-    </div>
-    <div id="cbCortesiaW" class="oculto">
-      <div class="msg aviso" style="font-weight:400">Los productos <b>no se cobran</b> y se descuentan del inventario. No entra al corte.</div>
-      <label>Concepto (obligatorio)</label><input id="cbConcepto" maxlength="200" autocomplete="off" style="font-size:20px" placeholder="Ej. consumo del propietario, cliente, proveedor">
-      ${esMayoreo ? '' : htmlAutorizacion('cbk', 'solo el propietario', true, true)}
     </div>
     <div id="cbTarjetaW" class="oculto"><label>Monto que se cobra con tarjeta en la Clip</label><input id="cbTarjeta" inputmode="decimal"></div>
     <div id="cbEfectivoW"><label>Efectivo que entrega el cliente</label><input id="cbRecibido" inputmode="decimal" autofocus>
@@ -2179,21 +2175,18 @@ function abrirCobro(yaConfirmado) {
     ${esMayoreo ? htmlAutorizacion('cba', 'venta de mayoreo' + (S.cliente ? ' a ' + S.cliente.nombre : ''), true) : ''}
     <div id="cbMsg"></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="cbImprimir" ${imprimirAhora() ? 'checked' : ''} style="width:auto;transform:scale(1.3)"> Imprimir ticket <kbd>I</kbd></label>
-    <div class="pie">${esMayoreo ? '' : '<button type="button" class="sec" id="cbCortesia" style="margin-right:auto;align-self:center;font-size:14px;font-weight:500;padding:8px 14px">Cortesía…</button>'}<button class="sec" onclick="cerrarModal()">Regresar <kbd>Esc</kbd></button><button id="cbOk" class="verde grande"><span id="cbOkTxt">Cobrar e imprimir</span> <kbd>Enter</kbd></button></div>`);
-  const pintarImp = () => $('cbOkTxt').textContent = forma === 'cortesia' ? 'Registrar cortesía' : $('cbImprimir').checked ? 'Cobrar e imprimir' : 'Cobrar sin ticket';
+    <div class="pie"><button class="sec" onclick="cerrarModal()">Regresar <kbd>Esc</kbd></button><button id="cbOk" class="verde grande"><span id="cbOkTxt">Cobrar e imprimir</span> <kbd>Enter</kbd></button></div>`);
+  const pintarImp = () => $('cbOkTxt').textContent = $('cbImprimir').checked ? 'Cobrar e imprimir' : 'Cobrar sin ticket';
   $('cbImprimir').onchange = () => { S.imprimirSesion = $('cbImprimir').checked; pintarImp(); }; pintarImp();
   // Paso 64: con Premio Modelo solo se cobra en efectivo el depósito de envase (si hay)
-  const efectivoACobrar = () => forma === 'tarjeta' || forma === 'cortesia' ? 0 : forma === 'premio' ? S.deposito.monto
+  const efectivoACobrar = () => forma === 'tarjeta' ? 0 : forma === 'premio' ? S.deposito.monto
     : forma === 'combinado' ? Math.max(0, total - num($('cbTarjeta').value)) : total;
   const actualizar = () => {
     const ef = efectivoACobrar(), rec = num($('cbRecibido').value);
-    $('cbEfectivoW').classList.toggle('oculto', forma === 'tarjeta' || forma === 'cortesia' || (forma === 'premio' && !(ef > 0)));
+    $('cbEfectivoW').classList.toggle('oculto', forma === 'tarjeta' || (forma === 'premio' && !(ef > 0)));
     $('cbTarjetaW').classList.toggle('oculto', forma !== 'combinado');
     $('cbPremioW').classList.toggle('oculto', forma !== 'premio');
-    $('cbCortesiaW').classList.toggle('oculto', forma !== 'cortesia');
-    if ($('cbCortesia')) $('cbCortesia').classList.toggle('sel', forma === 'cortesia');
-    if (forma === 'cortesia') $('cbCambio').innerHTML = '<span style="font-size:24px">Cortesía: no se cobra nada</span>';
-    else if (forma === 'premio' && !(ef > 0)) $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">🎁 Premio Modelo: ${dinero(prod)} · no se cobra</span>`;
+    if (forma === 'premio' && !(ef > 0)) $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">🎁 Premio Modelo: ${dinero(prod)} · no se cobra</span>`;
     else if (forma === 'tarjeta') $('cbCambio').innerHTML = `<span style="font-size:20px;color:var(--azul)">Cobra ${dinero(total)} en la Clip</span>`;
     else if (rec >= ef && ef > 0) $('cbCambio').textContent = 'Cambio: ' + dinero(rec - ef);
     else $('cbCambio').innerHTML = ef > 0 ? `<span style="font-size:20px;color:var(--suave)">Efectivo a cobrar: ${dinero(ef)}</span>` : '';
@@ -2207,14 +2200,8 @@ function abrirCobro(yaConfirmado) {
     forma = f;
     $('modal').querySelectorAll('.formas button').forEach(x => x.classList.toggle('sel', x.dataset.f === f));
     actualizar(); pintarImp();
-    (forma === 'combinado' ? $('cbTarjeta') : forma === 'efectivo' ? $('cbRecibido') : forma === 'premio' ? $('cbCupon') : forma === 'cortesia' ? $('cbConcepto') : $('cbOk')).focus();
+    (forma === 'combinado' ? $('cbTarjeta') : forma === 'efectivo' ? $('cbRecibido') : forma === 'premio' ? $('cbCupon') : $('cbOk')).focus();
   };
-  // Paso 91: cortesía (sin tecla a propósito, para que no se confunda con cobrar)
-  if ($('cbCortesia')) {
-    $('cbCortesia').onclick = () => elegirForma('cortesia');
-    activarRemoto('cbk', () => { const c = conceptoCortesia(); if (!c) { msg('cbMsg', MENSAJES.falta_concepto); $('cbConcepto').focus(); return null; }
-      return { tipo: 'cortesia', monto: prod, descripcion: 'Cortesía: ' + c, detalle: { renglones: S.lineas.map(l => `${l.cantidad} × ${l.nombre} (vale ${dinero(precioLinea(l).importe)})`) }, enviar: () => $('cbOk').click() }; });
-  }
   $('modal').querySelectorAll('.formas button').forEach(b => b.onclick = () => elegirForma(b.dataset.f));
   $('modal').querySelectorAll('.rapidos button').forEach(b => b.onclick = () => {
     $('cbRecibido').value = b.dataset.r === 'exacto' ? efectivoACobrar().toFixed(2) : b.dataset.r;
@@ -2229,17 +2216,13 @@ function abrirCobro(yaConfirmado) {
   // Teclas del cobro: E, T y C eligen la forma de pago; Enter cobra
   $('modal').onkeydown = e => {
     if (e.ctrlKey || e.altKey || e.metaKey || /^(SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (e.target.id === 'cbConcepto' || /^cbk/.test(e.target.id)) {   // aquí se escribe: las letras no cambian la forma de pago
-      if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (e.target.id === 'cbConcepto' && $('cbkNip') && !$('cbkNip').value) $('cbkNip').focus(); else $('cbOk').click(); }
-      return;
-    }
     // El código de cupón lleva letras: ahí las teclas E, T, C, P e I se escriben (no cambian la forma de pago)
     if (e.target.id === 'cbCupon') {
       if (e.key === 'Enter') { e.preventDefault(); if (S.deposito.monto > 0 && !$('cbRecibido').value.trim()) $('cbRecibido').focus(); else $('cbOk').click(); }
       return;
     }
     const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado', p: 'premio' }[e.key.toLowerCase()];
-    if (f) { e.preventDefault(); elegirForma(f); return; }
+    if (f && !(f === 'premio' && !premioActivo())) { e.preventDefault(); elegirForma(f); return; }
     if (e.key.toLowerCase() === 'i') { e.preventDefault(); $('cbImprimir').checked = !$('cbImprimir').checked; S.imprimirSesion = $('cbImprimir').checked; pintarImp(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
       e.preventDefault();
@@ -2247,6 +2230,10 @@ function abrirCobro(yaConfirmado) {
     }
   };
   actualizar();
+  refrescarPremio().then(() => {   // sin esperar: si lo apagaron hace un momento, el botón se quita
+    const bp = document.querySelector('#modal .formas button[data-f="premio"]');
+    if (bp && $('cbCupon') && !premioActivo()) { if (forma === 'premio') { elegirForma('efectivo'); msg('cbMsg', MENSAJES.premio_apagado); } bp.remove(); }
+  });
 
   $('cbOk').onclick = async () => {
     if ($('cbOk').disabled || S.cobrando) return;
@@ -2256,7 +2243,6 @@ function abrirCobro(yaConfirmado) {
       if ($('cbMsg')) msg('cbMsg', 'El total de la venta cambió. Revisa el total y el cambio antes de cobrar.', 'aviso');
       return;
     }
-    if (forma === 'cortesia') { await registrarCortesia(firma); return; }
     // Paso 64: Premio Modelo → cupón obligatorio, que no se haya usado (aquí y en la nube) y depósito en efectivo
     let cupon = null;
     if (forma === 'premio') {
@@ -2350,57 +2336,29 @@ function abrirCobro(yaConfirmado) {
   };
 }
 
-// ---------- Paso 91: Cortesía (se entrega sin cobrar; concepto obligatorio; solo la autoriza el propietario) ----------
-const conceptoCortesia = () => { const c = ($('cbConcepto') ? $('cbConcepto').value : '').replace(/\s+/g, ' ').trim(); return c.length >= 3 ? c : null; };
+// ---------- Cortesía (pasos 91 y 92): desde la 1.18.1 se registra en Ventas → Cambiar pago, no al cobrar ----------
 const folioCortesia = f => f ? 'CT-' + String(f).padStart(4, '0') : 'por asignar';
-async function registrarCortesia(firma) {
-  const concepto = conceptoCortesia();
-  if (!concepto) { msg('cbMsg', MENSAJES.falta_concepto); $('cbConcepto').focus(); return; }
-  if (S.cliente || S.lineas.some(l => l.mayoreo)) { msg('cbMsg', MENSAJES.cortesia_mayoreo); return; }
-  const aut = leerAutorizacion('cbk');
-  if (!aut.p_autoriza) { msg('cbMsg', 'Falta la autorización: escribe el NIP del propietario o pídela a su celular.'); $('cbkNip').focus(); return; }
-  // El mismo número si se reintenta sin haber sabido la respuesta. Va aparte del de los cobros: nunca se mezclan.
-  const id = S.cortesiaPend && S.cortesiaPend.firma === firma ? S.cortesiaPend.id : nuevoId();
-  S.cortesiaPend = { id, firma };
-  const datos = { renglones: S.lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad })), concepto };
-  const lineas = S.lineas.map(l => ({ cantidad: l.cantidad, nombre: l.nombre }));
-  const quien = $('cbkQuien') ? $('cbkQuien').value : null;
-  $('cbOk').disabled = true; S.cobrando = true; $('cbOkTxt').textContent = 'Guardando… espera';
-  let r = null, sinNube = false;
+
+// ---------- Paso 92: el propietario prende o apaga el Premio Modelo desde el panel (Premios y cortesías) ----------
+// Sin el paso 92 o sin internet se queda como estaba la última vez.
+const premioActivo = () => ((S.estado && S.estado.configuracion) || {}).premio_activo !== false;
+async function refrescarPremio() {
+  if (RED.sin || !S.estado || !S.estado.configuracion || S.estado.tienda_id == null) return;
   try {
-    if (MODO_DUENO || (!RED.sin && !turnoEnCola(S.estado.turno.id))) {
-      r = await rpc('caja_subir', { p_id_local: id, p_tipo: 'cortesia', p_hecha_en: null,
-        p_datos: { turno_id: S.estado.turno.id, ...datos, autoriza: aut.p_autoriza, nip_autoriza: aut.p_nip_autoriza } });
-    }
-    if (!MODO_DUENO && (!r || (r.motivo === 'error_red' && r.red))) {
-      sinNube = true;
-      if (!await operacionSinInternet('cortesia', datos, 'cbk', 'cbMsg', id)) return;
-      r = { ok: true, fecha: new Date().toISOString(), concepto, autorizo: nombreDe(quien) };
-    }
-  } finally { S.cobrando = false; if ($('cbOk')) { $('cbOk').disabled = false; $('cbOkTxt').textContent = 'Registrar cortesía'; } }
-  if (!r.ok) {
-    if (r.motivo !== 'error_red') S.cortesiaPend = null;
-    if (r.motivo === 'turno_no_abierto') { cerrarModal(); salirAEmpleados(); return; }
-    msg('cbMsg', r.motivo === 'operacion_no_valida' ? 'Las cortesías todavía no están instaladas en el sistema. Avisa al propietario.' : textoError(r) + (r.producto ? ' (' + r.producto + ')' : ''));
-    return;
-  }
-  S.cortesiaPend = null;
-  const conTicket = $('cbImprimir').checked;
-  alCerrarModal = null; cerrarModal();
-  if (conTicket) imprimir(htmlTicketCortesia({ ...r, empresa: S.empresa, tienda: { ...(S.tienda || {}), nombre: S.estado.tienda }, folio: folioCortesia(r.folio),
-    fecha: fechaCorta(r.fecha), cajero: r.cajero || S.yo.nombre, productos: lineas, avisos: sinNube ? ['REGISTRADA SIN INTERNET'] : [] }));
-  limpiarVenta();
-  $('ultimaVenta').innerHTML = `<div class="suave">Cortesía ${r.folio ? esc(folioCortesia(r.folio)) : ''} registrada${sinNube ? ' · sin internet' : ''}</div>
-    <div class="cambio" style="font-size:26px;margin:4px 0">✔ Entrega el producto, no se cobra</div><div class="suave">${esc(concepto)}</div>`;
-  $('ultimaVenta').classList.remove('oculto');
-  $('scan').focus();
+    const q = sb.from('configuracion').select('premio_activo').eq('tienda_id', S.estado.tienda_id).maybeSingle();
+    const { data, error } = await q;
+    if (error || !data || typeof data.premio_activo !== 'boolean' || !S.estado || !S.estado.configuracion) return;
+    if (S.estado.configuracion.premio_activo !== data.premio_activo) { S.estado.configuracion.premio_activo = data.premio_activo; guardarCache(); }
+  } catch (e) {}
 }
+setInterval(refrescarPremio, 60 * 1000);
 
 // ---------- Paso 64: Premio Modelo (cupón QR de la dinámica de puntos de Grupo Modelo) ----------
 // El código se guarda en mayúsculas y sin espacios (así lo compara la nube).
 function limpiarCupon(t) { const c = String(t || '').toUpperCase().replace(/\s+/g, ''); return c.length >= 4 && c.length <= 40 ? c : null; }
 // ¿Se puede pagar ESTA venta con premio? Devuelve el motivo si no.
 function problemaPremio(esMayoreo) {
+  if (!premioActivo()) return MENSAJES.premio_apagado;
   if (esMayoreo) return MENSAJES.premio_mayoreo;
   const no = [...new Set(S.lineas.filter(l => !(S.porId.get(l.producto_id) || {}).canje_modelo).map(l => l.nombre))];
   return no.length ? `Con Premio Modelo solo se pueden dar productos de Grupo Modelo. Quita: ${no.join(', ')}. Cóbralo en otro ticket.` : null;
@@ -3297,7 +3255,7 @@ async function abrirVentas() {
     ${ventas.length ? '' : '<p class="suave">Todavía no hay ventas.</p>'}
     ${si ? `<div class="msg aviso" style="font-weight:400">📡 <b>Sin internet:</b> son las ventas que guardó esta caja${snap ? ' (de la nube a las ' + new Date(snap.recibido_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) + ', más las cobradas aquí después)' : ''}.
         Se puede reimprimir y cancelar; <b>Cambiar pago</b> espera a que regrese el internet. Las ventas con folio SI-… solo se cancelan completas.</div>`
-      : '<p class="suave" style="margin-top:0">Si un cobro se registró con la forma de pago equivocada (efectivo en vez de Clip, o al revés), corrígelo con <b>Cambiar pago</b>.</p>'}
+      : '<p class="suave" style="margin-top:0">Si un cobro se registró con la forma de pago equivocada (efectivo en vez de Clip, o al revés), corrígelo con <b>Cambiar pago</b>. Ahí mismo se registra una cortesía.</p>'}
     <table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
     ${ventas.map((v, i) => `<tr><td><b>${esc(verFolio(v.folio))}</b></td><td>${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
       <td style="font-size:13px">${prods(v)}${ESTADO[v.estado] || ''}</td>
@@ -3321,7 +3279,7 @@ async function abrirVentas() {
       S.clientes.find(c => c.id === v.cliente_id && c.id !== S.publicoId), true);
   });
   $('modal').style.width = 'min(860px, 96vw)';
-  $('modal').querySelectorAll('[data-cp]').forEach(b => b.onclick = () => cambiarPago(ventas[+b.dataset.cp]));
+  $('modal').querySelectorAll('[data-cp]').forEach(b => b.onclick = () => cambiarPago(ventas[+b.dataset.cp], deVenta(ventas[+b.dataset.cp])));
   $('modal').querySelectorAll('[data-ca]').forEach(b => b.onclick = async () => {
     const v = ventas[+b.dataset.ca];
     if (!si) {   // 1.13.0: para enseñar ANTES cuánto se devuelve hace falta su depósito y lo ya devuelto (la foto del turno)
@@ -3436,7 +3394,8 @@ function textoPago(v) {
   return tj <= 0 ? 'Efectivo' : ef <= 0 ? 'Tarjeta (Clip)' : `Combinado<br><small class="suave">ef. ${dinero(ef)} · Clip ${dinero(tj)}</small>`;
 }
 // Cambiar la forma de pago de un ticket del turno (paso 45). No cambia el total ni el inventario.
-function cambiarPago(v) {
+// 1.18.1: aquí va la CORTESÍA (paso 92) en lugar del Premio Modelo. Un premio se cobra como premio desde el principio; de premio a efectivo o Clip sí se puede cambiar.
+function cambiarPago(v, renglones = []) {
   const total = Number(v.total), actual = Number(v.pago_premio) > 0 ? 'premio'
     : Number(v.pago_tarjeta) <= 0 ? 'efectivo' : Number(v.pago_efectivo) <= 0 ? 'tarjeta' : 'combinado';
   const prodV = Number(v.total_productos != null ? v.total_productos : total) || 0;   // con premio, el depósito queda en efectivo
@@ -3446,54 +3405,63 @@ function cambiarPago(v) {
       <div><span>Se registró como</span><b>${textoPago(v).replace(/<br>.*/, '')}</b></div>
       ${actual === 'combinado' ? `<div><span></span><span class="suave">efectivo ${dinero(v.pago_efectivo)} · Clip ${dinero(v.pago_tarjeta)}</span></div>` : ''}</div>
     <label>¿Cómo pagó de verdad el cliente?</label>
-    <div class="formas"><button data-f="efectivo">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button><button data-f="premio">🎁 Premio Modelo <kbd>P</kbd></button></div>
-    <div id="cpPrW" class="oculto"><label>Código de cupón que salió en la app de Modelo</label>
-      <input id="cpCupon" autocomplete="off" spellcheck="false" value="${esc(v.cupon_premio || '')}" style="text-transform:uppercase;max-width:320px"></div>
+    <div class="formas"><button data-f="efectivo">Efectivo <kbd>E</kbd></button><button data-f="tarjeta">Tarjeta (Clip) <kbd>T</kbd></button><button data-f="combinado">Combinado <kbd>C</kbd></button>${actual === 'premio' ? '' : '<button data-f="cortesia">Cortesía</button>'}</div>
+    <div id="cpCoW" class="oculto"><label>Concepto de la cortesía (obligatorio)</label>
+      <input id="cpConcepto" maxlength="200" autocomplete="off" placeholder="Ej. consumo del propietario, cliente, proveedor"></div>
     <div id="cpTjW" class="oculto"><label>Lo que se cobró con la Clip</label><input id="cpTj" inputmode="decimal" placeholder="$" style="max-width:200px">
       <div class="suave" id="cpEf"></div></div>
     <div class="msg aviso" style="font-weight:400" id="cpEfecto"></div>
-    <label>Motivo <span class="suave">(opcional)</span></label><input id="cpMotivo" placeholder="Ej. pagó con Clip y se marcó en efectivo">
-    ${htmlAutorizacion('cpa', 'el encargado o el propietario')}
+    <div id="cpNoW"><label>Motivo <span class="suave">(opcional)</span></label><input id="cpMotivo" placeholder="Ej. pagó con Clip y se marcó en efectivo">
+    ${htmlAutorizacion('cpa', 'el encargado o el propietario')}</div>
+    <div id="cpCoAut" class="oculto">${htmlAutorizacion('cpk', 'solo el propietario', true, true)}</div>
     <div id="cpMsg"></div>
     <div class="pie"><button class="sec" onclick="abrirVentas()">Regresar</button><button class="verde" id="cpOk">Cambiar pago e imprimir</button></div>`);
-  const tj = () => forma === 'efectivo' || forma === 'premio' ? 0 : forma === 'tarjeta' ? total : Math.round(num($('cpTj').value) * 100) / 100;
-  const pr = () => forma === 'premio' ? prodV : 0;
+  const idCortesia = nuevoId();   // el mismo si se reintenta: la nube no la repite
+  const conceptoCo = () => { const c = $('cpConcepto').value.replace(/\s+/g, ' ').trim(); return c.length >= 3 ? c : null; };
+  const tj = () => forma === 'efectivo' ? 0 : forma === 'tarjeta' ? total : Math.round(num($('cpTj').value) * 100) / 100;
   const r2c = x => Math.round(x * 100) / 100;
   const pintar = () => {
     $('modal').querySelectorAll('.formas button').forEach(b => b.classList.toggle('sel', b.dataset.f === forma));
     $('cpTjW').classList.toggle('oculto', forma !== 'combinado');
-    $('cpPrW').classList.toggle('oculto', forma !== 'premio');
-    const t = tj(), p = pr(), ef = r2c(total - t - p);
-    const dEf = r2c(ef - Number(v.pago_efectivo)), dTj = r2c(t - Number(v.pago_tarjeta)), dPr = r2c(p - Number(v.pago_premio || 0));
+    const co = forma === 'cortesia';
+    $('cpCoW').classList.toggle('oculto', !co); $('cpCoAut').classList.toggle('oculto', !co); $('cpNoW').classList.toggle('oculto', co);
+    $('cpOk').textContent = co ? 'Pasar a cortesía e imprimir' : 'Cambiar pago e imprimir';
+    if (co) {
+      const dep = Number(v.total_depositos) || 0;
+      $('cpEfecto').innerHTML = `El ticket queda <b>cancelado</b> y se registra como cortesía. El producto ya no regresa al inventario.${Number(v.pago_efectivo) > 0 ? ` Deberá haber en el efectivo de la caja <b>${dinero(v.pago_efectivo)} MENOS</b>: si el cliente los pagó, regrésaselos.` : ''}${Number(v.pago_tarjeta) > 0 ? ` Regresa <b>${dinero(v.pago_tarjeta)}</b> en la Clip.` : ''}${dep > 0 ? ' El depósito de envase también se cancela.' : ''}`;
+      return;
+    }
+    const t = tj(), ef = r2c(total - t);
+    const dEf = r2c(ef - Number(v.pago_efectivo)), dTj = r2c(t - Number(v.pago_tarjeta)), dPr = r2c(-Number(v.pago_premio || 0));
     if (forma === 'combinado') $('cpEf').textContent = t > 0 && t < total ? `Efectivo: ${dinero(ef)}` : `Escribe una cantidad mayor a $0 y menor a ${dinero(total)}.`;
     const cambio = (d, en) => `${en} <b>${dinero(Math.abs(d))} ${d < 0 ? 'MENOS' : 'MÁS'}</b>`;
     const partes = [dEf ? cambio(dEf, 'en el efectivo de la caja') : '', dTj ? cambio(dTj, 'en la Clip') : '', dPr ? cambio(dPr, 'en Premios Modelo') : ''].filter(Boolean);
-    $('cpEfecto').innerHTML = forma === actual && forma !== 'combinado' && forma !== 'premio' ? 'Es la misma forma de pago con la que ya está registrado.'
+    $('cpEfecto').innerHTML = forma === actual && forma !== 'combinado' ? 'Es la misma forma de pago con la que ya está registrado.'
       : !partes.length ? 'El efectivo esperado de la caja no cambia.'
-      : 'Deberá haber ' + partes.join(', y ') + '.' + (forma === 'premio' && Number(v.total_depositos) > 0 ? ' El depósito de envase se queda en efectivo.' : '');
+      : 'Deberá haber ' + partes.join(', y ') + '.';
   };
-  const elegir = f => { forma = f; pintar(); if (f === 'combinado') $('cpTj').focus(); if (f === 'premio') $('cpCupon').focus(); };
+  const elegir = f => { forma = f; pintar(); if (f === 'combinado') $('cpTj').focus(); if (f === 'cortesia') $('cpConcepto').focus(); };
+  activarRemoto('cpk', () => { const c = conceptoCo(); if (!c) { msg('cpMsg', MENSAJES.falta_concepto); $('cpConcepto').focus(); return null; }
+    return { tipo: 'cortesia', monto: prodV, descripcion: `Cortesía: ${c} (folio ${verFolio(v.folio)}, ${dinero(total)})`, detalle: { renglones: renglones.filter(r => r.tipo === 'producto').map(r => `${cantRenglon(r)} ${r.descripcion} (vale ${dinero(r.importe)})`) }, enviar: () => $('cpOk') && $('cpOk').click() }; });
   $('modal').querySelectorAll('.formas button').forEach(b => b.onclick = () => elegir(b.dataset.f));
   $('cpTj').oninput = pintar;
   $('modal').onkeydown = e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'INPUT') return;
-    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado', p: 'premio' }[e.key.toLowerCase()];
+    const f = { e: 'efectivo', t: 'tarjeta', c: 'combinado' }[e.key.toLowerCase()];
     if (f) { e.preventDefault(); elegir(f); }
   };
   pintar();
   $('cpOk').onclick = async () => {
     if (forma === 'combinado' && !(tj() > 0 && tj() < total)) { msg('cpMsg', 'Escribe lo que se cobró con la Clip.'); $('cpTj').focus(); return; }
-    const cupon = forma === 'premio' ? limpiarCupon($('cpCupon').value) : null;
-    if (forma === 'premio' && !cupon) { msg('cpMsg', MENSAJES.cupon_no_valido); $('cpCupon').focus(); return; }
+    if (forma === 'cortesia') { await pasarACortesia(v, idCortesia, conceptoCo()); return; }
     $('cpOk').disabled = true;
     const r = await rpc('cambiar_forma_pago', { p_turno: S.estado.turno.id, p_venta: v.id, p_forma: forma,
-      p_tarjeta: forma === 'combinado' ? tj() : null, p_motivo: $('cpMotivo').value.trim() || null, ...leerAutorizacion('cpa'),
-      ...(cupon ? { p_cupon: cupon } : {}) });
+      p_tarjeta: forma === 'combinado' ? tj() : null, p_motivo: $('cpMotivo').value.trim() || null, ...leerAutorizacion('cpa') });
     if ($('cpOk')) $('cpOk').disabled = false;
     if (!r || !r.ok) {
       msg('cpMsg', r && r.motivo === 'sin_funcion' ? 'Falta instalar el paso 45 en Supabase.'
         : r && r.motivo === 'tarjeta_no_valida' ? `Lo de la Clip debe ser mayor a $0 y menor a ${dinero(total)}.`
-        : r && r.motivo === 'cupon_repetido' ? textoCuponUsado(r) : textoError(r) + (r && r.producto ? ' (' + r.producto + ')' : ''));
+        : textoError(r) + (r && r.producto ? ' (' + r.producto + ')' : ''));
       if (!MODO_DUENO && $('cpaNip')) $('cpaNip').value = '';
       return;
     }
@@ -3505,6 +3473,28 @@ function cambiarPago(v) {
       <div class="msg ok">Ticket ${esc(verFolio(r.folio))}: ${esc(r.antes)} → <b>${esc(r.despues)}</b>. El Corte X y el corte ya lo toman en cuenta.</div>
       <div class="pie"><button class="sec" onclick="abrirVentas()">Ver ventas</button><button autofocus onclick="cerrarModal()">Listo</button></div>`);
   };
+}
+// Paso 92: la venta del turno pasa a cortesía (se cancela y queda CT- en un solo paso). Necesita internet, igual que cambiar el pago.
+async function pasarACortesia(v, id, concepto) {
+  if (!concepto) { msg('cpMsg', MENSAJES.falta_concepto); $('cpConcepto').focus(); return; }
+  const aut = leerAutorizacion('cpk');
+  if (!aut.p_autoriza) { msg('cpMsg', 'Falta la autorización: escribe el NIP del propietario o pídela a su celular.'); if ($('cpkNip')) $('cpkNip').focus(); return; }
+  if ($('cpOk').disabled) return;
+  $('cpOk').disabled = true; msg('cpMsg', '');
+  const r = await rpc('venta_a_cortesia', { p_id: id, p_turno: S.estado.turno.id, p_venta: v.id, p_concepto: concepto, ...aut });
+  if ($('cpOk')) $('cpOk').disabled = false;
+  if (!r || !r.ok) {
+    if ($('cpMsg')) msg('cpMsg', r && r.motivo === 'sin_funcion' ? 'Las cortesías desde aquí todavía no están instaladas en el sistema (paso 92). Avisa al propietario.' : textoError(r));
+    if (!MODO_DUENO && $('cpkNip') && r && r.motivo === 'falta_autorizacion') $('cpkNip').value = '';
+    return;
+  }
+  fotoCaja('cancelar_venta', v.folio);
+  imprimir(htmlTicketCortesia({ ...r, empresa: S.empresa, tienda: { ...(S.tienda || {}), nombre: S.estado.tienda }, folio: folioCortesia(r.folio),
+    fecha: fechaCorta(r.fecha), cajero: r.cajero || S.yo.nombre, productos: r.productos || [], avisos: ['Antes: ticket ' + verFolio(v.folio)] }));
+  abrirModal(`<h2>Cortesía registrada</h2>
+    <div class="msg ok">El ticket ${esc(verFolio(v.folio))} pasó a la cortesía <b>${esc(folioCortesia(r.folio))}</b>: ${esc(r.concepto)}. El Corte X y el corte ya no lo cuentan como venta.</div>
+    ${Number(r.tarjeta) > 0 ? `<div class="msg aviso">Haz la devolución de ${dinero(r.tarjeta)} a la tarjeta desde la Clip.</div>` : ''}
+    <div class="pie"><button class="sec" onclick="abrirVentas()">Ver ventas</button><button autofocus onclick="cerrarModal()">Listo</button></div>`);
 }
 
 function cancelarVenta(v, renglones, si) {
@@ -4721,7 +4711,7 @@ const enfocarProveedor = id => { const o = $(id) && $(id).value === OTRO_PROV; c
 //    (registro "caja-hechas": todo lo que pasó por la cola, con la hora en que se subió).
 // =====================================================================
 const MUEVEN_TURNO = new Set(['caja_subir', 'cobrar', 'retiro_seguridad', 'retiro_voluntario', 'registrar_gasto', 'registrar_entrada_efectivo',
-  'pago_proveedor', 'pago_proveedor_rapido', 'saldo_proveedor', 'comprar_envase', 'devolver_deposito', 'cancelar_venta', 'cambiar_forma_pago', 'abrir_turno', 'hacer_corte']);
+  'pago_proveedor', 'pago_proveedor_rapido', 'saldo_proveedor', 'comprar_envase', 'devolver_deposito', 'cancelar_venta', 'cambiar_forma_pago', 'venta_a_cortesia', 'abrir_turno', 'hacer_corte']);
 const r2 = n => Math.round(Number(n || 0) * 100) / 100;
 const datosSI = () => MODO_DUENO ? null : leerLS('caja-si-datos', null);
 let refrescandoSI = null, tProgSI = null;

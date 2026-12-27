@@ -7304,10 +7304,12 @@ async function vistaPremiosCort() {
   if (!(await prepararFiltros())) return;
   PC.q = ''; PC.todo = false;
   $('contenido').innerHTML = `<h2>Premios y cortesías</h2>
-    <p class="suave">Lo que se entregó sin cobrar: premios de la dinámica de Modelo (con su código) y cortesías que autorizaste. Toca un renglón para ver su ticket.</p>`
+    <p class="suave">Lo que se entregó sin cobrar: premios de la dinámica de Modelo (con su código) y cortesías que autorizaste. Toca un renglón para ver su ticket.</p>
+    <div class="tarjeta" id="pcPremio"></div>`
     + htmlFiltros(`<div><label>Ver</label><select id="pcVer"><option value="todo">Premios y cortesías</option><option value="premios">Solo premios</option><option value="cortesias">Solo cortesías</option></select></div>
       <div><label>Buscar</label><input id="pcQ" placeholder="Código, producto, cajero o concepto" autocomplete="off"></div>
       <div><label>&nbsp;</label><button class="sec chico" id="pcInicio">Desde que se habilitó</button></div>`);
+  pintarPremioActivo();
   $('pcVer').value = PC.ver;
   $('pcVer').onchange = () => { PC.ver = $('pcVer').value; pintarPremiosCort(); };
   $('pcQ').oninput = () => { PC.q = $('pcQ').value; pintarPremiosCort(); };
@@ -7322,6 +7324,22 @@ async function vistaPremiosCort() {
   };
   $('pcInicio').onclick = () => { PC.todo = true; cargar(); };
   activarFiltros(cargar);
+}
+// Paso 92: prender o apagar el cobro con Premio Modelo en las cajas (cuando Modelo no tiene campaña)
+async function pintarPremioActivo(cambio) {
+  const c = $('pcPremio'); if (!c) return;
+  if (cambio !== undefined && $('pcPremioBtn')) $('pcPremioBtn').disabled = true;
+  const r = await rpc('premio_modelo_activo', cambio === undefined ? {} : { p_activo: cambio });
+  if (!c.isConnected) return;
+  if (!r.ok) {
+    if (cambio === undefined) { c.innerHTML = `<b>Cobro con Premio Modelo</b><div class="suave">${r.motivo === 'sin_funcion' ? 'El botón para apagarlo todavía no está instalado (paso 92).' : textoError(r)}</div>`; return; }
+    $('pcPremioBtn').disabled = false; $('pcPremioMsg').innerHTML = `<div class="msg err">No se cambió. ${textoError(r)}</div>`; return;
+  }
+  c.innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>Cobro con Premio Modelo</b> <span class="etq ${r.activo ? 'si' : 'no'}">${r.activo ? 'PRENDIDO' : 'APAGADO'}</span>
+      <div class="suave">${r.activo ? 'Las dos cajas pueden cobrar con cupón. Apágalo cuando ya no haya premios.' : 'Las cajas no muestran esa forma de pago. Préndelo cuando empiece otra campaña.'}</div></div>
+    <button id="pcPremioBtn" class="${r.activo ? 'rojo' : ''}">${r.activo ? 'Apagar' : 'Prender'}</button></div>
+    <div id="pcPremioMsg">${cambio === undefined ? '' : `<div class="msg ok">${r.activo ? 'Prendido' : 'Apagado'}. Las cajas con internet lo toman en un minuto o en el siguiente cobro.</div>`}</div>`;
+  $('pcPremioBtn').onclick = () => pintarPremioActivo(!r.activo);
 }
 function pintarPremiosCort() {
   const r = PC.datos; if (!r || !$('resultado')) return;

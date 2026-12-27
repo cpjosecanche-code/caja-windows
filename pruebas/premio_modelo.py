@@ -179,17 +179,15 @@ PRUEBAS2 = r'''async () => {
   const cx2 = corteXSinInternet();
   ok('14b el Corte X baja el premio a 98 y 1 cupón', Number(cx2.r.cuenta.premio) === 98 && Number(cx2.r.cuenta.cobros_premio) === 1, cx2.r.cuenta);
 
-  // 15) Cambiar pago a Premio Modelo (con internet)
+  // 15) 1.18.1: en Cambiar pago ya no se pasa A premio (ahí va Cortesía), pero de premio a efectivo sí
   RED.sin = false;
-  cambiarPago({ id: 'v9', folio: 5, total: 98, total_productos: 98, total_depositos: 0, pago_efectivo: 98, pago_tarjeta: 0, pago_premio: 0 });
-  $('modal').querySelector('[data-f="premio"]').click();
-  ok('15a pide el cupón y dice que el efectivo baja', !$('cpPrW').classList.contains('oculto') && /efectivo de la caja .*MENOS/.test(texto('cpEfecto')) && /Premios Modelo .*MÁS/.test(texto('cpEfecto')), texto('cpEfecto'));
-  $('cpCupon').value = 'cam 777';
+  cambiarPago({ id: 'v9', folio: 5, total: 98, total_productos: 98, total_depositos: 0, pago_efectivo: 0, pago_tarjeta: 0, pago_premio: 98, cupon_premio: 'CAM777' });
+  ok('15a ya no ofrece premio y dice cuánto efectivo más debe haber', !$('modal').querySelector('[data-f="premio"]') && /efectivo de la caja .*98.00 MÁS/.test(texto('cpEfecto')) && /Premios Modelo .*MENOS/.test(texto('cpEfecto')), texto('cpEfecto'));
   if ($('cpaQuien')) $('cpaQuien').value = 'e1'; if ($('cpaNip')) $('cpaNip').value = '1234';
   $('cpOk').click(); await esperar(100);
   const ll = NUBE.llamadas.filter(l => l.nombre === 'cambiar_forma_pago').pop();
-  ok('15b manda p_forma premio y p_cupon CAM777', ll && ll.a.p_forma === 'premio' && ll.a.p_cupon === 'CAM777', ll && ll.a);
-  ok('15c imprime el comprobante con el premio', HTMLS.some(h => /CAMBIO DE FORMA DE PAGO/.test(h) && /CAM777/.test(h)));
+  ok('15b manda efectivo, sin cupón', ll && ll.a.p_forma === 'efectivo' && !('p_cupon' in ll.a), ll && ll.a);
+  ok('15c imprime el comprobante', HTMLS.some(h => /CAMBIO DE FORMA DE PAGO/.test(h)));
   cerrarModal();
   return out;
 }'''
