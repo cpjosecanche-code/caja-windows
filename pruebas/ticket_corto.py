@@ -89,9 +89,9 @@ async def main():
                     if nombre == 'premio': ok(f'{et}: cupón', 'Cupón: ABC123XYZ' in un and 'Efectivo' not in un, un)
                     if nombre == 'tarjeta': ok(f'{et}: solo tarjeta', 'Tarjeta' in un and 'Cambio' not in un, un)
                     if papel == 80 and nombre in ('uno', 'tres'):
-                        print(f'    largo con driver {m["mm"]:.1f} mm · directo {mm - 17:.1f} mm (sin los 17 mm en blanco del corte, que ya salían antes)')
+                        print(f'    largo con driver {m["mm"]:.1f} mm · directo {mm - 4.25:.1f} mm (sin el renglón en blanco antes del corte)')
                         top = {'uno': 53, 'tres': 79}[nombre]
-                        ok(f'{et}: largo', m['mm'] <= top and mm - 17 <= top, (m['mm'], mm))
+                        ok(f'{et}: largo', m['mm'] <= top and mm - 4.25 <= top, (m['mm'], mm))
                         if tienda == 'San José': print('\n'.join('      |' + l for l, _ in ls))
                     # el mismo ticket reimpreso desde el panel
                     ph = await pn.evaluate(f"(() => {{ const r = {{ ...{caso}, empresa: {EMP}, tienda: {tj} }}; const d = new DOMParser().parseFromString('<body>' + htmlTicket(r) + '</body>', 'text/html'); return [...ticketEscPos(d.body, {cols})]; }})()")
@@ -104,6 +104,18 @@ async def main():
         for est, dice in (('devuelto', 'YA DEVUELTO'), ('cancelado', 'depósito cancelado'), ('vencido', 'depósito vencido el 29/12/2026')):
             t = await pn.evaluate(f"htmlTicket({{ ...{CASOS['tres']}, deposito_estado: '{est}', empresa: {EMP}, tienda: {TI['San José']}, cancelaciones: [{{ tipo: 'parcial', monto: 24, fecha: {F}, causa: 'no quiso' }}] }})")
             ok(f'panel: depósito {est} y cancelación parcial', dice in t and 'CANCELACIÓN PARCIAL: $24.00' in t and 'no quiso' in t, t)
+        av = await c.evaluate("(() => { const f = h => { const d = document.createElement('div'); d.innerHTML = h; const b = [...ticketEscPos(d, 48)], i = b.lastIndexOf(0x56) - 1; return b.slice(i - 3, i + 4); }; return [f('<div class=\"tkc\"><div>x</div></div>'), f('<div>x</div>')]; })()")
+        ok('antes del corte: 1 renglón en el ticket corto y 4 en los demás papeles', av == [[27, 100, 1, 29, 86, 66, 0], [27, 100, 4, 29, 86, 66, 0]], av)
+        # C1-1152 de Pioneros (27 dic): promoción + sueltas salía junto, con "a $21.63" y un "?" en lugar del guion
+        v = await c.evaluate("""() => { const P = [{ id: 'a', nombre: 'MODELO ESPECIAL BOTE', precio_venta: 24, tipo_producto: 'normal' }, { id: 'b', nombre: 'VICKY TAJIN', precio_venta: 26, tipo_producto: 'normal' }, { id: 'c', nombre: 'VICKY CHAMOY', precio_venta: 26, tipo_producto: 'normal' }];
+          const de = new Date(Date.now() - 9e6), al = new Date(Date.now() + 9e6), pr = (id, pid, n, precio, g) => ({ id, producto_id: pid, cantidad: n, precio, nombre: 'SIX — X', inicio: de, fin: al, promo_grupo: g });
+          S.porId = new Map(P.map(p => [p.id, p])); S.promos = [pr('p1', 'a', 6, 125), pr('p2', 'b', 2, 48.01, 'g'), pr('p3', 'c', 2, 48.01, 'g')]; S.estado = { tienda: 'X', tienda_id: 2, turno: { id: 't' }, configuracion: {} };
+          S.deposito = { monto: 0 }; S.lineas = [['a', 14], ['b', 3], ['c', 2]].map(([id, q]) => ({ producto_id: id, nombre: S.porId.get(id).nombre, cantidad: q, precio: S.porId.get(id).precio_venta }));
+          S.lineas.push(...[]); const tot = totalProductos(); window.encolar = () => true;
+          const r = cobrarSinInternet('x', { total: tot, prod: tot, recibido: 1000, renglones: [] }); return { tot, r: r.renglones, guion: bytesTexto('a — b') }; }""")
+        ok('promoción y sueltas en renglones aparte, y suman lo cobrado', [(x['nombre'], x['cantidad'], x['precio']) for x in v['r'][:2]] == [('MODELO ESPECIAL BOTE (promo 6 x $125.00)', 2, 125), ('MODELO ESPECIAL BOTE', 2, 24)]
+           and abs(sum(x['importe'] for x in v['r']) - v['tot']) < .001 and all(abs(x['importe'] - x['cantidad'] * x['precio']) < .001 for x in v['r']), v)
+        ok('el guion largo no sale como "?"', v['guion'] == [97, 32, 45, 32, 98], v['guion'])
         # los demás papeles no cambian
         await c.evaluate("imprimirSalida('RETIRO', [['Monto', '$3,000.00']], null)")
         ret = await c.evaluate("[document.getElementById('ticket').innerHTML.includes('tkc'), [...ticketEscPos(document.getElementById('ticket'), 48)].join(',').includes('27,51,')]")

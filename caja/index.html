@@ -1086,7 +1086,7 @@ async function cargarCaja() {
 function folioCaja() { return leerLS('caja-folio', null) || {}; }
 // 1.9.0 (paso 56): los folios se ven "C1-0001" (C + número de caja + 4 cifras). Las ventas de antes del reinicio
 // que quedaron por su depósito de envase (caja_num = 0) se ven con su número de siempre.
-const VERSION_CAJA = '1.18.0';
+const VERSION_CAJA = '1.18.1';
 const LIMITE_PAGO = 100000;   // 1.14.1: tope de efectivo o tarjeta en un cobro (la nube tiene el mismo, 18 dic)
 const fmtFolio = (n, num) => (Number(num) === 0 ? String(n) : 'C' + (Number(num) || 1) + '-' + String(n).padStart(4, '0'));
 // Para mostrar un folio que viene de la nube (número) o de esta caja (ya con formato, o provisional SI-…)
@@ -2538,7 +2538,7 @@ async function impresoraUSB(pedir) {
 }
 // Letras con acento en la página de códigos 850 de la impresora
 const CP850 = { 'á': 0xA0, 'é': 0x82, 'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'Á': 0xB5, 'É': 0x90, 'Í': 0xD6, 'Ó': 0xE0, 'Ú': 0xE9, 'ñ': 0xA4, 'Ñ': 0xA5,
-  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E, '\u00A0': 0x20 };
+  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E, '\u00A0': 0x20, '—': 0x2D, '–': 0x2D, '‘': 0x27, '’': 0x27, '“': 0x22, '”': 0x22, '…': 0x2E };
 function bytesTexto(t) {
   const out = [];
   for (const ch of t) {
@@ -2597,7 +2597,7 @@ function ticketEscPos(el, cols) {
     }
   };
   recorrer(el);
-  b.push(0x1B, 0x61, 0, 0x1D, 0x21, 0, 0x1B, 0x64, 0x04);    // avanzar papel
+  b.push(0x1B, 0x61, 0, 0x1D, 0x21, 0, 0x1B, 0x64, el.querySelector('.tkc') ? 1 : 4);    // avanzar papel: el corte (GS V 66) ya avanza solo hasta la navaja; el ticket corto deja solo un renglón
   b.push(0x1D, 0x56, 0x42, 0x00);                              // cortar
   if (!el.querySelector('[data-sincajon]')) b.push(0x1B, 0x70, 0x00, 0x19, 0xFA);   // abrir cajón (menos en una cortesía)
   return new Uint8Array(b);
@@ -5218,9 +5218,15 @@ function cobrarSinInternet(id, d) {
     return { ...r, precio_caja: l.precio, ...(pr && l.cantidad >= pr.n ? { promo_caja: { id: pr.id, cantidad: pr.n, precio: pr.precio } } : {}),
       ...(mz ? { mezcla_caja: { id: mz.id, partes: mz.partes } } : {}) };   // paso 86
   });
-  const lineasTicket = S.lineas.map(l => { const pl = precioLinea(l);
-      return { nombre: l.nombre + (pl.promo ? ` (${pl.promo})` : ''), cantidad: l.cantidad,
-               precio: Math.round(pl.importe / l.cantidad * 100) / 100, importe: pl.importe }; });
+  // 1.18.1: un renglón por promoción y otro por las piezas sueltas, igual que los guarda la nube (antes salía todo junto con un precio promedio)
+  const lineasTicket = S.lineas.flatMap(l => {
+    const r = [], pon = (nombre, cantidad, precio) => { if (cantidad > 0) r.push({ nombre, cantidad, precio, importe: Math.round(cantidad * precio * 100) / 100 }); };
+    const pr = promosDe(l.producto_id)[0], k = pr ? Math.floor(l.cantidad / pr.n) : 0, mz = mezclas().get(l.producto_id);
+    if (k) pon(`${l.nombre} (promo ${pr.n} x ${dinero(pr.precio)})`, k, pr.precio);
+    if (mz) mz.partes.forEach(x => pon(l.nombre + ' (promo sabores combinados)', x.cantidad, x.precio));
+    pon(l.nombre, l.cantidad - k * (pr ? pr.n : 0) - (mz ? mz.piezas : 0), Number(l.precio));
+    return r;
+  });
   const vence = new Date(ahora.getTime() + dias * 864e5).toISOString();
   // Etapa 3c: también el depósito y lo de productos (para el Corte X, cancelar o devolver el depósito sin internet)
   const guardada = encolar('venta', { turno_id: S.estado.turno.id, renglones, cliente: d.cliente || null, tarjeta,

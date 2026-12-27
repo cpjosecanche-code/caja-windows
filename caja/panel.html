@@ -2003,7 +2003,7 @@ function htmlTicket(r) {
 // ---------- Imprimir directo (programa de Windows 1.18.0) ----------
 // En el programa sale en la impresora de la caja sin ventana; en celular o navegador, como siempre.
 const CP850 = { 'á': 0xA0, 'é': 0x82, 'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'Á': 0xB5, 'É': 0x90, 'Í': 0xD6, 'Ó': 0xE0, 'Ú': 0xE9, 'ñ': 0xA4, 'Ñ': 0xA5,
-  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E, '\u00A0': 0x20 };
+  'ü': 0x81, 'Ü': 0x9A, '¡': 0xAD, '¿': 0xA8, '°': 0xF8, '·': 0xFA, '¢': 0xBD, '×': 0x9E, '\u00A0': 0x20, '—': 0x2D, '–': 0x2D, '‘': 0x27, '’': 0x27, '“': 0x22, '”': 0x22, '…': 0x2E };
 function bytesTexto(t) {
   const out = [];
   for (const ch of t) {
@@ -2073,7 +2073,7 @@ function ticketEscPos(el, cols) {
     }
   };
   recorrer(el);
-  b.push(0x1B, 0x61, 0, 0x1D, 0x21, 0, 0x1B, 0x64, 0x04);    // avanzar papel
+  b.push(0x1B, 0x61, 0, 0x1D, 0x21, 0, 0x1B, 0x64, el.querySelector('.tkc') ? 1 : 4);    // avanzar papel: el corte (GS V 66) ya avanza solo hasta la navaja; el ticket corto deja solo un renglón
   b.push(0x1D, 0x56, 0x42, 0x00);                              // cortar
   return new Uint8Array(b);
 }

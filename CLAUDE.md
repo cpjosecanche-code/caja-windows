@@ -457,3 +457,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
 - También en la 1.18.0 (27 dic, solo caja/index.html, sin SQL): COLOR DEL PRODUCTO ELEGIDO EN EL BUSCADOR, más fuerte en claro y en obscuro (pedido del propietario con fotos de Pioneros).
   Variables `--lsel` (elegido con flechas / Enter), `--lhov` (el que señala el ratón, un tono menos) y `--lbar` (barra de la izquierda). También en el buscador de Recibir mercancía.
   El ratón NO cambia el elegido: Enter sigue agregando el de la barra (si no, el puntero quieto sobre la lista cambiaría lo que se cobra).
+- Versión 1.18.1 (27 dic, rama prueba-1.18.0; NO publicada): todo lo de la 1.18.0 + menos papel en blanco ABAJO del ticket corto (`ESC d 1` en lugar de 4 antes de cortar, unos 13 mm menos; solo impresión
+  directa y solo `.tkc`: retiros y cortes igual). El blanco de ARRIBA (unos 12 mm) es la distancia entre la cabeza que imprime y la navaja: no se quita desde el programa sin que la impresora sepa regresar papel.
+  Pioneros tiene la 1.18.0 de PRUEBA instalada a mano el 27 dic (pasos 84, 85, 86, 87, 90 y 91 ya en Supabase); por eso el número subió: así se actualiza sola al publicar. San José sigue en 1.17.0.
+  También: el ticket de la venta guardada en la computadora lleva un renglón por promoción y otro por las piezas sueltas, como la nube (`lineasTicket`; antes "8 … a $21.63", promedio), y el guion largo ya no sale "?" (CP850).
