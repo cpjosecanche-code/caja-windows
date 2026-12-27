@@ -465,7 +465,6 @@ html.oscuro #pVenta #scan{border-color:#6B9BFF}
       <button onclick="consultarPrecio()"><svg class="ic" aria-hidden="true"><use href="#i-lupa"/></svg>Checar precios<small>[F8]</small></button>
       <button onclick="abrirEntrada()"><svg class="ic" aria-hidden="true"><use href="#i-entra"/></svg>Entradas<small>[F9]</small></button>
       <button onclick="abrirSalidas()"><svg class="ic" aria-hidden="true"><use href="#i-sale"/></svg>Salidas<small>[F10]</small></button>
-      <button onclick="abrirGasto()"><svg class="ic" aria-hidden="true"><use href="#i-recibo"/></svg>Gasto<small>[F7]</small></button>
       <button onclick="borrarVenta()" class="ak-rojo"><svg class="ic" aria-hidden="true"><use href="#i-basura"/></svg>Borrar<small>[F11]</small></button>
       <div class="esp"></div>
       <button onclick="abrirImpresora()"><svg class="ic" aria-hidden="true"><use href="#i-impresora"/></svg>Impresora</button>
@@ -1843,7 +1842,7 @@ function sonido() {
 // Las mismas teclas que Akasia (a lo que los cajeros ya están acostumbrados)
 const TECLAS = {
   F1: () => ayudaTeclas(), F2: () => abrirSinRegistrar(), F3: () => abrirCantidad(), F4: () => quitarSeleccionado(),
-  F6: () => elegirCliente(), F7: () => abrirGasto(), F8: () => consultarPrecio(), F9: () => abrirEntrada(),
+  F6: () => elegirCliente(), F7: () => {}, F8: () => consultarPrecio(), F9: () => abrirEntrada(),
   F10: () => abrirSalidas(), F11: () => borrarVenta(), F12: () => abrirCobro()
 };
 const TECLAS_ALT = { s: () => sincronizar(), t: () => imprimirUltimo(), q: () => ventaEnEspera(), v: () => abrirVentas(), d: () => abrirVentas(), a: () => abrirCajon(), e: () => abrirMercancia() };
@@ -1899,7 +1898,8 @@ function abrirCantidad() {
 
 // F10: salidas de dinero de la caja
 function abrirSalidas() {
-  const op = [['1', '💵 Retiro de seguridad', abrirRetiro], ['2', '🧾 Gasto', abrirGasto], ['3', '🚚 Pago a proveedor (la mercancía se ingresa después)', abrirProveedor], ['4', '🍾 Envases (devolver depósito / comprar envase)', abrirEnvases], ['5', '💳 Saldo a proveedor (la mercancía ya llegó)', abrirSaldoProveedor], ['6', '💰 Retiro voluntario (monto libre, con autorización)', abrirRetiroVoluntario]];
+  // 26 dic: José Manuel quitó por el momento la 5 (Saldo a proveedor) y el atajo F7 de Gasto. Para regresarla: ['5', '💳 Saldo a proveedor (la mercancía ya llegó)', abrirSaldoProveedor]
+  const op = [['1', '💵 Retiro de seguridad', abrirRetiro], ['2', '🧾 Gasto', abrirGasto], ['3', '🚚 Pago a proveedor (la mercancía se ingresa después)', abrirProveedor], ['4', '🍾 Envases (devolver depósito / comprar envase)', abrirEnvases], ['6', '💰 Retiro voluntario (monto libre, con autorización)', abrirRetiroVoluntario]];
   abrirModal(`<h2>Salidas de la caja</h2>
     <div style="display:grid;gap:8px">${op.map(([k, t]) => `<button class="sec" data-sal="${k}" style="justify-content:flex-start;font-size:18px;padding:12px">${t} <kbd>${k}</kbd></button>`).join('')}</div>
     <div class="pie"><button class="sec" onclick="cerrarModal()">Cerrar <kbd>Esc</kbd></button></div>`);
@@ -1970,8 +1970,8 @@ function ayudaTeclas() {
     ['F2', 'Artículo genérico (producto sin registrar)'], ['F3', 'Cantidad del producto seleccionado'],
     ['+  /  −', 'Suma o resta una pieza al producto seleccionado'], ['↑  /  ↓', 'Cambia el producto seleccionado'],
     ['F4  (o Supr)', 'Elimina el producto seleccionado'], ['F11  (o Ctrl + Supr)', 'Borra toda la venta'],
-    ['F6', 'Cliente de mayoreo'], ['F7', 'Gasto'], ['F8', 'Checar precio'], ['F9', 'Entrada de efectivo (cambio, morralla, otro ingreso)'],
-    ['F10', 'Salidas: retiro, gasto, proveedor, envases, saldo a proveedor'], ['Alt + Q  (o F5)', 'Venta en espera'],
+    ['F6', 'Cliente de mayoreo'], ['F8', 'Checar precio'], ['F9', 'Entrada de efectivo (cambio, morralla, otro ingreso)'],
+    ['F10', 'Salidas: retiro, gasto, proveedor, envases'], ['Alt + Q  (o F5)', 'Venta en espera'],
     ['Alt + V  /  Alt + D', 'Ventas del turno (reimprimir, devolución o cancelación)'], ['Alt + A', 'Abrir el cajón'], ['Alt + T', 'Imprimir el ticket de la última venta'], ['Alt + E', 'Recibir mercancía: lo pagado que falta ingresar, lo que quedó a medias, pedidos y reposiciones'], ['Alt + S', 'Sincronizar con la nube (sube lo hecho sin internet)'],
     ['En el cobro:  E / T / C', 'Efectivo / Tarjeta / Combinado'], ['En el cobro:  Enter', 'Cobrar e imprimir']
   ];
@@ -4565,7 +4565,7 @@ setInterval(() => { try { pintarRed(); } catch (e) {} }, 60 * 1000);   // 1.15.0
 function necesitaInternet() {
   if (!RED.sin || MODO_DUENO) return false;
   abrirModal(`<h2>Sin internet</h2><div class="msg aviso">Esto todavía necesita internet. Mientras regresa puedes <b>cobrar</b> (al público y de <b>mayoreo</b>),
-    hacer el <b>retiro de seguridad</b>, <b>gastos</b>, <b>entradas de efectivo</b>, <b>pago</b> y <b>saldo a proveedor</b>, <b>recibir mercancía</b>,
+    hacer el <b>retiro de seguridad</b>, <b>gastos</b>, <b>entradas de efectivo</b>, <b>pago a proveedor</b>, <b>recibir mercancía</b>,
     <b>comprar envase</b>, <b>devolver depósito de envase</b>, <b>cancelar ventas</b>, ver el <b>Corte X</b>, poner ventas <b>en espera</b> y hacer el <b>corte</b>.</div>
     <div class="pie"><button autofocus onclick="cerrarModal()">Entendido</button></div>`);
   return true;

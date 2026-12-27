@@ -382,6 +382,8 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   vacío, Deploy command `npx wrangler deploy`, Build watch paths `caja/*` y `cloudflare/*`. Netlify sigue prendido hasta que el propietario diga.
   Dirección: https://caja-modelorama.modeloramas-tenabo.workers.dev (publica sola desde main). `URL_PANEL` apunta ahí desde la 1.17.0;
   la app de Android también (APK versión 9). Probar local: `cd cloudflare && npx wrangler dev`.
+- También en la 1.18.0 (26 dic, solo caja/index.html): el propietario pidió quitar POR EL MOMENTO "Saldo a proveedor" de F10 Salidas (tecla 5) y el atajo Gasto (botón y F7).
+  Gasto sigue en F10 → 2; Retiro voluntario conserva la tecla 6. `abrirSaldoProveedor` y lo de la nube siguen ahí: para regresarlo basta el renglón de `abrirSalidas`.
 - También en la 1.18.0 (26 dic, caja y panel, sin SQL): TICKET CORTO DE VENTA, pedido por José Manuel para gastar menos papel (unos 5 cm con 1 producto y 7.5 cm con 3 y
   depósito, en 80 mm; folio grande por los depósitos de envase; con "¡Gracias por su compra!"). `htmlTicketCorto` / `cssCorto` / `dirCorta`: el bloque es IGUAL en
   index.html y panel.html. Todo va dentro de `.tkc`; en `ticketEscPos` esa clase junta los renglones (ESC 3) y pone la raya con letra B. Retiros, cortes y demás papeles
