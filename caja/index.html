@@ -263,10 +263,10 @@
 :root{--azul:#12306A;--azul2:#1D4ED8;--oro:#F5B700;--rojo:#A32A1F;--verde:#1B7A45;--gris:#EEF2F8;--borde:#DCE4F0;--borde2:#B4C3DB;--linea:#E6ECF5;
  --texto:#0F1B33;--suave:#4A5A78;--claro:#E6EEFF;--tarjeta:#fff;--campo:#fff;--hov:#F1F5FB;--ambar:#7A4B00;--ambarf:#FDF3DC;--rojof:#FBE9E7;--okf:#E3F4EA;--okt:#14603A;
  --marco:#0B2350;--marco2:#12306A;--sel:#FFF4CF;--selb:#F5B700;--tot:#0B2350;
- --bb:#B4C3DB;--bs:0 1px 0 #C3CFE2,0 1px 3px rgba(11,35,80,.08);--hb:#1D4ED8;--hf:#E6EEFF;--rojoh:#FDF0EE}
+ --bb:#B4C3DB;--bs:0 1px 0 #C3CFE2,0 1px 3px rgba(11,35,80,.08);--hb:#1D4ED8;--hf:#E6EEFF;--rojoh:#FDF0EE;--lsel:#AFC8FF;--lhov:#D6E3FF;--lbar:#1D4ED8}
 html.oscuro{color-scheme:dark;--azul:#A9C2FF;--azul2:#2F62D9;--rojo:#FF9A8F;--gris:#0E1626;--borde:#2A3854;--borde2:#4A5D85;--linea:#26334D;
  --texto:#EAF0FA;--suave:#A9B7D0;--claro:#2A3D66;--tarjeta:#18233A;--campo:#121B2E;--hov:#213050;--ambar:#F6CF7A;--ambarf:#3A3015;--rojof:#43201D;--okf:#173726;--okt:#86DDAE;
- --marco:#0A1120;--marco2:#1A2742;--sel:#3A3215;--tot:#24365C;--bb:#4A5D85;--bs:0 1px 0 #0A1120,0 1px 3px rgba(0,0,0,.35);--hb:#8FB0FF;--hf:#2A3D66;--rojoh:#43201D}
+ --marco:#0A1120;--marco2:#1A2742;--sel:#3A3215;--tot:#24365C;--bb:#4A5D85;--bs:0 1px 0 #0A1120,0 1px 3px rgba(0,0,0,.35);--hb:#8FB0FF;--hf:#2A3D66;--rojoh:#43201D;--lsel:#2F62D9;--lhov:#2F4A86;--lbar:#F5B700}
 .ic{width:22px;height:22px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 /* La página reparte el alto: el aviso rojo de "Sin internet" ya no corta la franja de Total y Cobrar */
 html,body{color:var(--texto);background:var(--gris)}
@@ -305,7 +305,10 @@ td{border-bottom-color:var(--linea)}
 .msg.err{background:var(--rojof);color:var(--rojo)}.msg.ok{background:var(--okf);color:var(--okt)}.msg.aviso{background:var(--ambarf);color:var(--ambar)}
 .promo,.cambio{color:var(--okt)}
 #resultados .lista{background:var(--tarjeta);color:var(--texto);border-color:var(--borde2)}
-#resultados .lista div:hover,#resultados .lista div.sel,tr.seleccionada td{background:var(--claro)}
+tr.seleccionada td{background:var(--claro)}
+/* Lista del buscador: el elegido (flechas / Enter) va fuerte y con barra; el que señala el ratón, un tono menos */
+#resultados .lista div:hover{background:var(--lhov)}
+#resultados .lista div.sel{background:var(--lsel);box-shadow:inset 6px 0 0 var(--lbar);font-weight:600}
 /* --- Pantalla de venta --- */
 .ak-barra{background:var(--marco);padding:5px 14px;gap:10px;font-size:15px}
 .ak-etq{background:none;color:#A9BBDD;padding:0;font-size:13px;font-weight:600}
@@ -4262,8 +4265,8 @@ function buscadorProductos(idTexto, idLista, { elegir, noEsta, aviso }) {
     if (!caja()) return;
     if (!res.length) { caja().classList.add('oculto'); return; }
     caja().classList.remove('oculto');
-    caja().innerHTML = res.slice(0, 30).map((p, i) => `<div data-rm="${i}" style="padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;${i === sel ? 'background:var(--claro);' : ''}">
-        <span><b>${esc(p.nombre)}</b><br><small class="suave">${esc(p.codigo_barras || '')}${p.piezas_por_caja ? ' · caja de ' + p.piezas_por_caja : ''}</small></span></div>`).join('')
+    caja().innerHTML = res.slice(0, 30).map((p, i) => `<div data-rm="${i}" style="padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;${i === sel ? 'background:var(--lsel);box-shadow:inset 6px 0 0 var(--lbar);font-weight:600;' : ''}">
+        <span><b>${esc(p.nombre)}</b><br><small class="suave"${i === sel ? ' style="color:inherit"' : ''}>${esc(p.codigo_barras || '')}${p.piezas_por_caja ? ' · caja de ' + p.piezas_por_caja : ''}</small></span></div>`).join('')
       + (res.length > 30 ? `<div class="suave" style="padding:8px 12px">…y ${res.length - 30} más: escribe otra palabra.</div>` : '');
     caja().querySelectorAll('[data-rm]').forEach(d => d.onmousedown = e => { e.preventDefault(); tomar(res[+d.dataset.rm]); });
     const s = caja().querySelector(`[data-rm="${sel}"]`); if (s) s.scrollIntoView({ block: 'nearest' });

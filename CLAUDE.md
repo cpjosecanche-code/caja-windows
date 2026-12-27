@@ -454,3 +454,6 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   a la ventana del panel; `imprimir-panel` en main.js usa la impresora y la forma (driver o directo) de la caja. Aplica a Recoger retiros → Reimprimir y a
   reimprimir una venta; reportes y etiquetas siguen preguntando. Directo: `ticketEscPos` del panel es copia del de la caja SIN abrir el cajón (si se cambia uno,
   revisar el otro). Si falla, pregunta si abre la ventana de siempre. En celular y navegador no cambia. Prueba: `xvfb-run -a node pruebas/panel_imprime.js`.
+- También en la 1.18.0 (27 dic, solo caja/index.html, sin SQL): COLOR DEL PRODUCTO ELEGIDO EN EL BUSCADOR, más fuerte en claro y en obscuro (pedido del propietario con fotos de Pioneros).
+  Variables `--lsel` (elegido con flechas / Enter), `--lhov` (el que señala el ratón, un tono menos) y `--lbar` (barra de la izquierda). También en el buscador de Recibir mercancía.
+  El ratón NO cambia el elegido: Enter sigue agregando el de la barra (si no, el puntero quieto sobre la lista cambiaría lo que se cobra).
