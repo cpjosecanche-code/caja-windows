@@ -469,3 +469,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   el cobro (`refrescarPremio`); la nube NO rechaza un premio que llegue tarde. Una caja anterior a la 1.18.1 no lo obedece.
   Pruebas: `pruebas/venta_a_cortesia_base.py` 38/38 (Postgres local) y `pruebas/cortesias.py` 58/58.
 - PUBLICADA la 1.18.1 para las dos tiendas el 27 dic 2026 en la noche (cajas cerradas), por pedido de José Manuel ("Actualiza los dos sistemas"). Trae todo lo de la 1.18.0; pasos 84, 85, 86, 87, 90, 91 y 92 ya en Supabase.
+- Estado de cuenta de créditos en Excel (28 dic 2026, rama `estado-cuenta`, solo caja/panel.html + paso 93 en Supabase; NO publicado ni instalado; sin versión nueva del programa): Créditos y adelantos →
+  "📊 Estado de cuenta (Excel)" (`formEstadoCuenta`, `libroEstadoCuenta`, `XLSX_MINI.libroFino`). `estado_cuenta_creditos(proveedor, tienda, desde, hasta)`: solo lectura, solo `es_dueno()`. Solo créditos (los pedidos de
+  contado no entran al saldo); el saldo a favor va aparte. Proveedor = el primero de la lista (Grupo Modelo, el único que da crédito). 3 hojas: movimientos con saldo, cómo va cada orden, cada pago completo.
+  Primero el paso 93 y luego unir a `main`. Pruebas: `pruebas/estado_cuenta.py` 34/34.

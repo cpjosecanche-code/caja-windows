@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-1.18.1">
+<meta name="panel-version" content="2026-12-28-estado-cuenta">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -7798,7 +7798,7 @@ function pintarCreditos() {
     <div class="tb-tarjetas">
       <div class="tb-t"><small>Debes en total</small><b>${dinero(total)}</b><span>${debo.length} cuenta${debo.length === 1 ? '' : 's'} por pagar</span></div>
       <div class="tb-t"><small>Adelantos a tu favor</small><b>${dinero(favor)}</b><span>${favor ? 'Se descuentan de lo que vence primero' : 'No tienes adelantos sin usar'}</span></div></div>
-    <div class="cr-botones"><button id="crNuevoP" class="cr-pdf">📄 Subir PDF de BEES</button><button class="sec" id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button></div>
+    <div class="cr-botones"><button id="crNuevoP" class="cr-pdf">📄 Subir PDF de BEES</button><button class="sec" id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button><button class="sec" id="crEstado">📊 Estado de cuenta (Excel)</button></div>
     <div id="crForm"></div>
     <h3 style="margin-top:20px">Próximos pagos</h3>
     ${ven.length ? ven.map((v, i) => `<div class="tarjeta cr-ven ${crNivel(v.dias)}">
@@ -7831,6 +7831,7 @@ function pintarCreditos() {
   caja.querySelectorAll('[data-bsv]').forEach(b => b.onclick = () => verPdfBees(ent.find(e => e.id === b.dataset.bsv)));
   caja.querySelectorAll('[data-bsq]').forEach(b => b.onclick = () => quitarEntregaBees(ent.find(e => e.id === b.dataset.bsq)));
   $('crNuevoC').onclick = () => formCuenta(null);
+  $('crEstado').onclick = () => formEstadoCuenta();
   const busca = id => r.cuentas.find(c => c.id === id);
   caja.querySelectorAll('[data-cre]').forEach(b => b.onclick = () => formCuenta(busca(b.dataset.cre)));
   caja.querySelectorAll('[data-crp]').forEach(b => b.onclick = () => formPagar([busca(b.dataset.crp)]));
@@ -7952,6 +7953,96 @@ function formPagar(cs) {
     if (r) vistaCreditos(Number(r.falta) > 0 ? `Abono guardado. Te faltan ${dinero(r.falta)}.` : 'Pago guardado: ya quedó pagado.');
   };
 }
+// ---------- Estado de cuenta de los créditos en Excel (paso 93, solo lectura) ----------
+// Solo Grupo Modelo da crédito (José Manuel, 28 dic 2026): es el primero de la lista de proveedores.
+MENSAJES.fechas_al_reves = 'La fecha "Desde" va antes que la fecha "Hasta".';
+const crMes = n => { const [a, m] = crHoy().split('-').map(Number), f = (y, x, d) => new Date(Date.UTC(y, x, d)).toISOString().slice(0, 10); return [f(a, m - 1 + n, 1), f(a, m + n, 0)]; };
+function formEstadoCuenta() {
+  const prov = CR.datos.proveedores[0];
+  if (!prov) { msg('crMsg', MENSAJES.falta_proveedor); return; }
+  crAbrir(`<h3>Estado de cuenta · ${esc(crNombre(prov.nombre))}</h3><p class="suave" style="margin-top:-4px">Cada crédito, cada abono y cuánto quedaste debiendo. Los pedidos de contado no se incluyen.</p><div class="rej2">
+      <div><label>Tienda</label><select id="cfTienda"><option value="">Las dos tiendas</option>${crOpTiendas(CR.tienda)}</select></div>
+      <div><label>Periodo</label><select id="cfPer"><option value="todo">Desde el primer crédito</option><option value="mes">Este mes</option><option value="pasado">Mes pasado</option><option value="fechas">Elegir fechas</option></select></div>
+      <div class="cfF" hidden><label>Desde</label><input type="date" id="cfDesde" max="${crHoy()}" value="${crMes(0)[0]}"></div>
+      <div class="cfF" hidden><label>Hasta</label><input type="date" id="cfHasta" max="${crHoy()}" value="${crHoy()}"></div></div>
+      <div id="cfMsg"></div><div class="pie"><button class="sec" id="cfNo">Cerrar</button><button class="verde" id="cfOk">Descargar Excel</button></div>`);
+  $('cfPer').onchange = () => document.querySelectorAll('.cfF').forEach(x => { x.hidden = $('cfPer').value !== 'fechas'; });
+  $('cfOk').onclick = async () => {
+    const per = $('cfPer').value, hoy = crHoy();
+    let desde = null, hasta = hoy;
+    if (per === 'mes') desde = crMes(0)[0];
+    if (per === 'pasado') [desde, hasta] = crMes(-1);
+    if (per === 'fechas') { desde = $('cfDesde').value; hasta = $('cfHasta').value; if (!desde || !hasta) { msg('cfMsg', MENSAJES.falta_fecha); return; } }
+    const suc = $('cfTienda').selectedOptions[0].textContent;
+    $('cfOk').disabled = true; msg('cfMsg', 'Preparando…', 'aviso');
+    const r = await rpc('estado_cuenta_creditos', { p_proveedor: prov.id, p_tienda: $('cfTienda').value ? Number($('cfTienda').value) : null, p_desde: desde, p_hasta: hasta });
+    if (!$('cfOk')) return;
+    $('cfOk').disabled = false;
+    if (!r || !r.ok) { msg('cfMsg', faltaFuncion(r) ? 'Falta instalar el paso 93 en Supabase.' : esc(textoError(r))); return; }
+    if (!r.movimientos.length && !Number(r.saldo_inicial)) { msg('cfMsg', 'No hay créditos ni abonos en esas fechas.', 'aviso'); return; }
+    const e = libroEstadoCuenta(r, suc);
+    descargarArchivo(e.blob, `Estado_de_cuenta_${crNombre(r.proveedor).replace(/\s+/g, '_')}_${suc.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_')}_${r.desde || r.primero}_a_${r.hasta}.xlsx`);
+    msg('cfMsg', `Listo. Créditos ${dinero(e.cargos)}, abonos ${dinero(e.abonos)}. <b>Saldo al ${esc(crFecha(r.hasta))}: ${dinero(e.saldo)}</b>.`, 'ok');
+  };
+}
+// Libro con 3 hojas. Celdas: [valor, estilo, fórmula]. Fechas y cantidades van como fecha y número de verdad; el saldo lleva fórmula.
+function libroEstadoCuenta(r, suc) {
+  const T = 0, NEG = 1, TIT = 2, ENC = 3, FEC = 4, DIN = 5, DINB = 6, FECB = 7, ENCD = 8, ROJ = 9, NOTA = 10, ENCS = 11, TS = 12;
+  const cts = x => Math.round(Number(x || 0) * 100), pesos = c => c / 100, suma = (l, k) => l.reduce((s, x) => s + cts(x[k]), 0);
+  const fec = iso => iso ? Date.UTC(...iso.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 864e5 + 25569 : '';
+  const ini = cts(r.saldo_inicial), cargos = suma(r.movimientos, 'cargo'), abonos = suma(r.movimientos, 'abono'), saldo = ini + cargos - abonos;
+  const enc = (l, din) => l.map((x, i) => [x, din.includes(i) ? ENCD : i > din[0] ? ENCS : ENC]);
+  const cab = titulo => [[[titulo, TIT]], [[`${crNombre(r.proveedor)} · ${suc}`, NEG]], [['Desde', NEG], [fec(r.desde || r.primero), FECB], ['Hasta', NEG], [fec(r.hasta), FECB]]];
+
+  const h1 = [...cab('ESTADO DE CUENTA DE CRÉDITOS'), []];
+  const n = r.movimientos.length, f0 = 12, fz = f0 + n;       // f0 = renglón del saldo inicial; los movimientos van de f0+1 a fz
+  h1.push([['Saldo inicial', T], [pesos(ini), DIN]], [['+ Créditos', T], [pesos(cargos), DIN, `G${fz + 1}`]], [['− Abonos', T], [pesos(abonos), DIN, `H${fz + 1}`]],
+    [['Saldo que debes', NEG], [pesos(saldo), DINB, 'B5+B6-B7']], [['A tu favor sin usar', T], [pesos(cts(r.a_favor)), DIN]], []);
+  h1.push(enc(['Fecha', 'Movimiento', 'Tienda', 'Orden del crédito', 'Vence', 'Folio o referencia', 'Crédito', 'Abono', 'Saldo', 'Detalle'], [6, 7, 8]));
+  h1.push([[fec(r.desde || r.primero), FEC], ['Saldo inicial', NEG], '', '', '', '', '', '', [pesos(ini), DINB, 'B5'], '']);
+  let s = ini;
+  r.movimientos.forEach((m, i) => {
+    const f = f0 + 1 + i, cargo = cts(m.cargo), abono = cts(m.abono); s += cargo - abono;
+    h1.push([[fec(m.fecha), FEC], [cargo ? 'Crédito nuevo' : 'Abono · ' + (CR_FORMA[m.forma] || m.forma), T], [m.tienda, T], [m.orden || '', T], [fec(m.vence), FEC], [m.folio || '', T],
+      cargo ? [pesos(cargo), DIN] : '', abono ? [pesos(abono), DIN] : '', [pesos(s), DIN, `I${f - 1}+G${f}-H${f}`], [cargo ? m.nota || '' : m.adelanto ? 'De un adelanto' : '', NOTA]]);
+  });
+  h1.push(['', ['Totales', NEG], '', '', '', '', [pesos(cargos), DINB, n ? `SUM(G${f0 + 1}:G${fz})` : '0'], [pesos(abonos), DINB, n ? `SUM(H${f0 + 1}:H${fz})` : '0'], [pesos(saldo), DINB, `I${fz}`], '']);
+
+  const h2 = [...cab('CRÉDITOS: CÓMO VA CADA ORDEN'), [], enc(['Orden', 'Tienda', 'Fecha', 'Vence', 'Monto', 'Abonado', 'Falta', 'Estado', 'Detalle'], [4, 5, 6])], c = r.creditos;
+  c.forEach((x, i) => { const f = 6 + i, falta = cts(x.falta), ven = falta > 0 && x.vence < r.hasta;
+    h2.push([[x.orden || '', T], [x.tienda, T], [fec(x.fecha), FEC], [fec(x.vence), FEC], [pesos(cts(x.monto)), DIN], [pesos(cts(x.abonado)), DIN], [pesos(falta), DIN, `E${f}-F${f}`],
+      [falta <= 0 ? 'Pagado' : falta < 100 && cts(x.abonado) ? 'Pagado (centavos)' : ven ? 'Vencido' : cts(x.abonado) ? 'Con abonos' : 'Por pagar', ven && falta >= 100 ? ROJ : TS], [x.nota || '', NOTA]]); });
+  h2.push([['Totales', NEG], '', '', '', ...['E', 'F', 'G'].map((L, i) => [pesos(suma(c, ['monto', 'abonado', 'falta'][i])), DINB, c.length ? `SUM(${L}6:${L}${5 + c.length})` : '0']), '', '']);
+
+  const h3 = [...cab('PAGOS: CADA DEPÓSITO O TRANSFERENCIA COMPLETO'), [], enc(['Fecha', 'Tienda', 'Forma de pago', 'Folio o referencia', 'Pagado', 'A créditos', 'A pedidos de contado', 'A favor sin usar'], [4, 5, 6, 7])], g = r.pagos;
+  g.forEach(x => h3.push([[fec(x.fecha), FEC], [x.tienda, T], [CR_FORMA[x.forma] || x.forma, T], [x.folio || '', T], ...['monto', 'a_creditos', 'a_contado', 'a_favor'].map(k => [pesos(cts(x[k])), DIN])]));
+  h3.push([['Totales', NEG], '', '', '', ...['E', 'F', 'G', 'H'].map((L, i) => [pesos(suma(g, ['monto', 'a_creditos', 'a_contado', 'a_favor'][i])), DINB, g.length ? `SUM(${L}6:${L}${5 + g.length})` : '0'])]);
+
+  return { cargos: pesos(cargos), abonos: pesos(abonos), saldo: pesos(saldo), blob: XLSX_MINI.libroFino([
+    { nombre: 'Estado de cuenta', filas: h1, anchos: [21, 29, 12, 20, 13, 46, 15, 15, 15, 95], fija: 0 },
+    { nombre: 'Créditos', filas: h2, anchos: [20, 13, 13, 13, 15, 15, 15, 20, 95], fija: 5 },
+    { nombre: 'Pagos', filas: h3, anchos: [13, 13, 22, 46, 15, 15, 21, 17], fija: 5 }]) };
+}
+// Excel con formato: pesos, fechas, encabezado de color y renglones fijos. Los estilos son los números de libroEstadoCuenta.
+XLSX_MINI.libroFino = function (hojas) {
+  const e = s => String(s ?? '').slice(0, 32000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006';
+  const hoja = (h, k) => `${X}<worksheet xmlns="${NS}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"${k ? '' : ' tabSelected="1"'}>${h.fija ? `<pane ySplit="${h.fija}" topLeftCell="A${h.fija + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><cols>${h.anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${
+    h.filas.map((f, r) => `<row r="${r + 1}">${f.map((c, i) => { if (!c || c[0] === '') return ''; const a = `r="${String.fromCharCode(65 + i)}${r + 1}" s="${c[1]}"`;
+      return typeof c[0] === 'number' ? `<c ${a}>${c[2] ? `<f>${e(c[2])}</f>` : ''}<v>${c[0]}</v></c>` : `<c ${a} t="inlineStr"><is><t xml:space="preserve">${e(c[0])}</t></is></c>`; }).join('')}</row>`).join('')
+    }</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const xf = (num, fu, fi, bo, al = '') => `<xf numFmtId="${num}" fontId="${fu}" fillId="${fi}" borderId="${bo}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${al ? ` applyAlignment="1"><alignment ${al}/></xf>` : '/>'}`;
+  const letra = x => `<font>${x}<name val="Calibri"/></font>`;
+  const estilos = `${X}<styleSheet xmlns="${NS}"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="6">${
+    letra('<sz val="11"/>')}${letra('<b/><sz val="11"/>')}${letra('<b/><sz val="15"/><color rgb="FF14305C"/>')}${letra('<b/><sz val="11"/><color rgb="FFFFFFFF"/>')}${letra('<b/><sz val="11"/><color rgb="FFB42318"/>')}${letra('<sz val="10"/><color rgb="FF5B6472"/>')}</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14305C"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">${
+    [xf(0, 0, 0, 0), xf(0, 1, 0, 0), xf(0, 2, 0, 0), xf(0, 3, 2, 0), xf(165, 0, 0, 0, 'horizontal="left"'), xf(164, 0, 0, 0), xf(164, 1, 0, 0), xf(165, 1, 0, 0, 'horizontal="left"'), xf(0, 3, 2, 0, 'horizontal="right"'), xf(0, 4, 0, 0, 'horizontal="left" indent="1"'), xf(0, 5, 0, 0, 'horizontal="left" indent="1"'), xf(0, 3, 2, 0, 'horizontal="left" indent="1"'), xf(0, 0, 0, 0, 'horizontal="left" indent="1"')].join('')}</cellXfs></styleSheet>`;
+  return XLSX_MINI._zip([
+    ['[Content_Types].xml', `${X}<Types xmlns="${PK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="${PK}/relationships"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${NS}" xmlns:r="${OD}"><sheets>${hojas.map((h, i) => `<sheet name="${e(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${PK}/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${OD}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="${OD}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', estilos], ...hojas.map((h, i) => [`xl/worksheets/sheet${i + 1}.xml`, hoja(h, i)])]);
+};
 async function quitarPagoProv(g) {
   const usos = (g.usos || []).length, soltar = g.adelanto && usos;
   if (!confirm(soltar ? `¿Regresar el adelanto de ${dinero(g.monto)} a tu favor? Las cuentas que cubrió vuelven a quedar por pagar.`
