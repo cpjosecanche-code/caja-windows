@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-estado-cuenta">
+<meta name="panel-version" content="2026-12-28-estado-cuenta-y-fotos">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -7816,7 +7816,7 @@ function pintarCreditos() {
         <small>${esc(crFecha(g.fecha))} · ${esc(g.tienda)} · ${esc(crNombre(g.proveedor))}${g.referencia ? ' · Ref. ' + esc(g.referencia) : ''}</small>
         ${(g.usos || []).map(u => `<small>→ ${u.tipo === 'contado' ? 'Pedido' : 'Crédito'}${u.referencia ? ' ' + esc(u.referencia) : ''} (${esc(crFecha(u.vence))}): ${dinero(u.monto)}</small>`).join('')}
         ${Number(g.saldo) ? `<small style="color:var(--verde);font-weight:700">A favor: ${dinero(g.saldo)}</small>` : ''}${g.nota ? `<small>${esc(g.nota)}</small>` : ''}</div>
-        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> ` : ''}${g.nota === 'Del PDF de BEES' ? '' : `<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button>`}</span></div></div></div>`).join('')
+        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> <button class="sec chico" data-crfa="${g.id}">Cambiar foto</button> ` : `<button class="sec chico" data-crfa="${g.id}">📷 Agregar foto</button> `}${g.nota === 'Del PDF de BEES' ? '' : `<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button>`}</span></div></div></div>`).join('')
       : '<p class="suave">Todavía no hay pagos registrados.</p>'}
     ${crDe(CR.bees && CR.bees.entregas).length ? `<h3 style="margin-top:20px">Entregas de Grupo Modelo</h3>${crDe(CR.bees.entregas).map(e => `<div class="tarjeta cr-pago"><div class="cr-cta" style="border:0;padding:0"><div><b>${esc(crFecha(e.fecha))} · ${esc(e.tienda)}</b>
         <small>Contado ${dinero(e.contado)} · A crédito ${dinero(e.credito)}</small>${Number(e.anteriores) ? `<small>Créditos anteriores pagados ${dinero(e.anteriores)}</small>` : ''}</div>
@@ -7838,6 +7838,7 @@ function pintarCreditos() {
   caja.querySelectorAll('[data-crv]').forEach(b => b.onclick = () => { const v = ven[+b.dataset.crv];
     formPagar(debo.filter(c => c.vence === v.vence && c.tienda_id === v.tienda_id && c.proveedor_id === v.proveedor_id)); });
   caja.querySelectorAll('[data-crf]').forEach(b => b.onclick = () => verComprobante(r.pagos.find(g => g.id === b.dataset.crf)));
+  caja.querySelectorAll('[data-crfa]').forEach(b => b.onclick = () => formFotoPagos(r.pagos.find(g => g.id === b.dataset.crfa)));
   caja.querySelectorAll('[data-crq]').forEach(b => b.onclick = () => quitarPagoProv(r.pagos.find(g => g.id === b.dataset.crq)));
 }
 function crAbrir(html) {
@@ -7882,9 +7883,9 @@ function formCuenta(c) {
 }
 
 // Foto del comprobante: hasta 1400 px para que se lea; va al almacén privado "comprobantes"
-async function subirComprobante(id) {
+async function subirComprobante(id, lado = 1400) {
   const a = $('cfFoto') && $('cfFoto').files[0]; if (!a) return null;
-  const img = await createImageBitmap(a), f = Math.min(1, 1400 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  const img = await createImageBitmap(a), f = Math.min(1, lado / Math.max(img.width, img.height)), cv = document.createElement('canvas');
   cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
   const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82)), ruta = `${id}/${Date.now()}.jpg`;
@@ -8043,6 +8044,36 @@ XLSX_MINI.libroFino = function (hojas) {
     ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${PK}/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${OD}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="${OD}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', estilos], ...hojas.map((h, i) => [`xl/worksheets/sheet${i + 1}.xml`, hoja(h, i)])]);
 };
+// Foto para pagos ya registrados (paso 94): una sola foto puede cubrir varios pagos. No cambia montos ni créditos.
+Object.assign(MENSAJES, { sin_pagos: 'Marca al menos un pago.', foto_no_guardada: 'La foto no llegó a la nube. Vuelve a intentarlo.', pagos_cambiaron: 'Alguno de esos pagos ya no existe. Vuelve a abrir Créditos.' });
+function formFotoPagos(g0) {
+  const lista = CR.datos.pagos.filter(g => g.id === g0.id || (!g.foto && g.tienda_id === g0.tienda_id && g.proveedor_id === g0.proveedor_id));
+  let subida = null;   // si falla el guardado, no se vuelve a subir la misma foto
+  crAbrir(`<h3>${g0.foto ? 'Cambiar foto' : 'Agregar foto'} del comprobante</h3>
+      <p class="suave" style="margin-top:-4px">${esc(g0.tienda)} · ${esc(crNombre(g0.proveedor))}. Si en la foto salen varios tickets, marca todos los pagos que se ven.</p>
+      <div><label>Foto</label><input type="file" id="cfFoto" accept="image/*"></div>
+      <div id="cfPagos">${lista.map(g => `<label style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--borde, #ddd);color:var(--texto);cursor:pointer">
+        <input type="checkbox" value="${g.id}" ${g.id === g0.id ? 'checked' : ''} style="width:22px;height:22px;flex-shrink:0">
+        <span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${dinero(g.monto)}</b> · ${esc(crFecha(g.fecha))} · ${CR_FORMA[g.forma] || esc(g.forma)}${g.referencia ? `<br><small>${esc(g.referencia)}</small>` : ''}</span></label>`).join('')}</div>
+      <p class="suave" id="cfQueda" aria-live="polite"></p><div id="cfMsg"></div>
+      <div class="pie"><button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar foto</button></div>`);
+  const marcados = () => [...document.querySelectorAll('#cfPagos input:checked')].map(x => x.value);
+  const cuenta = () => { const m = marcados(); $('cfQueda').textContent = `${m.length} pago${m.length === 1 ? '' : 's'} · ${dinero(crSuma(lista.filter(g => m.includes(g.id)), 'monto'))}`; };
+  cuenta(); $('cfPagos').onchange = () => { cuenta(); msg('cfMsg', ''); }; $('cfFoto').onchange = () => { subida = null; };
+  $('cfOk').onclick = async () => {
+    const m = marcados();
+    if (!$('cfFoto').files[0]) { msg('cfMsg', 'Elige la foto.'); return; }
+    if (!m.length) { msg('cfMsg', MENSAJES.sin_pagos); return; }
+    const otra = e => { if ($('cfOk')) { $('cfOk').disabled = false; msg('cfMsg', e); } };
+    $('cfOk').disabled = true; msg('cfMsg', 'Guardando…', 'aviso');
+    try { subida = subida || await subirComprobante(crId(), 2400); }
+    catch (e) { console.error(e); otra('No se pudo subir la foto. Revisa el internet y que el archivo sea una foto.'); return; }
+    const r = await rpc('poner_foto_pagos', { p_pagos: m, p_foto: subida });
+    if (!r || !r.ok) { otra(faltaFuncion(r) ? 'Falta instalar el paso 94 en Supabase.' : esc(textoError(r))); return; }
+    if ((r.sobran || []).length) sb.storage.from('comprobantes').remove(r.sobran).catch(() => {});
+    if (S.vista === 'creditos') vistaCreditos(m.length === 1 ? 'Foto guardada en el pago.' : `Foto guardada en ${m.length} pagos.`);
+  };
+}
 async function quitarPagoProv(g) {
   const usos = (g.usos || []).length, soltar = g.adelanto && usos;
   if (!confirm(soltar ? `¿Regresar el adelanto de ${dinero(g.monto)} a tu favor? Las cuentas que cubrió vuelven a quedar por pagar.`
