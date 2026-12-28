@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-creditos-y-etiquetas">
+<meta name="panel-version" content="2026-12-28-creditos-etiquetas-y-tickets">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -4998,16 +4998,57 @@ async function listaRecepciones() {
     const r = await rpc('lista_recepciones', argsFiltro());
     if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
     const rs = r.recepciones;
-    $('resultado').innerHTML = `<div class="tarjeta">${rs.length ? `<table><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Proveedor · ticket</th><th>Recibió</th><th class="num">Piezas</th><th class="num">Rotos</th><th></th></tr></thead>
+    $('resultado').innerHTML = `<div id="rlMsg"></div><div class="tarjeta">${rs.length ? `<table><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Proveedor · ticket</th><th>Recibió</th><th class="num">Piezas</th><th class="num">Rotos</th><th></th></tr></thead>
       <tbody>${rs.map((x, i) => { const pz = (x.renglones || []).reduce((s, l) => s + l.piezas, 0), ro = (x.renglones || []).reduce((s, l) => s + l.rotos, 0);
-        return `<tr><td>${x.folio}${x.tipo === 'reposicion' ? '<br><span class="etq gris">REPOSICIÓN</span>' : ''}</td><td style="white-space:nowrap">${fechaHora(x.creado_en)}</td><td>${esc(x.tienda)}</td>
+        return `<tr><td>${x.folio}${x.tipo === 'reposicion' ? '<br><span class="etq gris">REPOSICIÓN</span>' : ''}${(x.fotos || []).length ? `<br><button class="sec chico" style="white-space:nowrap" data-vtk="${i}">🧾 Ver ticket${x.fotos.length > 1 ? ` (${x.fotos.length})` : ''}</button>` : ''}</td><td style="white-space:nowrap">${fechaHora(x.creado_en)}</td><td>${esc(x.tienda)}</td>
         <td>${esc(x.proveedor || '')}<br><small class="suave">${esc(x.ticket || '—')}</small></td><td>${esc(x.recibio || '')}${x.caja ? `<br><small class="suave">en ${esc(x.caja)}</small>` : ''}</td>
         <td class="num">${entero(pz)}</td><td class="num ${ro ? 'neg' : ''}">${entero(ro)}</td>
         <td style="white-space:nowrap"><button class="sec chico" data-imp="${i}">🖨</button> <button class="sec chico" data-xls="${i}">⬇</button></td></tr>`; }).join('')}</tbody></table>`
       : '<p class="suave">No hay recepciones en esas fechas.</p>'}</div>`;
     $('resultado').querySelectorAll('[data-imp]').forEach(b => b.onclick = () => formatoRecepcion(rs[b.dataset.imp], 'imprimir'));
     $('resultado').querySelectorAll('[data-xls]').forEach(b => b.onclick = () => formatoRecepcion(rs[b.dataset.xls], 'excel'));
+    $('resultado').querySelectorAll('[data-vtk]').forEach(b => b.onclick = async () => {
+      b.disabled = true; msg('rlMsg', ''); await verTicketRecepcion(rs[b.dataset.vtk]); b.disabled = false;
+    });
   });
+}
+// Fotos del ticket de una recepción (paso 95): almacén privado "tickets-proveedor", solo el propietario
+async function verTicketRecepcion(x) {
+  let urls = [];
+  try {
+    const { data, error } = await sb.storage.from('tickets-proveedor').createSignedUrls(x.fotos, 600);
+    if (error) throw error;
+    urls = (data || []).filter(d => d.signedUrl && !d.error).map(d => d.signedUrl);
+  } catch (e) { console.error(e); msg('rlMsg', 'No se pudo abrir el ticket. Revisa el internet y vuelve a intentar.'); return; }
+  if (!urls.length) { msg('rlMsg', `No se encontró la foto del ticket de la recepción ${esc(String(x.folio))}.`); return; }
+  if (urls.length < x.fotos.length) msg('rlMsg', `Faltan ${x.fotos.length - urls.length} de las ${x.fotos.length} fotos de la recepción ${esc(String(x.folio))}.`, 'aviso');
+  visorTicket(urls, `Recepción ${x.folio} · ${x.proveedor || ''}`);
+}
+// La foto llena el ancho y se desliza hacia abajo (hay tickets muy largos); al tocarla se agranda
+function visorTicket(urls, titulo) {
+  let n = 0, grande = false;
+  const capa = document.createElement('div');
+  capa.id = 'visorTicket';
+  capa.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;flex-direction:column';
+  capa.innerHTML = `<div style="display:flex;gap:8px;align-items:center;padding:10px 12px;color:#fff"><b style="flex:1;min-width:0">${esc(titulo)}</b>
+      ${urls.length > 1 ? '<button class="sec chico" data-v="-1" aria-label="Foto anterior">‹</button><span data-n style="white-space:nowrap"></span><button class="sec chico" data-v="1" aria-label="Foto siguiente">›</button>' : ''}
+      <button class="sec chico" data-x>✕ Cerrar</button></div>
+    <div data-m style="flex:1;overflow:auto;text-align:center;-webkit-overflow-scrolling:touch"><img alt="Foto del ticket"></div>`;
+  const q = s => capa.querySelector(s), img = q('img'), marco = q('[data-m]');
+  const medir = () => { img.style.cssText = grande ? 'width:250%;max-width:none;cursor:zoom-out' : 'width:100%;max-width:900px;cursor:zoom-in'; };
+  const pintar = () => { grande = false; medir(); img.src = urls[n]; marco.scrollTo(0, 0); if (q('[data-n]')) q('[data-n]').textContent = `${n + 1} de ${urls.length}`; };
+  const mover = d => { n = (n + d + urls.length) % urls.length; pintar(); };
+  const tecla = e => { if (e.key === 'Escape') cerrar(); else if (urls.length > 1 && e.key === 'ArrowRight') mover(1); else if (urls.length > 1 && e.key === 'ArrowLeft') mover(-1); };
+  const cerrar = () => { document.removeEventListener('keydown', tecla); capa.remove(); };
+  img.onclick = e => {
+    const c = img.getBoundingClientRect(), fx = (e.clientX - c.left) / c.width, fy = (e.clientY - c.top) / c.height, m = marco.getBoundingClientRect();
+    grande = !grande; medir();
+    if (grande) marco.scrollTo(img.offsetWidth * fx - (e.clientX - m.left), img.offsetHeight * fy - (e.clientY - m.top));
+  };
+  capa.querySelectorAll('[data-v]').forEach(b => b.onclick = () => mover(Number(b.dataset.v)));
+  q('[data-x]').onclick = cerrar;
+  document.addEventListener('keydown', tecla);
+  document.body.appendChild(capa); pintar();
 }
 async function rotosPorReponer() {
   const r = await rpc('reposiciones_pendientes', { p_tienda: null, p_turno: null });
