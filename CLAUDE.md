@@ -473,3 +473,6 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   "📊 Estado de cuenta (Excel)" (`formEstadoCuenta`, `libroEstadoCuenta`, `XLSX_MINI.libroFino`). `estado_cuenta_creditos(proveedor, tienda, desde, hasta)`: solo lectura, solo `es_dueno()`. Solo créditos (los pedidos de
   contado no entran al saldo); el saldo a favor va aparte. Proveedor = el primero de la lista (Grupo Modelo, el único que da crédito). 3 hojas: movimientos con saldo, cómo va cada orden, cada pago completo.
   Primero el paso 93 y luego unir a `main`. Pruebas: `pruebas/estado_cuenta.py` 34/34.
+- Foto en pagos a proveedor ya registrados (28 dic 2026, misma rama `estado-cuenta`, solo caja/panel.html + paso 94 en Supabase; NO publicado ni instalado): Créditos → Pagos y adelantos → "📷 Agregar foto" / "Cambiar foto"
+  (`formFotoPagos`, `poner_foto_pagos`). Una foto puede quedar en VARIOS pagos: nunca borrar una foto de `comprobantes` sin que la nube diga que sobra (`sobran`, o `foto` de `quitar_pago_proveedor`). `pruebas/foto_pagos.py` 50/50.
+- Etiquetas de precio: tamaño "Porta precio" 5.8 × 4 cm (28 dic 2026, misma rama, sin SQL; NO publicado) para los porta precios de plástico de 6 × 4.2 cm (`TAM_ET.porta`). 18 por hoja carta. Prueba: `pruebas/etiquetas_porta.py`.

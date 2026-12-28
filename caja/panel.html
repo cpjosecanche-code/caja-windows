@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-estado-cuenta-y-fotos">
+<meta name="panel-version" content="2026-12-28-creditos-y-etiquetas">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -2482,7 +2482,8 @@ async function verCorteX(caja, info) {
 // =====================================================================
 const ET = { sel: new Map(), filtro: { q: '', dep: '', marca: '', pres: '', tipo: 'normal' }, tienda: null, tam: 'mediana',
              conCodigo: true, conPromo: true, conFecha: true, promos: [] };
-const TAM_ET = { chica: { w: 50, h: 30, nom: 9, pre: 22 }, mediana: { w: 63, h: 38, nom: 11, pre: 30 }, grande: { w: 95, h: 55, nom: 15, pre: 46 } };
+// porta = papel para el porta precio de plástico de 6 × 4.2 cm (2 mm menos para que entre sin doblarse); 18 por hoja carta
+const TAM_ET = { chica: { w: 50, h: 30, nom: 9, pre: 22 }, porta: { w: 58, h: 40, nom: 11, pre: 31, nombre: 'Porta precio' }, mediana: { w: 63, h: 38, nom: 11, pre: 30 }, grande: { w: 95, h: 55, nom: 15, pre: 46 } };
 
 // Código de barras Code 128 (lo lee cualquier lector)
 function codigo128(txt) {
@@ -2546,7 +2547,7 @@ function pintarEtiquetas() {
       </div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <label style="margin:0">Tamaño
-          <select id="etTam" style="width:auto;display:inline-block;margin-left:6px">${Object.entries(TAM_ET).map(([k, t]) => `<option value="${k}" ${ET.tam === k ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${t.w / 10} × ${t.h / 10} cm)</option>`).join('')}</select></label>
+          <select id="etTam" style="width:auto;display:inline-block;margin-left:6px">${Object.entries(TAM_ET).map(([k, t]) => `<option value="${k}" ${ET.tam === k ? 'selected' : ''}>${t.nombre || k[0].toUpperCase() + k.slice(1)} (${t.w / 10} × ${t.h / 10} cm)</option>`).join('')}</select></label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etCB" ${ET.conCodigo ? 'checked' : ''} style="width:auto"> Código de barras</label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etPr" ${ET.conPromo ? 'checked' : ''} style="width:auto"> Promoción vigente</label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etFe" ${ET.conFecha ? 'checked' : ''} style="width:auto"> Fecha</label>
