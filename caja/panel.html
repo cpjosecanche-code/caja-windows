@@ -1806,32 +1806,35 @@ async function vistaCortes() {
   if (!(await prepararFiltros())) return;
   $('contenido').innerHTML = `<h2>Cortes de caja</h2>
     <p class="suave">Cada turno de cada caja. Presiona un renglón para ver el detalle del corte.</p>` + htmlFiltros();
-  activarFiltros(async () => {
-    cargando();
+  const buscar = async () => {
+    const abrir = JF.abrir; JF.abrir = null; cargando();
     const r = await rpc('rep_cortes', argsFiltro());
     if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
     const cs = r.cortes;
     const cerrados = cs.filter(c => c.estado === 'cerrado');
-    const dif = cerrados.reduce((a, c) => a + Number(c.diferencia || 0), 0);
+    const dif = cerrados.reduce((a, c) => a + jfQueda(c), 0), hayJf = cs.some(jfSuma);
     $('resultado').innerHTML = `<div class="totales">
         ${totalCaja('Turnos', entero(cs.length))}${totalCaja('Abiertos ahora', entero(cs.length - cerrados.length))}
         ${totalCaja('Venta efectivo', dinero(cs.reduce((a, c) => a + Number(c.ventas_efectivo), 0)))}
         ${totalCaja('Venta tarjeta', dinero(cs.reduce((a, c) => a + Number(c.ventas_tarjeta), 0)))}
         ${cs.some(c => Number(c.ventas_premio) > 0) ? totalCaja('🎁 Premios Modelo', dinero(cs.reduce((a, c) => a + Number(c.ventas_premio || 0), 0))) : ''}
-        <div><small>Diferencias</small><b class="${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}">${dinero(dif)}</b></div></div>
+        <div><small>${hayJf ? 'Diferencias por aclarar' : 'Diferencias'}</small><b class="${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}">${dinero(dif)}</b></div></div>
       <div class="tarjeta">${cs.length ? `<table><thead><tr><th>Abrió</th><th>Cerró</th><th>Sucursal · Caja</th><th>Cajero</th>
-          <th class="num">Ventas</th><th class="num">Debía haber</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+          <th class="num">Ventas</th><th class="num">Debía haber</th><th class="num">Contado</th><th class="num">Diferencia</th>${hayJf ? '<th class="num">Por aclarar</th>' : ''}</tr></thead>
         <tbody>${cs.map((c, i) => `<tr class="clic" data-i="${i}">
           <td>${fechaHora(c.abierto_en)}</td>
           <td>${c.estado === 'abierto' ? '<span class="etq si">ABIERTO</span>' : fechaHora(c.cerrado_en)}</td>
           <td>${esc(c.tienda)} · ${esc(c.caja)}</td><td>${esc(c.cajero || '')}</td>
           <td class="num">${entero(c.num_ventas)}</td><td class="num">${dinero(c.efectivo_esperado)}</td>
           <td class="num">${c.estado === 'cerrado' ? dinero(c.efectivo_contado) : '—'}</td>
-          <td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(c.diferencia) : '—'}</td></tr>`).join('')}
+          <td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(c.diferencia) : '—'}</td>${hayJf ? `<td class="num ${jfQueda(c) < 0 ? 'neg' : jfQueda(c) > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(jfQueda(c)) : '—'}</td>` : ''}</tr>`).join('')}
         </tbody></table>` : '<p class="suave">No hay turnos en esas fechas.</p>'}</div>
       <div id="detalleCorte"></div>`;
     $('resultado').querySelectorAll('tr.clic').forEach(tr => tr.onclick = () => detalleCorte(cs[tr.dataset.i]));
-  });
+    if (abrir) { const c = cs.find(x => x.id === abrir.turno); if (c) { detalleCorte(c); if ($('jfMsg')) $('jfMsg').innerHTML = `<div class="msg ok">${esc(abrir.texto)}</div>`; } }
+    JF.recargar = buscar;
+  };
+  activarFiltros(buscar);
 }
 async function detalleCorte(c) {
   const abierto = c.estado === 'abierto';
@@ -1873,6 +1876,7 @@ async function detalleCorte(c) {
         ${abierto ? '' : `<tr><td>Contado</td><td class="num">${dinero(c.efectivo_contado)}</td></tr>
         <tr class="tot"><td>Diferencia</td><td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${dinero(c.diferencia)}</td></tr>`}
       </table>
+      ${jfHtml(c)}
       ${c.motivo_diferencia ? `<div class="msg aviso"><b>Motivo de la diferencia:</b> ${esc(c.motivo_diferencia)}</div>` : ''}</div>
       <div><h3>Tarjeta y más</h3><table class="cuentas">
         <tr><td>${entero(c.num_ventas)} ventas · tarjeta según sistema</td><td class="num">${dinero(Number(c.ventas_tarjeta) - Number(c.cancelado_tarjeta))}</td></tr>
@@ -1890,9 +1894,94 @@ async function detalleCorte(c) {
     <h3 style="margin-top:16px">Entradas y salidas de este turno</h3><div id="dcMov"><p class="suave">Cargando…</p></div>
   </div>`;
   $('dcCerrar').onclick = () => { $('detalleCorte').innerHTML = ''; };
+  jfActivar(c);
   $('dcTarjeta').scrollIntoView({ behavior: 'smooth' });
   const r = await rpc('rep_dinero', { p_desde: null, p_hasta: null, p_tienda: null, p_turno: c.id });
   $('dcMov').innerHTML = r.ok ? tablaMovimientos(r.movimientos, false) : `<div class="msg err">${textoError(r)}</div>`;
+}
+
+// ---------- Justificar un faltante con un pago a proveedor sin sistema (Formato 5 del manual; paso 96, 29 dic) ----------
+// El corte NO se cambia: la justificación va aparte. Solo la hace el propietario. En los reportes sale como pago a proveedor.
+const JF = { abrir: null, recargar: null };
+const JF_MOTIVO = { sin_luz: 'sin luz', sin_internet: 'sin internet', falla_caja: 'falla de la caja' };
+Object.assign(MENSAJES, { sin_faltante: 'A este corte ya no le queda faltante por justificar.', corte_no_encontrado: 'No se encontró ese corte. Presiona Buscar otra vez.' });
+const jfSuma = c => (c.justificados || []).reduce((a, x) => a + Number(x.monto), 0);
+const jfQueda = c => Math.round((Number(c.diferencia || 0) + jfSuma(c)) * 100) / 100;
+function jfHtml(c) {
+  if (c.estado !== 'cerrado' || c.corte_id === undefined) return '';       // la nube todavía no tiene el paso 96
+  const js = c.justificados || [], q = jfQueda(c), dueno = S.yo.rol === 'dueno';
+  const lista = !js.length ? '' : `<table class="cuentas" style="margin-top:10px">
+      ${js.map(x => `<tr><td>+ Pagado a ${esc(x.proveedor)} sin sistema</td><td class="num">${dinero(x.monto)}</td></tr>`).join('')}
+      <tr class="tot"><td>${q > 0 ? 'Sobra' : 'Queda por aclarar'}</td><td class="num ${q < 0 ? 'neg' : q > 0 ? 'pos' : ''}">${dinero(q)}</td></tr></table>
+    ${js.map((x, i) => `<div class="msg ok" style="font-weight:400">✅ Justificado por ${esc(x.por)} el ${fechaHora(x.creado_en)} · ${x.ticket ? 'ticket ' + esc(x.ticket) + ' · ' : ''}${JF_MOTIVO[x.motivo] || ''}${x.nota ? '<br>' + esc(x.nota) : ''}
+      ${dueno ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.foto ? `<button class="sec chico" data-jfver="${i}">📄 Ver Formato 5</button>` : '<small class="suave" style="align-self:center">Sin foto</small>'}
+        <button class="sec chico" data-jfquitar="${i}">Quitar</button></div>` : ''}</div>`).join('')}`;
+  return `${lista}<div id="jfMsg"></div>${dueno && q < 0 ? `<button id="jfNuevo" class="${js.length ? 'sec' : ''}" style="width:100%;margin:12px 0 18px">🧾 Justificar ${js.length ? 'lo que falta' : 'faltante'} con pago a proveedor</button><div id="jfForm" style="scroll-margin-top:90px"></div>` : ''}`;
+}
+function jfActivar(c) {
+  const js = c.justificados || [], tarjeta = $('dcTarjeta');
+  if ($('jfNuevo')) $('jfNuevo').onclick = () => jfAbrir(c);
+  tarjeta.querySelectorAll('[data-jfver]').forEach(b => b.onclick = async () => {
+    const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(js[b.dataset.jfver].foto, 600);
+    if (error || !data) { msg('jfMsg', 'No se pudo abrir la foto. Revisa el internet.'); return; }
+    verFotoCaja(encodeURIComponent(data.signedUrl));
+  });
+  tarjeta.querySelectorAll('[data-jfquitar]').forEach(b => b.onclick = async () => {
+    const x = js[b.dataset.jfquitar];
+    if (!confirm(`¿Quitar la justificación de ${dinero(x.monto)} de ${x.proveedor}?\n\nEl faltante vuelve a quedar por aclarar. En la bitácora queda anotado.`)) return;
+    b.disabled = true;
+    const r = await rpc('anular_justificacion', { p_id: x.id });
+    if (!r || !r.ok) { b.disabled = false; msg('jfMsg', textoError(r)); return; }
+    JF.abrir = { turno: c.id, texto: 'Justificación quitada.' }; JF.recargar();
+  });
+}
+async function jfAbrir(c) {
+  const id = crId(), falta = -jfQueda(c); let archivo = null, ruta = null, duda = false, provs = [];
+  $('jfNuevo').disabled = true;
+  try { const { data, error } = await sb.from('proveedores').select('id,nombre,activo,es_otro'); if (error) throw error;
+    provs = (data || []).filter(p => p.activo !== false && !p.es_otro).sort((a, b) => a.nombre.localeCompare(b.nombre)); } catch (e) { provs = null; }
+  if (!$('jfNuevo')) return;
+  $('jfNuevo').disabled = false;
+  if (!provs) { msg('jfMsg', 'No se pudo leer la lista de proveedores. Revisa el internet.'); return; }
+  $('jfNuevo').classList.add('oculto'); $('jfMsg').innerHTML = '';
+  $('jfForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2);margin:12px 0 18px"><h3 style="margin-top:0">Justificar faltante con un pago a proveedor</h3>
+    <p class="suave">Copia los datos del Formato 5. Solo si ese pago <b>no</b> se registró en la caja.</p>
+    <label>Proveedor</label><select id="jfProv"><option value="">Elige…</option>${provs.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
+    <div class="rej2"><div><label>Importe pagado</label><input id="jfMonto" inputmode="decimal" placeholder="0.00"></div><div><label>Número de ticket</label><input id="jfTicket" maxlength="60"></div></div>
+    <label>Motivo</label><select id="jfMotivo"><option value="">Elige…</option><option value="sin_luz">Sin luz</option><option value="sin_internet">Sin internet</option><option value="falla_caja">Falla de la caja</option></select>
+    <label>Nota (opcional)</label><input id="jfNota" maxlength="300">
+    <label>Foto del Formato 5 firmado</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${esCelular() ? '<button class="sec" id="jfTomar">📷 Tomar foto</button><input type="file" id="jfCam" accept="image/*" capture="environment" class="oculto">' : ''}
+      <button class="sec" id="jfElegir">🖼 Elegir foto</button><input type="file" id="jfArch" accept="image/*" class="oculto"><small id="jfFotoTxt" class="suave">Sin foto todavía</small></div>
+    <table class="cuentas" style="margin-top:12px"><tr><td>Faltante por aclarar</td><td class="num">${dinero(falta)}</td></tr><tr><td>− Pago a proveedor</td><td class="num" id="jfPago">${dinero(0)}</td></tr>
+      <tr class="tot"><td id="jfQuedaT">Queda por aclarar</td><td class="num" id="jfQueda">${dinero(falta)}</td></tr></table>
+    <div id="jfFMsg"></div><div class="pie"><button class="sec" id="jfNo">Cancelar</button><button class="verde" id="jfOk">Guardar</button></div></div>`;
+  $('jfForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const cuenta = () => { const m = num($('jfMonto').value) || 0, q = Math.round((falta - m) * 100) / 100;
+    $('jfPago').textContent = dinero(m); $('jfQueda').textContent = dinero(Math.abs(q)); $('jfQuedaT').textContent = q < 0 ? 'Sobraría' : 'Queda por aclarar';
+    $('jfQueda').className = 'num ' + (q > 0 ? 'neg' : q < 0 ? 'pos' : ''); };
+  $('jfMonto').oninput = cuenta; $('jfForm').oninput = () => { if (!$('jfOk').disabled) msg('jfFMsg', ''); };
+  const tomar = f => { if (!f) return; archivo = f; ruta = null; $('jfFotoTxt').textContent = '✅ Foto lista'; };
+  if ($('jfTomar')) { $('jfTomar').onclick = () => $('jfCam').click(); $('jfCam').onchange = () => tomar($('jfCam').files[0]); }
+  $('jfElegir').onclick = () => $('jfArch').click(); $('jfArch').onchange = () => tomar($('jfArch').files[0]);
+  $('jfNo').onclick = () => { if (ruta && !duda) sb.storage.from('comprobantes').remove([ruta]).catch(() => {}); $('jfForm').innerHTML = ''; $('jfNuevo').classList.remove('oculto'); };
+  $('jfOk').onclick = async () => {
+    const monto = num($('jfMonto').value), datos = { p_id: id, p_corte: c.corte_id, p_proveedor: $('jfProv').value, p_monto: monto, p_ticket: $('jfTicket').value, p_motivo: $('jfMotivo').value, p_nota: $('jfNota').value };
+    if (!datos.p_proveedor) { msg('jfFMsg', 'Elige el proveedor.'); return; }
+    if (!(monto > 0)) { msg('jfFMsg', MENSAJES.monto_no_valido || 'Escribe el importe.'); return; }
+    if (!datos.p_motivo) { msg('jfFMsg', 'Elige el motivo.'); return; }
+    if (!archivo && !confirm('No agregaste la foto del Formato 5 firmado. ¿Guardar sin la foto?')) return;
+    const boton = $('jfOk'), listo = () => { boton.disabled = false; $('jfNo').disabled = false; }; boton.disabled = $('jfNo').disabled = true; msg('jfFMsg', 'Guardando…', 'aviso');
+    if (archivo && !ruta) try { ruta = await subirComprobante(id, 1800, archivo); } catch (e) {
+      console.error(e); if (!confirm('No se pudo subir la foto. ¿Guardar sin la foto?')) { listo(); msg('jfFMsg', 'No se guardó nada. Intenta otra vez.'); return; } }
+    let r = await rpc('justificar_faltante', { ...datos, p_foto: ruta });
+    const pregunta = !r || r.ok ? null : r.motivo === 'mas_que_faltante' ? `El pago es mayor que el faltante: sobrarían ${dinero(r.sobra)}. ¿El importe del Formato 5 está bien?`
+      : r.motivo === 'ya_en_caja' ? 'En ese turno la caja YA tiene un pago a ese proveedor por la misma cantidad. Si es el mismo, no lo justifiques: contaría doble.\n\n¿Es otro pago distinto?'
+      : r.motivo === 'pago_repetido' ? 'Ya justificaste un pago igual (mismo ticket, o mismo proveedor e importe).\n\n¿Es otro pago distinto?' : null;
+    if (pregunta) { if (!confirm(pregunta)) { listo(); msg('jfFMsg', 'No se guardó. Revisa los datos.'); return; } r = await rpc('justificar_faltante', { ...datos, p_foto: ruta, p_confirmar: true }); }
+    if (!r || !r.ok) { duda = duda || !r || /^error_/.test(r.motivo || ''); listo(); msg('jfFMsg', textoError(r)); return; }
+    JF.abrir = { turno: c.id, texto: 'Faltante justificado.' }; JF.recargar();
+  };
 }
 
 // ---------- Entradas y salidas de dinero ----------
@@ -3781,7 +3870,7 @@ const ACCION_B = { alta: ['si', 'ALTA'], cambio: ['gris', 'CAMBIO'], baja: ['no'
   entrada_fallida: ['no', 'NIP EQUIVOCADO'], cambio_nip: ['gris', 'CAMBIO DE NIP'], cambio_contrasena: ['gris', 'CAMBIO DE CONTRASEÑA'], reimpresion: ['gris', 'REIMPRESIÓN'], importacion: ['si', 'IMPORTACIÓN'] };
 const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Usuario', tiendas: 'Sucursal', cajas: 'Caja', departamentos: 'Departamento',
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
-  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', compras_envase: 'Compra de envase',
+  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', faltantes_justificados: 'Faltante justificado', compras_envase: 'Compra de envase',
   depositos_envase: 'Depósito de envase', autorizaciones: 'Autorización', devoluciones: 'Devolución', configuracion: 'Configuración',
   permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', camaras_caja: 'Cámara (DVR)', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
 const CAMPO_B = { precio_venta: 'Precio', costo: 'Costo', nombre: 'Nombre', activo: 'Activo', activa: 'Activa', foto: 'Foto', estado: 'Estado',
@@ -7286,7 +7375,7 @@ async function cargarSobrantes() {
     ${co.map(x => `<tr><td>${fh(x.creado_en)}</td><td>${esc(x.cajero)}</td><td>${esc(x.tienda)}</td><td>${x.ventas}</td>
       <td style="${color(Number(x.dif))};font-weight:600;white-space:nowrap">${tx(Number(x.dif))}</td>
       <td style="${x.dif_tarjeta == null ? '' : color(Number(x.dif_tarjeta))};white-space:nowrap">${x.dif_tarjeta == null ? '—' : tx(Number(x.dif_tarjeta))}</td>
-      <td class="suave">${x.clip_primera != null ? `<b>Clip: primero escribió ${$$(x.clip_primera)} y lo cambió a ${$$(x.tarjeta_clip)} después de ver el sistema.</b> ` : ''}${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}</td></tr>`).join('')}
+      <td class="suave">${x.clip_primera != null ? `<b>Clip: primero escribió ${$$(x.clip_primera)} y lo cambió a ${$$(x.tarjeta_clip)} después de ver el sistema.</b> ` : ''}${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}${Number(x.justificado) > 0 ? ` <b>Justificado: ${$$(x.justificado)} pagados a proveedor sin sistema.</b>` : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 Object.assign(VISTAS_VENTAS, { sobrantes: () => vistaSobrantes() });
@@ -7977,8 +8066,8 @@ function formCuenta(c) {
 }
 
 // Foto del comprobante: hasta 1400 px para que se lea; va al almacén privado "comprobantes"
-async function subirComprobante(id, lado = 1400) {
-  const a = $('cfFoto') && $('cfFoto').files[0]; if (!a) return null;
+async function subirComprobante(id, lado = 1400, archivo = null) {
+  const a = archivo || ($('cfFoto') && $('cfFoto').files[0]); if (!a) return null;
   const img = await createImageBitmap(a), f = Math.min(1, lado / Math.max(img.width, img.height)), cv = document.createElement('canvas');
   cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
   const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
