@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-conteo-celular">
+<meta name="panel-version" content="2026-12-29-conteo-lista">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -4216,14 +4216,16 @@ function pintarCaptura(r, mensaje) {
         <div><label>Avance</label><div id="cpAvance" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
         <div><label>Cómo contar</label><div class="cp-modo"><button type="button" data-modo="cantidad">Cajas y piezas</button><button type="button" data-modo="pieza">Pieza por pieza</button></div></div>
         ${ESCANER.soporta ? '<div><label>&nbsp;</label><button type="button" class="verde" id="cpCamara">📷 Escanear con la cámara</button></div>' : ''}
-        <div><label>&nbsp;</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="cpFaltan" style="width:auto"> Solo los que faltan</label></div>
         <div><label>&nbsp;</label><span style="white-space:nowrap"><button class="sec chico" id="cpHoja">🖨 Hoja para contar</button>
           <input type="file" id="cpArch" accept=".xlsx,.csv" class="oculto"><button class="sec chico" id="cpExcel">⬆ Subir Excel</button></span></div>
       </div><div id="cpMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="cpCuenta"></div></div>
-    <div class="tarjeta"><table class="cp-tabla"><thead><tr><th>Producto</th><th style="width:110px">Cajas</th><th style="width:110px">Piezas</th><th class="num" style="width:150px">Total piezas</th><th style="width:40px"></th></tr></thead>
+    <div class="tarjeta"><div class="cp-modo" id="cpLista" style="margin-bottom:10px"><button type="button" data-lista="contados"></button><button type="button" data-lista="faltan"></button><button type="button" data-lista="todos"></button></div>
+      <table class="cp-tabla"><thead><tr><th>Producto</th><th style="width:110px">Cajas</th><th style="width:110px">Piezas</th><th class="num" style="width:150px">Total piezas</th><th style="width:40px"></th></tr></thead>
       <tbody id="cpFilas"></tbody></table></div>
     <div class="pie" style="justify-content:flex-start"><button class="rojo" id="cpCancelar">Cancelar este conteo</button></div>`;
-  const avance = () => { $('cpAvance').textContent = `${entero(contados())} de ${entero(rs.length)}`; };
+  const avance = () => { const n = contados(); $('cpAvance').textContent = `${entero(n)} de ${entero(rs.length)}`;
+    const T = { contados: `Contados (${entero(n)})`, faltan: `Faltan (${entero(rs.length - n)})`, todos: 'Todos' };
+    $('cpLista').querySelectorAll('[data-lista]').forEach(b => { b.textContent = T[b.dataset.lista]; b.classList.toggle('activo', b.dataset.lista === CP.lista); }); };
   const fila = x => `<tr data-p="${x.producto_id}" class="${x.contado != null ? '' : 'falta'}">
       <td><div style="display:flex;gap:10px;align-items:center">${fotoMini(x.foto)}<div><b>${esc(x.nombre)}</b><br><small class="suave">${esc(x.codigo)}${x.piezas_por_caja > 1 ? ` · caja de ${x.piezas_por_caja}` : ''}</small></div></div></td>
       <td>${x.piezas_por_caja > 1 ? `<input data-k="cajas" inputmode="numeric" placeholder="0">` : '<span class="suave">—</span>'}</td>
@@ -4231,8 +4233,10 @@ function pintarCaptura(r, mensaje) {
       <td class="num"><b data-tot>${x.contado != null ? entero(x.contado) : '<span class="suave">sin contar</span>'}</b><br><small class="suave" data-est></small></td>
       <td>${x.contado != null ? `<button class="quitar sec chico" data-borrar title="Borrar lo contado">✕</button>` : ''}</td></tr>`;
   const pintarFilas = () => {
-    const soloFaltan = $('cpFaltan').checked;
-    $('cpFilas').innerHTML = rs.filter(x => !soloFaltan || x.contado == null).map(fila).join('') || '<tr><td colspan="5" class="suave">Ya se contó todo. Presiona "Revisar y cerrar", arriba.</td></tr>';
+    // Contados: el último que se agregó va arriba (pedido del propietario, 29 dic)
+    const hora = x => new Date(x.capturado_en || 0).getTime();
+    const ver = CP.lista === 'contados' ? rs.filter(x => x.contado != null).sort((a, b) => hora(b) - hora(a)) : CP.lista === 'faltan' ? rs.filter(x => x.contado == null) : rs;
+    $('cpFilas').innerHTML = ver.map(fila).join('') || `<tr><td colspan="5" class="suave" style="grid-column:1/-1">${CP.lista === 'contados' ? 'Todavía no has contado nada. Escanea o busca un producto arriba y aquí irá saliendo.' : 'Ya se contó todo. Presiona "Revisar y cerrar", arriba.'}</td></tr>`;
     $('cpFilas').querySelectorAll('tr[data-p]').forEach(tr => activarFila(tr));
     avance();
   };
@@ -4243,7 +4247,9 @@ function pintarCaptura(r, mensaje) {
     const est = tr.querySelector('[data-est]'); est.textContent = 'guardando…';
     const g = await rpc('capturar_conteo', { p_conteo: c.id, p_renglones: [{ producto_id: x.producto_id, contado: total }] });
     if (!g.ok || g.no_guardados.length) { est.innerHTML = `<span class="neg">${textoError(g.ok ? g.no_guardados[0] : g)}</span>`; return; }
-    x.contado = total; est.textContent = total == null ? '' : '✔ guardado';
+    x.contado = total; x.capturado_en = new Date().toISOString();
+    if (!tr.isConnected) { pintarFilas(); return; }   // la lista se volvió a pintar mientras se guardaba
+    est.textContent = total == null ? '' : '✔ guardado';
     tr.querySelector('[data-tot]').innerHTML = total == null ? '<span class="suave">sin contar</span>' : entero(total);
     tr.classList.toggle('falta', total == null); avance();
   };
@@ -4260,7 +4266,7 @@ function pintarCaptura(r, mensaje) {
     const b = tr.querySelector('[data-borrar]');
     if (b) b.onclick = () => { if (confirm('¿Borrar lo contado de ' + x.nombre + '?')) guardar(x, null, tr).then(pintarFilas); };
   }
-  $('cpFaltan').onchange = pintarFilas;
+  $('cpLista').querySelectorAll('[data-lista]').forEach(b => b.onclick = () => { CP.lista = b.dataset.lista; pintarFilas(); });
   // ---- Contar escaneando (lector, teclado o cámara del celular) ----
   const buscarConteo = t => {
     t = String(t || '').trim().toUpperCase(); if (!t) return null;
@@ -4275,13 +4281,12 @@ function pintarCaptura(r, mensaje) {
   const guardarTotal = async (x, total) => {
     const g = await rpc('capturar_conteo', { p_conteo: c.id, p_renglones: [{ producto_id: x.producto_id, contado: total }] });
     if (!g || !g.ok || g.no_guardados.length) return textoError(g && g.ok ? g.no_guardados[0] : g);
-    x.contado = total; return null;
+    x.contado = total; x.capturado_en = new Date().toISOString(); return null;
   };
   const refrescarFila = x => {
-    const tr = $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`);
-    if (tr) { tr.outerHTML = fila(x); const n = $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`); activarFila(n);
-      n.style.background = 'var(--ambarf)'; setTimeout(() => n.style.background = '', 1500); }
-    else pintarFilas();
+    const buscarTr = () => $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`), tr = buscarTr();
+    if (tr && CP.lista === 'todos') { tr.outerHTML = fila(x); activarFila(buscarTr()); } else pintarFilas();
+    const n = buscarTr(); if (n) { n.style.background = 'var(--ambarf)'; setTimeout(() => n.style.background = '', 1500); }
     avance();
   };
   // Pieza por pieza: suma 1
@@ -4328,7 +4333,6 @@ function pintarCaptura(r, mensaje) {
     const x = buscarConteo(cod);
     if (!x) { const t = `"${esc(cod)}" no está en este conteo.`; if (aviso) { aviso.innerHTML = '⚠ ' + t; return 'seguir'; } msg('cpMsg', t); return false; }
     msg('cpMsg', '');
-    if ($('cpFaltan').checked && x.contado != null) { $('cpFaltan').checked = false; pintarFilas(); }
     if (CP.modo === 'pieza') { sumarPieza(x, aviso); return true; }
     contarProducto(x, deCamara); return false;   // cierra la cámara para escribir la cantidad
   };
@@ -4813,7 +4817,7 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
 //  CÁMARA DEL CELULAR COMO LECTOR DE CÓDIGOS (Chrome en Android)
 // =====================================================================
 const ESCANER = { soporta: typeof window !== 'undefined' && 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) };
-const CP = { modo: 'cantidad' };
+const CP = { modo: 'cantidad', lista: 'contados' };
 function pitido() {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.frequency.value = 1200; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.09); } catch (e) {}
