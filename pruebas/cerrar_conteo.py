@@ -30,7 +30,7 @@ async def abrir(b, w, h, puede=True):
     await pg.add_init_script(FALSO)
     await pg.route('**/*', lambda r: r.continue_() if r.request.url.startswith('file:') else r.abort())
     await pg.goto('file://' + ARCHIVO); await pg.wait_for_timeout(500); pg.errores.clear()
-    await pg.evaluate(NUBE, puede); await pg.evaluate("abrirConteo('c')"); await pg.wait_for_timeout(200)
+    await pg.evaluate(NUBE, puede); await pg.evaluate("CP.lista = 'todos'; abrirConteo('c')"); await pg.wait_for_timeout(200)
     return pg
 async def main():
     async with async_playwright() as p:

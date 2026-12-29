@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-creditos-etiquetas-y-tickets">
+<meta name="panel-version" content="2026-12-29-justificar-faltante">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -109,7 +109,9 @@
   #cabecera { position: sticky; top: 0; z-index: 30; }
   /* Conteo: la barra (con Revisar y cerrar) queda debajo de la cabecera; en el celular solo queda fijo el buscador */
   #cpBarra { position: sticky; top: var(--alto-cab, 42px); z-index: 3; }
-  @media (max-width: 700px) { #cpBarra { top: -50px; } }
+  @media (max-width: 860px) { #cpBarra { top: calc(var(--alto-cab, 57px) - 80px); } }
+  /* Celular: con la tarjeta de contar abierta la barra es más alta que la pantalla con teclado; si queda fija no se llega a Guardar */
+  @media (max-width: 860px) { #cpBarra:has(.cp-cuenta) { position: static; } }
   #btnMenu:not(.oculto) { display: inline-flex; font-size: 20px; padding: 2px 12px; }
   @media (min-width: 861px) {
     nav#menu { position: sticky; top: var(--alto-cab, 100px); align-self: flex-start; height: calc(100vh - var(--alto-cab, 100px));
@@ -147,6 +149,22 @@
     main#contenido > div[style*="display:flex"], main#contenido .tarjeta > div[style*="display:flex"] { flex-wrap: wrap; }
     main#contenido > div[style*="display:flex"] > div[style="flex:1"] { flex: 0 0 100% !important; height: 0; }
   }
+  /* Conteo en el celular: arriba solo quedan buscador, avance, cámara y Opciones; lo demás sale con Opciones */
+  #cpMas { display: none; }
+  @media (max-width: 860px) {
+    #cpMas { display: block; }
+    #cpBarra:not(.mas) .cp-extra { display: none; }
+    #cpBarra .filtros { gap: 8px; align-items: center; }
+    #cpBarra .filtros > .cp-buscar { flex: 1 1 100% !important; }
+    #cpBarra .filtros > .cp-corto { flex: 1 1 0; min-width: 0; }
+    #cpBarra .cp-corto > label { display: none; }
+    #cpBarra .cp-corto button { padding: 10px 6px; }
+    #cpAvance { font-size: 16px !important; padding: 0 !important; white-space: nowrap; }
+    .cp-tabla tr.cp-hecho td:nth-child(2) { grid-column: 1 / 3; } .cp-tabla tr.cp-hecho td:nth-child(3) { display: none; }
+    .cp-tabla tr.cp-hecho td:nth-child(4) { display: none; } .cp-tabla tr.cp-hecho td:last-child { grid-column: 3; }
+  }
+  .cp-suma { font-size: 16px; } .cp-suma b { font-size: 19px; }
+  .cp-acc { display: flex; gap: 6px; justify-content: flex-end; }
   .cp-cuenta { border: 2px solid var(--azul2); border-radius: 14px; padding: 14px; background: var(--tarjeta); margin: 10px 0; }
   .cp-cuenta .cp-nombre { font-size: 20px; font-weight: 800; }
   .cp-cuenta .cp-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
@@ -4211,27 +4229,41 @@ function pintarCaptura(r, mensaje) {
       <div class="pie" style="margin:0 0 12px"><button class="sec" title="Lo contado queda guardado" onclick="ir('inventarios')">Salir</button>
         <button class="verde" id="cpRevisar">Revisar y cerrar →</button></div>
       <div class="filtros">
-        <div style="flex:2;min-width:260px"><label>Escanea o escribe el código o nombre</label><input id="cpScan" placeholder="Código de barras y Enter, o parte del nombre" autocomplete="off"></div>
-        <div><label>Avance</label><div id="cpAvance" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
-        <div><label>Cómo contar</label><div class="cp-modo"><button type="button" data-modo="cantidad">Cajas y piezas</button><button type="button" data-modo="pieza">Pieza por pieza</button></div></div>
-        ${ESCANER.soporta ? '<div><label>&nbsp;</label><button type="button" class="verde" id="cpCamara">📷 Escanear con la cámara</button></div>' : ''}
-        <div><label>&nbsp;</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--texto)"><input type="checkbox" id="cpFaltan" style="width:auto"> Solo los que faltan</label></div>
-        <div><label>&nbsp;</label><span style="white-space:nowrap"><button class="sec chico" id="cpHoja">🖨 Hoja para contar</button>
+        <div class="cp-buscar" style="flex:2;min-width:260px"><label>Escanea o escribe el código o nombre</label><input id="cpScan" placeholder="Código de barras y Enter, o parte del nombre" autocomplete="off"></div>
+        <div class="cp-corto"><label>Avance</label><div id="cpAvance" style="font-size:20px;font-weight:800;padding-top:4px"></div></div>
+        <div class="cp-extra"><label>Cómo contar</label><div class="cp-modo"><button type="button" data-modo="cantidad">Cajas y piezas</button><button type="button" data-modo="pieza">Pieza por pieza</button></div></div>
+        ${ESCANER.soporta ? '<div class="cp-corto"><label>&nbsp;</label><button type="button" class="verde" id="cpCamara" title="Escanear con la cámara">📷 Escanear</button></div>' : ''}
+        <div class="cp-corto" id="cpMas"><button type="button" class="sec" id="cpMasB">⚙ Opciones</button></div>
+        <div class="cp-extra"><label>&nbsp;</label><span style="white-space:nowrap"><button class="sec chico" id="cpHoja">🖨 Hoja para contar</button>
           <input type="file" id="cpArch" accept=".xlsx,.csv" class="oculto"><button class="sec chico" id="cpExcel">⬆ Subir Excel</button></span></div>
       </div><div id="cpMsg">${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}</div><div id="cpCuenta"></div></div>
-    <div class="tarjeta"><table class="cp-tabla"><thead><tr><th>Producto</th><th style="width:110px">Cajas</th><th style="width:110px">Piezas</th><th class="num" style="width:150px">Total piezas</th><th style="width:40px"></th></tr></thead>
+    <div class="tarjeta"><div class="cp-modo" id="cpLista" style="margin-bottom:10px"><button type="button" data-lista="contados"></button><button type="button" data-lista="faltan"></button><button type="button" data-lista="todos"></button></div>
+      <table class="cp-tabla"><thead><tr><th>Producto</th><th style="width:110px">Cajas</th><th style="width:110px">Piezas</th><th class="num" style="width:150px">Total piezas</th><th style="width:40px"></th></tr></thead>
       <tbody id="cpFilas"></tbody></table></div>
     <div class="pie" style="justify-content:flex-start"><button class="rojo" id="cpCancelar">Cancelar este conteo</button></div>`;
-  const avance = () => { $('cpAvance').textContent = `${entero(contados())} de ${entero(rs.length)}`; };
-  const fila = x => `<tr data-p="${x.producto_id}" class="${x.contado != null ? '' : 'falta'}">
+  const avance = () => { const n = contados(); $('cpAvance').textContent = `${entero(n)} de ${entero(rs.length)}`;
+    const T = { contados: `Contados (${entero(n)})`, faltan: `Faltan (${entero(rs.length - n)})`, todos: 'Todos' };
+    $('cpLista').querySelectorAll('[data-lista]').forEach(b => { b.textContent = T[b.dataset.lista]; b.classList.toggle('activo', b.dataset.lista === CP.lista); }); };
+  // Lo contado se ve como texto (5 cajas + 3 piezas = 63) y se cambia con "Corregir"; lo que falta se escribe en los cuadros
+  const enPartes = x => { const k = x.piezas_por_caja > 1 ? x.piezas_por_caja : 0; return { cj: k ? Math.floor(x.contado / k) : 0, pz: k ? x.contado % k : x.contado }; };
+  const enTexto = x => { const { cj, pz } = enPartes(x), t = [];
+    if (cj) t.push(`${entero(cj)} caja${cj === 1 ? '' : 's'}`); if (pz || !cj) t.push(`${entero(pz)} pieza${pz === 1 ? '' : 's'}`);
+    return `<span class="cp-suma">${t.join(' + ')}${cj ? ` = <b>${entero(x.contado)}</b>` : ''}</span>`; };
+  const fila = (x, editar) => {
+    const hecho = x.contado != null && editar !== true, v = editar === true ? enPartes(x) : null, val = k => v ? ` value="${v[k]}"` : '';
+    return `<tr data-p="${x.producto_id}" class="${x.contado == null ? 'falta' : hecho ? 'cp-hecho' : 'cp-edita'}">
       <td><div style="display:flex;gap:10px;align-items:center">${fotoMini(x.foto)}<div><b>${esc(x.nombre)}</b><br><small class="suave">${esc(x.codigo)}${x.piezas_por_caja > 1 ? ` · caja de ${x.piezas_por_caja}` : ''}</small></div></div></td>
-      <td>${x.piezas_por_caja > 1 ? `<input data-k="cajas" inputmode="numeric" placeholder="0">` : '<span class="suave">—</span>'}</td>
-      <td><input data-k="piezas" inputmode="numeric" placeholder="0"></td>
+      ${hecho ? `<td colspan="2">${enTexto(x)}</td><td style="display:none"></td><td class="num"><b data-tot>${entero(x.contado)}</b></td>
+      <td><div class="cp-acc"><button type="button" class="sec chico" data-corregir>Corregir</button><button type="button" class="quitar sec chico" data-borrar title="Borrar lo contado">✕</button></div></td>`
+      : `<td>${x.piezas_por_caja > 1 ? `${v ? '<small class="suave">Cajas</small>' : ''}<input data-k="cajas" inputmode="numeric" placeholder="${v ? '0' : 'Cajas'}"${val('cj')}>` : '<span class="suave">—</span>'}</td>
+      <td>${v ? '<small class="suave">Piezas</small>' : ''}<input data-k="piezas" inputmode="numeric" placeholder="${v ? '0' : 'Piezas'}"${val('pz')}></td>
       <td class="num"><b data-tot>${x.contado != null ? entero(x.contado) : '<span class="suave">sin contar</span>'}</b><br><small class="suave" data-est></small></td>
-      <td>${x.contado != null ? `<button class="quitar sec chico" data-borrar title="Borrar lo contado">✕</button>` : ''}</td></tr>`;
+      <td${v ? ' style="grid-column:1/-1"' : ''}>${v ? '<div class="cp-acc"><button type="button" class="sec" data-nocambiar>Cancelar</button><button type="button" class="verde" data-guardar>Guardar</button></div>' : ''}</td>`}</tr>`; };
   const pintarFilas = () => {
-    const soloFaltan = $('cpFaltan').checked;
-    $('cpFilas').innerHTML = rs.filter(x => !soloFaltan || x.contado == null).map(fila).join('') || '<tr><td colspan="5" class="suave">Ya se contó todo. Presiona "Revisar y cerrar", arriba.</td></tr>';
+    // Contados: el último que se agregó va arriba (pedido del propietario, 29 dic)
+    const hora = x => new Date(x.capturado_en || 0).getTime();
+    const ver = CP.lista === 'contados' ? rs.filter(x => x.contado != null).sort((a, b) => hora(b) - hora(a)) : CP.lista === 'faltan' ? rs.filter(x => x.contado == null) : rs;
+    $('cpFilas').innerHTML = ver.map(x => fila(x)).join('') || `<tr><td colspan="5" class="suave" style="grid-column:1/-1">${CP.lista === 'contados' ? 'Todavía no has contado nada. Escanea o busca un producto arriba y aquí irá saliendo.' : 'Ya se contó todo. Presiona "Revisar y cerrar", arriba.'}</td></tr>`;
     $('cpFilas').querySelectorAll('tr[data-p]').forEach(tr => activarFila(tr));
     avance();
   };
@@ -4242,24 +4274,44 @@ function pintarCaptura(r, mensaje) {
     const est = tr.querySelector('[data-est]'); est.textContent = 'guardando…';
     const g = await rpc('capturar_conteo', { p_conteo: c.id, p_renglones: [{ producto_id: x.producto_id, contado: total }] });
     if (!g.ok || g.no_guardados.length) { est.innerHTML = `<span class="neg">${textoError(g.ok ? g.no_guardados[0] : g)}</span>`; return; }
-    x.contado = total; est.textContent = total == null ? '' : '✔ guardado';
+    x.contado = total; x.capturado_en = new Date().toISOString();
+    if (!tr.isConnected) { pintarFilas(); return; }   // la lista se volvió a pintar mientras se guardaba
+    est.textContent = total == null ? '' : '✔ guardado';
     tr.querySelector('[data-tot]').innerHTML = total == null ? '<span class="suave">sin contar</span>' : entero(total);
     tr.classList.toggle('falta', total == null); avance();
   };
   function activarFila(tr) {
-    const x = porId.get(tr.dataset.p), ins = [...tr.querySelectorAll('input')];
+    const x = porId.get(tr.dataset.p), ins = [...tr.querySelectorAll('input')], edita = tr.classList.contains('cp-edita');
+    const cambiarFila = editar => { tr.insertAdjacentHTML('afterend', fila(x, editar)); const n = tr.nextElementSibling; tr.remove(); activarFila(n); return n; };
+    const co = tr.querySelector('[data-corregir]');
+    if (co) co.onclick = () => { const i = cambiarFila(true).querySelector('input'); i.focus(); i.select(); };
     const leer = () => { const cj = tr.querySelector('[data-k="cajas"]'), pz = tr.querySelector('[data-k="piezas"]');
       return (cj && cj.value.trim() === '' && pz.value.trim() === '') ? null : totalPiezas(cj ? cj.value : 0, pz.value, x.piezas_por_caja); };
     ins.forEach(inp => {
       inp.addEventListener('input', () => { const t = leer(); tr.querySelector('[data-tot]').innerHTML = t == null ? '<span class="suave">sin contar</span>' : entero(t);
         tr.querySelector('[data-est]').textContent = t == null ? '' : 'sin guardar'; });
+      if (edita) { inp.addEventListener('focus', () => inp.select());
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tr.querySelector('[data-guardar]').click(); } }); return; }
       inp.addEventListener('change', () => { const t = leer(); if (t != null) guardar(x, t, tr); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); $('cpScan').focus(); } });
     });
+    if (edita) {
+      const ok = tr.querySelector('[data-guardar]'), est = tr.querySelector('[data-est]');
+      tr.querySelector('[data-nocambiar]').onclick = () => cambiarFila();
+      ok.onclick = async () => {
+        const t = leer(); if (t == null) { est.innerHTML = '<span class="neg">Escribe la cantidad</span>'; return; }
+        ok.disabled = true; est.textContent = 'guardando…';
+        const p = guardarTotal(x, t); enCurso.add(p); const err = await p; enCurso.delete(p);
+        if (err) { ok.disabled = false; est.innerHTML = `<span class="neg">${err}</span>`; return; }
+        avance(); if (!tr.isConnected) { pintarFilas(); return; }
+        const n = cambiarFila(); n.style.background = 'var(--ambarf)'; setTimeout(() => n.style.background = '', 1500);
+      };
+    }
     const b = tr.querySelector('[data-borrar]');
-    if (b) b.onclick = () => { if (confirm('¿Borrar lo contado de ' + x.nombre + '?')) guardar(x, null, tr).then(pintarFilas); };
+    if (b) b.onclick = async () => { if (!confirm('¿Borrar lo contado de ' + x.nombre + '?')) return;
+      const p = guardarTotal(x, null); enCurso.add(p); const err = await p; enCurso.delete(p); if (err) msg('cpMsg', `${esc(x.nombre)}: ${err}`); pintarFilas(); };
   }
-  $('cpFaltan').onchange = pintarFilas;
+  $('cpLista').querySelectorAll('[data-lista]').forEach(b => b.onclick = () => { CP.lista = b.dataset.lista; pintarFilas(); });
   // ---- Contar escaneando (lector, teclado o cámara del celular) ----
   const buscarConteo = t => {
     t = String(t || '').trim().toUpperCase(); if (!t) return null;
@@ -4267,20 +4319,21 @@ function pintarCaptura(r, mensaje) {
       || rs.find(y => y.nombre.toUpperCase() === t)
       || (t.length > 2 && rs.filter(y => y.nombre.toUpperCase().includes(t)).length === 1 && rs.find(y => y.nombre.toUpperCase().includes(t))) || null;
   };
-  const pintarModo = () => $('contenido').querySelectorAll('[data-modo]').forEach(b => b.classList.toggle('activo', b.dataset.modo === CP.modo));
+  const pintarModo = () => { $('contenido').querySelectorAll('[data-modo]').forEach(b => b.classList.toggle('activo', b.dataset.modo === CP.modo));
+    $('cpMasB').textContent = CP.modo === 'pieza' ? '⚙ Por pieza' : '⚙ Opciones'; };
+  $('cpMasB').onclick = () => $('cpBarra').classList.toggle('mas');
   $('contenido').querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { CP.modo = b.dataset.modo; pintarModo(); $('cpCuenta').innerHTML = '';
     msg('cpMsg', CP.modo === 'pieza' ? 'Pieza por pieza: cada vez que escanees se suma 1. Escanea despacio (un segundo y medio entre piezas iguales).' : '', 'aviso'); $('cpScan').focus(); });
   pintarModo();
   const guardarTotal = async (x, total) => {
     const g = await rpc('capturar_conteo', { p_conteo: c.id, p_renglones: [{ producto_id: x.producto_id, contado: total }] });
     if (!g || !g.ok || g.no_guardados.length) return textoError(g && g.ok ? g.no_guardados[0] : g);
-    x.contado = total; return null;
+    x.contado = total; x.capturado_en = new Date().toISOString(); return null;
   };
   const refrescarFila = x => {
-    const tr = $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`);
-    if (tr) { tr.outerHTML = fila(x); const n = $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`); activarFila(n);
-      n.style.background = 'var(--ambarf)'; setTimeout(() => n.style.background = '', 1500); }
-    else pintarFilas();
+    const buscarTr = () => $('cpFilas').querySelector(`tr[data-p="${x.producto_id}"]`), tr = buscarTr();
+    if (tr && CP.lista === 'todos') { tr.outerHTML = fila(x); activarFila(buscarTr()); } else pintarFilas();
+    const n = buscarTr(); if (n) { n.style.background = 'var(--ambarf)'; setTimeout(() => n.style.background = '', 1500); }
     avance();
   };
   // Pieza por pieza: suma 1
@@ -4327,7 +4380,6 @@ function pintarCaptura(r, mensaje) {
     const x = buscarConteo(cod);
     if (!x) { const t = `"${esc(cod)}" no está en este conteo.`; if (aviso) { aviso.innerHTML = '⚠ ' + t; return 'seguir'; } msg('cpMsg', t); return false; }
     msg('cpMsg', '');
-    if ($('cpFaltan').checked && x.contado != null) { $('cpFaltan').checked = false; pintarFilas(); }
     if (CP.modo === 'pieza') { sumarPieza(x, aviso); return true; }
     contarProducto(x, deCamara); return false;   // cierra la cámara para escribir la cantidad
   };
@@ -4812,7 +4864,7 @@ async function formAltaRapida(caja, texto, alGuardar, alCancelar) {
 //  CÁMARA DEL CELULAR COMO LECTOR DE CÓDIGOS (Chrome en Android)
 // =====================================================================
 const ESCANER = { soporta: typeof window !== 'undefined' && 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) };
-const CP = { modo: 'cantidad' };
+const CP = { modo: 'cantidad', lista: 'contados' };
 function pitido() {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.frequency.value = 1200; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.09); } catch (e) {}
