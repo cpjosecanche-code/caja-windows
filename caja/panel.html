@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-28-1.18.1">
+<meta name="panel-version" content="2026-12-28-conteo-celular">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -110,6 +110,8 @@
   /* Conteo: la barra (con Revisar y cerrar) queda debajo de la cabecera; en el celular solo queda fijo el buscador */
   #cpBarra { position: sticky; top: var(--alto-cab, 42px); z-index: 3; }
   @media (max-width: 700px) { #cpBarra { top: -50px; } }
+  /* Celular: con la tarjeta de contar abierta la barra es más alta que la pantalla con teclado; si queda fija no se llega a Guardar */
+  @media (max-width: 860px) { #cpBarra:has(.cp-cuenta) { position: static; } }
   #btnMenu:not(.oculto) { display: inline-flex; font-size: 20px; padding: 2px 12px; }
   @media (min-width: 861px) {
     nav#menu { position: sticky; top: var(--alto-cab, 100px); align-self: flex-start; height: calc(100vh - var(--alto-cab, 100px));
