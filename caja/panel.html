@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-29-justificar-faltante">
+<meta name="panel-version" content="2026-12-29-mermas">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -77,6 +77,7 @@
   .neg { color: var(--rojo); font-weight: 700; } .pos { color: var(--verde); font-weight: 700; }
   .cuentas td { padding: 5px 8px; } .cuentas tr.tot td { border-top: 2px solid var(--texto); font-weight: 700; }
   .tabla-scroll { max-height: 60vh; overflow: auto; }
+  main#contenido { min-width: 0; }   /* una tabla ancha se desliza sola: no ensancha toda la página */
   #ticketImp { display: none; }
   @media print {
     /* Solo el ticket: lo demás se quita (no solo se esconde) para que la hoja no salga larga */
@@ -549,6 +550,7 @@ const MENU = [
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
     { id: 'existencia', nombre: 'Consultar existencia', estado: 'listo', permiso: 'inventarios' },
     { id: 'recepcion', nombre: 'Recepción de mercancía', estado: 'listo', permiso: 'recepcion' },
+    { id: 'mermas', nombre: 'Merma', estado: 'listo', permiso: 'mermas' },
     { id: 'pagosprov', nombre: 'Pagos a proveedor por ingresar', estado: 'listo', permiso: 'recepcion' },
     { id: 'pedido', nombre: 'Pedido sugerido', estado: 'listo', permiso: 'inventarios' },
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
@@ -595,6 +597,7 @@ const ICONOS = {
   'Mercancía': '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', 'Catálogo': '<path d="M20 13l-7 7-10-10V3h7zM7.5 7.5v.01"/>', Reportes: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   Vigilancia: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'Configuración': '<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/>',
   premioscort: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 13h18M12 9v12M12 9c-5 0-6-6-3-6 2 0 3 3 3 6zM12 9c5 0 6-6 3-6-2 0-3 3-3 6z"/>',
+  mermas: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   cancelaciones: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   sininternet: '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/><path d="M3 3l18 18"/>',
   bajocosto: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
@@ -650,7 +653,7 @@ function guardarAvisos(pe) {
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
   S.porAlta = pe.por_alta || 0; S.negativos = pe.negativos || []; S.rotos = pe.rotos || 0;
   S.provAsignar = pe.proveedores_por_asignar || 0;
-  S.sinIngresar = pe.compras_sin_ingresar || 0; S.conDiferencia = pe.compras_con_diferencia || 0;   // paso 84
+  S.sinIngresar = pe.compras_sin_ingresar || 0; S.conDiferencia = pe.compras_con_diferencia || 0; S.mermas = pe.mermas || 0;   // paso 84
 }
 const avisosInventario = () => (S.avisoInv || []).filter(r => r.toca).length + (S.porCerrar || 0);
 
@@ -914,6 +917,7 @@ function ponerAvisos(clave, lista) { AV.extra[clave] = lista || []; pintarCampan
 function listaAvisos() {
   const l = [], mas = (g, t, s, b, fn) => l.push({ g, t, s, b, fn });
   if (S.pendientes) mas('Por autorizar', `${S.pendientes} ${pl(S.pendientes, 'cambio', 'cambios')} de precio`, 'Falta que los apruebes', 'Revisar', () => ir('catalogo'));
+  if (S.mermas) mas('Por autorizar', `${S.mermas} ${pl(S.mermas, 'merma', 'mermas')} por autorizar`, 'Roto, dañado o caducado: revisa y decide', 'Revisar', () => ir('mermas'));
   (S.negativos || []).forEach(n => mas('Mercancía', `${n.productos} ${pl(n.productos, 'producto', 'productos')} en negativo`, `${n.tienda}: falta su entrada o contarlos`, 'Ver', () => { I.tienda = n.tienda_id; I.pestana = 'existencias'; I.filtro.neg = true; ir('inventarios'); }));
   (S.avisoInv || []).filter(r => r.toca).forEach(r => mas('Mercancía', 'Toca inventario', `${r.tienda}: ${r.ultimo ? `el último fue hace ${r.dias} días` : 'todavía no tiene inventario inicial'}`, 'Ir', () => ir('inventarios')));
   if (S.porCerrar) mas('Mercancía', `${S.porCerrar} ${pl(S.porCerrar, 'conteo', 'conteos')} por cerrar`, 'Falta que lo revises y lo cierres', 'Revisar', () => { I.pestana = 'conteos'; ir('inventarios'); });
@@ -1095,7 +1099,7 @@ function pintarResumen() {
         + (p ? fila('Periodo anterior (' + reFecha(r.anterior.desde) + ' al ' + reFecha(r.anterior.hasta) + ')', dinero(p.venta)) : '')
         + '<p>Mismo cálculo que Estadísticas: precio cobrado de cada producto, ya sin lo cancelado o devuelto.</p>')}
       ${tarjeta('Utilidad neta', cf.utilidad_neta, a.utilidad_neta, `<span>Margen neto ${pct1(a.margen_neto || 0)}</span>${reCambio(a.utilidad_neta, pv('utilidad_neta'))}`,
-        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila(Number(a.cortesias) ? 'Gastos (caja, comisión, tus salidas y cortesías)' : 'Gastos (caja, comisión y tus salidas)', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
+        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila(Number(a.cortesias) || Number(a.mermas) ? 'Gastos (caja, comisión, tus salidas, cortesías y merma)' : 'Gastos (caja, comisión y tus salidas)', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
         + `<p>Es ESTIMADA: ${Number(a.salidas_n) ? 'solo resta las salidas que registraste' : 'faltan los gastos que no pasan por la caja'}. Lo que tomas para ti (${dinero(a.personal || 0)}) no se resta: no es gasto del negocio.</p>`)}
       ${tarjeta('Flujo de efectivo', cf.flujo, f.neto, `<span>Entró ${dinero(f.entradas)} · salió ${dinero(f.salidas)}</span>${Number(f.retiros_personales) ? `<span>Lo que tomaste: ${dinero(f.retiros_personales)}</span>` : ''}${reCambio(f.neto, p ? p.flujo.neto : null)}`,
         fila('Cobrado en efectivo', dinero(f.cobrado_efectivo)) + fila('Cobrado con tarjeta', dinero(f.cobrado_tarjeta)) + fila('Comisión de tarjeta', dinero(-f.comision))
@@ -1117,7 +1121,7 @@ function pintarResumen() {
         fila('Ventas', dinero(a.venta)) + fila('Costo de lo vendido', dinero(-a.costo)) + fila('Utilidad bruta', dinero(a.utilidad_bruta), true)
         + `<p>El costo es el que tenía cada producto <b>al momento de venderse</b>.${Number(a.renglones_sin_costo) ? ` Ojo: se vendieron ${dinero(a.venta_sin_costo)} de productos sin costo (cuentan como ganancia completa); por eso es ESTIMADO.` : ''} No incluye los envases.</p>`)}
       ${tarjeta('Gastos', cf.gastos, a.gastos_total, `<span>${(a.gastos_categoria || []).map(g => esc(g.categoria)).join(', ') || 'Sin gastos registrados'}</span>${reCambio(a.gastos_total, pv('gastos_total'), true)}`,
-        (a.gastos_categoria || []).map(g => fila('Gasto de caja: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + (Number(a.cortesias) ? fila('Cortesías (a lo que te costaron)', dinero(a.cortesias)) : '')
+        (a.gastos_categoria || []).map(g => fila('Gasto de caja: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + (Number(a.cortesias) ? fila('Cortesías (a lo que te costaron)', dinero(a.cortesias)) : '') + (Number(a.mermas) ? fila('Merma autorizada (a lo que te costó)', dinero(a.mermas)) : '')
         + (a.salidas_categoria || []).map(g => fila('Tus salidas: ' + esc((SD_CAT[g.categoria] || ['', g.categoria])[1]), dinero(g.monto))).join('') + fila('Total', dinero(a.gastos_total), true)
         + (Number(a.salidas_n) ? `<p>Gastos de la caja + comisión de la Clip + lo que registraste en <b>Tus salidas de dinero</b> (sin lo personal${Number(a.salidas_de_caja) ? ' y sin ' + dinero(a.salidas_de_caja) + ' que salieron de la caja, que ya están arriba' : ''}). Es ESTIMADO: solo cuenta lo que registres.</p>`
           : '<p>Solo lo que se registró en las cajas como gasto, más la comisión de la Clip. Todavía <b>no hay salidas registradas</b> (nómina, gasolina, luz, renta…) en este periodo: por eso es INCOMPLETO.</p>')
@@ -1662,7 +1666,7 @@ function htmlFiltros(extra = '') {
   return `<div class="tarjeta filtros">
     <div><label>Desde</label><input type="date" id="fDesde" value="${F.desde}"></div>
     <div><label>Hasta</label><input type="date" id="fHasta" value="${F.hasta}"></div>
-    <div><label>Sucursal</label><select id="fTienda"><option value="">Todas</option>
+    <div><label>Sucursal</label><select id="fTienda">${F.sucursales.length === 1 ? '' : '<option value="">Todas</option>'}
       ${F.sucursales.map(t => `<option value="${t.id}" ${String(t.id) === String(F.tienda) ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
     ${extra}
     <div class="rapidos"><label>&nbsp;</label>
@@ -3799,7 +3803,7 @@ function formUsuario(u) {
       <div><label>Nombre (así aparece en la caja)</label><input id="uf_nombre" value="${esc(u.nombre || '')}"></div>
       <div><label>Puesto</label><select id="uf_rol" ${u.rol === 'dueno' ? 'disabled' : ''}>${u.rol === 'dueno' ? '<option value="dueno">Propietario</option>'
         : '<option value="cajero">Cajero</option><option value="encargado">Encargado</option>'}</select></div>
-      <div><label>Sucursal</label><select id="uf_tienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${t.id === u.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Sucursal</label><select id="uf_tienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${t.id === u.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select><small class="suave">Un encargado con sucursal solo ve y mueve la suya; con "Todas", las dos.</small></div>
       ${u.rol === 'dueno' ? '' : `<div><label>Estado</label><select id="uf_activo"><option value="true">Activo</option><option value="false" ${u.activo ? '' : 'selected'}>Inactivo (ya no puede entrar)</option></select></div>`}
     </div>
     ${nuevo ? '<p class="suave">Después de crearlo, ponle su NIP con el botón NIP (o lo crea él la primera vez que entre a la caja, con tu NIP o el de Joel).</p>' : ''}
@@ -3870,7 +3874,7 @@ const ACCION_B = { alta: ['si', 'ALTA'], cambio: ['gris', 'CAMBIO'], baja: ['no'
   entrada_fallida: ['no', 'NIP EQUIVOCADO'], cambio_nip: ['gris', 'CAMBIO DE NIP'], cambio_contrasena: ['gris', 'CAMBIO DE CONTRASEÑA'], reimpresion: ['gris', 'REIMPRESIÓN'], importacion: ['si', 'IMPORTACIÓN'] };
 const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Usuario', tiendas: 'Sucursal', cajas: 'Caja', departamentos: 'Departamento',
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
-  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', faltantes_justificados: 'Faltante justificado', compras_envase: 'Compra de envase',
+  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', faltantes_justificados: 'Faltante justificado', mermas: 'Merma', compras_envase: 'Compra de envase',
   depositos_envase: 'Depósito de envase', autorizaciones: 'Autorización', devoluciones: 'Devolución', configuracion: 'Configuración',
   permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', camaras_caja: 'Cámara (DVR)', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
 const CAMPO_B = { precio_venta: 'Precio', costo: 'Costo', nombre: 'Nombre', activo: 'Activo', activa: 'Activa', foto: 'Foto', estado: 'Estado',
@@ -5213,15 +5217,15 @@ async function rotosPorReponer() {
 // ---------- Traspasos entre sucursales ----------
 async function vistaTraspasos(mensaje) {
   if (!(await cargarInventario()) || !(await prepararFiltros())) return;
-  const d = I.datos;
-  if (d.tiendas.length < 2) { $('contenido').innerHTML = '<h2>Traspasos</h2><p>Necesitas al menos dos sucursales.</p>'; return; }
-  const origen = I.trOrigen || d.tiendas[0].id, destino = I.trDestino && I.trDestino !== origen ? I.trDestino : d.tiendas.find(t => t.id !== origen).id;
+  const d = I.datos, todas = d.tiendas_todas || d.tiendas;   // paso 98: el encargado de una tienda solo manda desde la suya
+  if (todas.length < 2) { $('contenido').innerHTML = '<h2>Traspasos</h2><p>Necesitas al menos dos sucursales.</p>'; return; }
+  const origen = I.trOrigen || d.tiendas[0].id, destino = I.trDestino && I.trDestino !== origen ? I.trDestino : todas.find(t => t.id !== origen).id;
   $('contenido').innerHTML = `<h2>Traspasos entre sucursales</h2>
     <p class="suave">Cuando llevas mercancía de una tienda a otra: se descuenta de una y se suma a la otra en el momento.</p>
     ${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}
     <div class="tarjeta"><div class="rej3">
       <div><label>Sale de</label><select id="trOrigen">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === origen ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
-      <div><label>Llega a</label><select id="trDestino">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === destino ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Llega a</label><select id="trDestino">${todas.map(t => `<option value="${t.id}" ${t.id === destino ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
       <div><label>Notas (opcional)</label><input id="trNotas"></div></div>
       <div id="trCaptura" style="margin-top:10px"></div><div id="trMsg"></div>
       <div class="pie"><button class="verde" id="trGuardar">Registrar traspaso</button></div></div>
@@ -5241,7 +5245,7 @@ async function vistaTraspasos(mensaje) {
     $('trGuardar').disabled = false;
     if (!r.ok) { msg('trMsg', textoError(r)); return; }
     I.trOrigen = o; I.trDestino = de;
-    vistaTraspasos(`Traspaso <b>${r.folio}</b> registrado: ${entero(ls.reduce((s, l) => s + l.piezas, 0))} piezas de ${esc(d.tiendas.find(t => t.id === o).nombre)} a ${esc(d.tiendas.find(t => t.id === de).nombre)}.`);
+    vistaTraspasos(`Traspaso <b>${r.folio}</b> registrado: ${entero(ls.reduce((s, l) => s + l.piezas, 0))} piezas de ${esc(todas.find(t => t.id === o).nombre)} a ${esc(todas.find(t => t.id === de).nombre)}.`);
   };
   const r = await rpc('lista_traspasos', { p_desde: sumarDias(F.hoy, -60), p_hasta: F.hoy });
   const ts = r.ok ? r.traspasos : [];
@@ -7480,6 +7484,112 @@ async function avisoBajoCosto() {
   const n = new Set((r.lista || []).map(x => x.tipo + x.ref)).size;
   ponerAvisos('bajocosto', n ? [{ g: 'Mercancía', t: `${n} ${pl(n, 'precio', 'precios')} al costo o abajo`, s: 'Productos o promociones que no te dejan ganancia', b: 'Ver', fn: () => ir('bajocosto') }] : []);
 }
+// ---------- Merma (paso 97): la registra la caja o el encargado; la autoriza el propietario ----------
+const MM = { ver: 'todas', datos: [] };
+const MM_MOTIVO = { roto: 'Roto', danado: 'Dañado', caducado: 'Caducado' };
+const MM_ESTADO = { pendiente: ['gris', 'POR AUTORIZAR'], autorizada: ['si', 'AUTORIZADA'], rechazada: ['no', 'RECHAZADA'], anulada: ['no', 'ANULADA'] };
+Object.assign(MENSAJES, { falta_motivo_merma: 'Elige el motivo.', falta_nota_merma: 'Escribe el motivo.', merma_ya_resuelta: 'Esa merma ya estaba resuelta. Vuelve a buscar.' });
+async function vistaMermas(mensaje) {
+  if (!(await prepararFiltros())) return;
+  const dueno = S.yo.rol === 'dueno';
+  $('contenido').innerHTML = `<h2>Merma</h2>
+    <p class="suave">Producto roto, dañado o caducado. ${dueno ? 'Mientras no la autorices, sigue contando en el inventario.' : 'Separa el producto y no lo tires mientras el propietario no la autorice.'}</p>
+    <div id="mmAviso"></div><button id="mmNueva">＋ Registrar merma</button><div id="mmForm"></div>`
+    + htmlFiltros(`<div><label>Ver</label><select id="mmVer"><option value="todas">Todas</option><option value="pendiente">Por autorizar</option><option value="autorizada">Autorizadas</option><option value="rechazada">Rechazadas</option><option value="anulada">Anuladas</option></select></div>`);
+  if (mensaje) msg('mmAviso', mensaje, 'ok');
+  $('mmVer').value = MM.ver; $('mmVer').onchange = () => { MM.ver = $('mmVer').value; pintarMermas(); };
+  $('mmNueva').onclick = formMerma;
+  activarFiltros(cargarMermas);
+}
+async function cargarMermas() {
+  cargando();
+  const r = await rpc('rep_mermas', argsFiltro());
+  if (!$('mmVer')) return;
+  if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${r.motivo === 'sin_funcion' ? 'La merma todavía no está instalada en el sistema (paso 97).' : textoError(r)}</div>`; return; }
+  MM.datos = r.mermas; pintarMermas();
+  if (S.yo.rol === 'dueno' && !F.tienda) { S.mermas = r.mermas.filter(m => m.estado === 'pendiente').length; pintarCampana(); }
+}
+async function formMerma() {
+  $('mmNueva').disabled = true;
+  const bien = await cargarInventario(); if (!$('mmForm')) return;
+  $('mmNueva').disabled = false; if (!bien) return;
+  $('mmNueva').classList.add('oculto');
+  const d = I.datos;
+  $('mmForm').innerHTML = `<div class="tarjeta"><h3 style="margin-top:0">Registrar merma</h3><div class="rej3">
+      <div><label>Sucursal</label><select id="mmTienda">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === I.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Motivo</label><select id="mmMotivo"><option value="">— Elige —</option>${Object.entries(MM_MOTIVO).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+      <div><label>Foto (recomendada)</label><input type="file" id="mmFoto" accept="image/*"></div></div>
+    <div id="mmCap" style="margin-top:10px"></div>
+    <label>Qué pasó</label><input id="mmNota" maxlength="200" placeholder="Ej. llegó golpeado, se cayó, venció el 20 de diciembre">
+    <div id="mmMsg"></div>
+    <div class="pie"><button class="sec" id="mmNo">Cancelar</button><button class="verde" id="mmOk">Guardar merma</button></div></div>`;
+  const cap = capturaRenglones($('mmCap'), { productos: d.productos }), ids = {};
+  $('mmForm').oninput = () => msg('mmMsg', '');
+  $('mmNo').onclick = () => { $('mmForm').innerHTML = ''; $('mmNueva').classList.remove('oculto'); };
+  $('mmOk').onclick = async () => {
+    const t = +$('mmTienda').value, ls = cap.lineas().filter(l => l.piezas > 0), nota = $('mmNota').value.trim(), motivo = $('mmMotivo').value, foto = $('mmFoto').files[0];
+    if (!motivo) { msg('mmMsg', MENSAJES.falta_motivo_merma); return; }
+    if (!ls.length) { msg('mmMsg', 'Agrega el producto y escribe cuántas piezas.'); return; }
+    if (!nota) { msg('mmMsg', 'Escribe qué pasó.'); return; }
+    I.tienda = t; $('mmOk').disabled = true;
+    ls.forEach(l => { ids[l.producto_id] = ids[l.producto_id] || crId(); });   // fijo por producto: el doble clic o un reintento no repite
+    const r = await rpc('registrar_mermas', { p_tienda: t, p_lista: ls.map(l => ({ id: ids[l.producto_id], producto_id: l.producto_id, piezas: l.piezas, motivo, nota })) });
+    if (!$('mmOk')) return;
+    if (!r.ok) { $('mmOk').disabled = false; msg('mmMsg', textoError(r)); return; }
+    let sinFoto = false;
+    if (foto) for (const m of r.mermas) if (!(await subirFotoMerma(m.id, t, foto))) sinFoto = true;
+    if (S.vista !== 'mermas') return;
+    await vistaMermas(r.autorizada ? 'Merma guardada: ya salió del inventario.' : 'Merma guardada. Le llegó el aviso al propietario para que la autorice.');
+    if (sinFoto) $('mmAviso').insertAdjacentHTML('beforeend', '<div class="msg err">La foto no se subió. Agrégala con el botón 📷.</div>');
+  };
+}
+async function subirFotoMerma(id, tienda, archivo) {
+  const ruta = `${tienda}/${id}-${Date.now()}.jpg`;
+  try {
+    const img = await createImageBitmap(archivo), f = Math.min(1, 1200 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    const { error } = await sb.storage.from('mermas').upload(ruta, await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.8)), { contentType: 'image/jpeg' });
+    if (error) throw error;
+  } catch (e) { console.error(e); return false; }
+  const g = await rpc('poner_foto_merma', { p_id: id, p_foto: ruta });
+  if (g.ok && g.sobra && S.yo.rol === 'dueno') sb.storage.from('mermas').remove([g.sobra]).catch(() => {});
+  return !!g.ok;
+}
+function pintarMermas() {
+  if (!$('resultado')) return;
+  const dueno = S.yo.rol === 'dueno', l = MM.datos.filter(m => MM.ver === 'todas' || m.estado === MM.ver), pend = l.filter(m => m.estado === 'pendiente'), au = l.filter(m => m.estado === 'autorizada');
+  const suma = (x, k) => x.reduce((s, m) => s + Number(m[k] || 0), 0), por = new Map();
+  au.forEach(m => { const g = por.get(m.producto_id) || { n: m.producto, p: 0, i: 0 }; g.p += m.piezas; g.i += Number(m.importe); por.set(m.producto_id, g); });
+  const top = [...por.values()].sort((a, b) => b.i - a.i || b.p - a.p);
+  $('resultado').innerHTML = `<div class="totales">${totalCaja('Por autorizar', entero(pend.length))}${totalCaja('Piezas autorizadas', entero(suma(au, 'piezas')))}${totalCaja('Te costaron', dinero(suma(au, 'importe')))}</div>
+    <div id="mmRes"></div>
+    ${pend.length ? `<div class="tarjeta" id="mmPend"><h3 style="margin-top:0">Por autorizar</h3>${pend.map(m => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--borde)">
+        <div style="flex:1;min-width:220px"><b>${entero(m.piezas)} × ${esc(m.producto)}</b> · ${MM_MOTIVO[m.motivo].toLowerCase()} · ${dinero(m.importe)}<br><small class="suave">M-${m.folio} · ${esc(m.tienda)} · ${esc(m.registro)} · ${fechaHora(m.creado_en)}</small>${m.nota ? `<br>${esc(m.nota)}` : ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${m.foto ? `<button class="sec chico" data-ver="${m.id}">Ver foto</button>` : `<button class="sec chico" data-foto="${m.id}">📷 Agregar foto</button>`}
+          ${dueno ? `<button class="verde chico" data-si="${m.id}">Autorizar</button><button class="rojo chico" data-no="${m.id}">Rechazar</button>` : ''}</div></div>`).join('')}
+      ${dueno && pend.length > 1 ? `<div class="pie"><button class="verde" id="mmTodas">Autorizar las ${pend.length}</button></div>` : ''}</div>` : ''}
+    <div class="tarjeta">${l.length ? `<div class="tabla-scroll"><table id="mmTabla"><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Producto</th><th class="num">Piezas</th><th>Motivo</th><th>Qué pasó</th><th class="num">Costo</th><th>Registró</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${l.map(m => `<tr><td style="white-space:nowrap"><b>M-${m.folio}</b></td><td style="white-space:nowrap">${fechaHora(m.creado_en)}</td><td>${esc(m.tienda)}</td><td>${esc(m.producto)}</td><td class="num">${entero(m.piezas)}</td><td>${MM_MOTIVO[m.motivo]}</td>
+        <td>${esc(m.nota || '')}</td><td class="num">${dinero(m.importe)}</td><td>${esc(m.registro)}${m.caja ? '<br><small class="suave">en la caja</small>' : ''}</td>
+        <td><span class="etq ${MM_ESTADO[m.estado][0]}">${MM_ESTADO[m.estado][1]}</span>${m.estado === 'rechazada' ? `<br><small class="suave">${esc(m.resuelta_nota || '')}</small>` : m.estado === 'anulada' ? `<br><small class="suave">${esc(m.anulada_motivo || '')}</small>` : m.estado === 'autorizada' && !m.mueve_inventario ? '<br><small class="suave">el conteo ya la había descontado</small>' : ''}</td>
+        <td style="white-space:nowrap">${m.estado === 'pendiente' ? '' : m.foto ? `<button class="sec chico" data-ver="${m.id}">Ver foto</button> ` : dueno ? `<button class="sec chico" data-foto="${m.id}" aria-label="Agregar foto">📷</button> ` : ''}${dueno && m.estado === 'autorizada' ? `<button class="sec chico" data-anular="${m.id}">Anular</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="suave">No hay merma con estos filtros.</p>'}</div>
+    ${top.length > 1 ? `<div class="tarjeta"><h3 style="margin-top:0">Por producto (autorizada)</h3><div class="tabla-scroll"><table><thead><tr><th>Producto</th><th class="num">Piezas</th><th class="num">Costo</th></tr></thead><tbody>${top.map(g => `<tr><td>${esc(g.n)}</td><td class="num">${entero(g.p)}</td><td class="num">${dinero(g.i)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+  const R0 = $('resultado'), de = id => MM.datos.find(m => m.id === id), cada = (a, fn) => R0.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => fn(de(b.dataset[a]), b));
+  const hacer = async (b, n, a, bien) => { b.disabled = true; const r = await rpc(n, a); if (!$('mmRes')) return;
+    if (!r.ok) { b.disabled = false; msg('mmRes', textoError(r)); return; } await cargarMermas(); if ($('mmRes')) msg('mmRes', bien, 'ok'); };
+  if ($('mmTodas')) $('mmTodas').onclick = () => { if (confirm(`¿Autorizar las ${pend.length} mermas pendientes? Son ${suma(pend, 'piezas')} piezas, ${dinero(suma(pend, 'importe'))} a costo, y salen del inventario.`)) hacer($('mmTodas'), 'resolver_mermas', { p_ids: pend.map(m => m.id), p_autorizar: true }, 'Autorizadas: ya salieron del inventario.'); };
+  cada('si', (m, b) => { if (confirm(`¿Autorizar ${m.piezas} × ${m.producto}? Sale del inventario de ${m.tienda}.`)) hacer(b, 'resolver_mermas', { p_ids: [m.id], p_autorizar: true }, `M-${m.folio} autorizada: ya salió del inventario.`); });
+  cada('no', (m, b) => { const n = prompt(`¿Por qué rechazas la merma M-${m.folio} (${m.piezas} × ${m.producto})?`); if (n !== null) hacer(b, 'resolver_mermas', { p_ids: [m.id], p_autorizar: false, p_nota: n }, `M-${m.folio} rechazada: el inventario no se movió.`); });
+  cada('anular', (m, b) => { const n = prompt(`¿Por qué anulas la merma M-${m.folio}?${m.mueve_inventario ? ` Las ${m.piezas} piezas regresan al inventario.` : ''}`); if (n !== null) hacer(b, 'anular_merma', { p_id: m.id, p_motivo: n }, `M-${m.folio} anulada.`); });
+  cada('foto', (m, b) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    f.onchange = async () => { if (!f.files[0]) return; b.disabled = true; const s = await subirFotoMerma(m.id, m.tienda_id, f.files[0]); if (!$('mmRes')) return; if (s) await cargarMermas(); else b.disabled = false; if ($('mmRes')) msg('mmRes', s ? 'Foto guardada.' : 'No se pudo subir la foto. Revisa el internet y vuelve a intentar.', s ? 'ok' : 'err'); };
+    f.click(); });
+  cada('ver', async m => { try { const { data, error } = await sb.storage.from('mermas').createSignedUrl(m.foto, 600); if (error || !data) throw error; visorTicket([data.signedUrl], `Merma M-${m.folio} · ${m.producto}`); } catch (e) { msg('mmRes', 'No se pudo abrir la foto. Revisa el internet.'); } });
+}
+Object.assign(VISTAS_VENTAS, { mermas: () => vistaMermas() });
+
 // ---------- Premios y cortesías (paso 91, solo propietario) ----------
 const PC = { ver: 'todo', q: '', datos: null, todo: false };
 const fCort = f => 'CT-' + String(f).padStart(4, '0');
