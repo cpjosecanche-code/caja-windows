@@ -1,4 +1,4 @@
-# 1.18.0 (26 dic): F10 Salidas sin "Saldo a proveedor" y sin el atajo Gasto (F7). Lo demás igual, con ratón y con teclas.
+# 1.18.0 (26 dic): F10 Salidas sin "Saldo a proveedor" y sin el atajo Gasto (F7); desde la 1.19.0 la 5 es Merma. Lo demás igual, con ratón y con teclas.
 import asyncio, os, sys
 from playwright.async_api import async_playwright
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -22,10 +22,10 @@ async def main():
         await pg.keyboard.press('F10'); await pg.wait_for_timeout(150)
         ts = await pg.evaluate("[...document.querySelectorAll('[data-sal]')].map(x => x.dataset.sal)")
         t = await pg.inner_text('#modal')
-        ok('Salidas: 1, 2, 3, 4 y 6, sin Saldo a proveedor', ts == ['1', '2', '3', '4', '6'] and 'Saldo' not in t, ts)
+        ok('Salidas: 1 a 6, la 5 es Merma, sin Saldo a proveedor', ts == ['1', '2', '3', '4', '5', '6'] and 'Merma' in t and 'Saldo' not in t, ts)
         if len(sys.argv) > 1: await pg.screenshot(path=sys.argv[1] + '/salidas.png')
         await pg.keyboard.press('5'); await pg.wait_for_timeout(100)
-        ok('la tecla 5 no hace nada', 'Salidas de la caja' in await pg.inner_text('#modal'))
+        ok('la tecla 5 abre Merma', 'Merma' in await pg.inner_text('#modal h2')); await pg.evaluate('cerrarModal()')
         for k, titulo in (('2', 'asto'), ('4', 'nvase'), ('6', 'Retiro voluntario')):
             await pg.evaluate('abrirSalidas()'); await pg.wait_for_timeout(80); await pg.keyboard.press(k); await pg.wait_for_timeout(200)
             h = await pg.inner_text('#modal h2'); ok(f'tecla {k} abre {h}', titulo in h, h); await pg.evaluate('cerrarModal()')

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-29-conteo-corregir">
+<meta name="panel-version" content="2026-12-29-mermas">
 <title>Panel — Modelorama</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
@@ -77,6 +77,7 @@
   .neg { color: var(--rojo); font-weight: 700; } .pos { color: var(--verde); font-weight: 700; }
   .cuentas td { padding: 5px 8px; } .cuentas tr.tot td { border-top: 2px solid var(--texto); font-weight: 700; }
   .tabla-scroll { max-height: 60vh; overflow: auto; }
+  main#contenido { min-width: 0; }   /* una tabla ancha se desliza sola: no ensancha toda la página */
   #ticketImp { display: none; }
   @media print {
     /* Solo el ticket: lo demás se quita (no solo se esconde) para que la hoja no salga larga */
@@ -549,6 +550,7 @@ const MENU = [
     { id: 'inventarios', nombre: 'Inventarios', estado: 'listo', permiso: 'inventarios' },
     { id: 'existencia', nombre: 'Consultar existencia', estado: 'listo', permiso: 'inventarios' },
     { id: 'recepcion', nombre: 'Recepción de mercancía', estado: 'listo', permiso: 'recepcion' },
+    { id: 'mermas', nombre: 'Merma', estado: 'listo', permiso: 'mermas' },
     { id: 'pagosprov', nombre: 'Pagos a proveedor por ingresar', estado: 'listo', permiso: 'recepcion' },
     { id: 'pedido', nombre: 'Pedido sugerido', estado: 'listo', permiso: 'inventarios' },
     { id: 'traspasos', nombre: 'Traspasos entre sucursales', estado: 'listo', permiso: 'traspasos' },
@@ -595,6 +597,7 @@ const ICONOS = {
   'Mercancía': '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', 'Catálogo': '<path d="M20 13l-7 7-10-10V3h7zM7.5 7.5v.01"/>', Reportes: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   Vigilancia: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'Configuración': '<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/>',
   premioscort: '<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 13h18M12 9v12M12 9c-5 0-6-6-3-6 2 0 3 3 3 6zM12 9c5 0 6-6 3-6-2 0-3 3-3 6z"/>',
+  mermas: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   cancelaciones: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   sininternet: '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/><path d="M3 3l18 18"/>',
   bajocosto: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
@@ -650,7 +653,7 @@ function guardarAvisos(pe) {
   S.pendientes = pe.precios || 0; S.avisoInv = pe.inventario || []; S.porCerrar = pe.conteos_por_cerrar || 0;
   S.porAlta = pe.por_alta || 0; S.negativos = pe.negativos || []; S.rotos = pe.rotos || 0;
   S.provAsignar = pe.proveedores_por_asignar || 0;
-  S.sinIngresar = pe.compras_sin_ingresar || 0; S.conDiferencia = pe.compras_con_diferencia || 0;   // paso 84
+  S.sinIngresar = pe.compras_sin_ingresar || 0; S.conDiferencia = pe.compras_con_diferencia || 0; S.mermas = pe.mermas || 0;   // paso 84
 }
 const avisosInventario = () => (S.avisoInv || []).filter(r => r.toca).length + (S.porCerrar || 0);
 
@@ -914,6 +917,7 @@ function ponerAvisos(clave, lista) { AV.extra[clave] = lista || []; pintarCampan
 function listaAvisos() {
   const l = [], mas = (g, t, s, b, fn) => l.push({ g, t, s, b, fn });
   if (S.pendientes) mas('Por autorizar', `${S.pendientes} ${pl(S.pendientes, 'cambio', 'cambios')} de precio`, 'Falta que los apruebes', 'Revisar', () => ir('catalogo'));
+  if (S.mermas) mas('Por autorizar', `${S.mermas} ${pl(S.mermas, 'merma', 'mermas')} por autorizar`, 'Roto, dañado o caducado: revisa y decide', 'Revisar', () => ir('mermas'));
   (S.negativos || []).forEach(n => mas('Mercancía', `${n.productos} ${pl(n.productos, 'producto', 'productos')} en negativo`, `${n.tienda}: falta su entrada o contarlos`, 'Ver', () => { I.tienda = n.tienda_id; I.pestana = 'existencias'; I.filtro.neg = true; ir('inventarios'); }));
   (S.avisoInv || []).filter(r => r.toca).forEach(r => mas('Mercancía', 'Toca inventario', `${r.tienda}: ${r.ultimo ? `el último fue hace ${r.dias} días` : 'todavía no tiene inventario inicial'}`, 'Ir', () => ir('inventarios')));
   if (S.porCerrar) mas('Mercancía', `${S.porCerrar} ${pl(S.porCerrar, 'conteo', 'conteos')} por cerrar`, 'Falta que lo revises y lo cierres', 'Revisar', () => { I.pestana = 'conteos'; ir('inventarios'); });
@@ -1095,7 +1099,7 @@ function pintarResumen() {
         + (p ? fila('Periodo anterior (' + reFecha(r.anterior.desde) + ' al ' + reFecha(r.anterior.hasta) + ')', dinero(p.venta)) : '')
         + '<p>Mismo cálculo que Estadísticas: precio cobrado de cada producto, ya sin lo cancelado o devuelto.</p>')}
       ${tarjeta('Utilidad neta', cf.utilidad_neta, a.utilidad_neta, `<span>Margen neto ${pct1(a.margen_neto || 0)}</span>${reCambio(a.utilidad_neta, pv('utilidad_neta'))}`,
-        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila(Number(a.cortesias) ? 'Gastos (caja, comisión, tus salidas y cortesías)' : 'Gastos (caja, comisión y tus salidas)', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
+        fila('Utilidad bruta', dinero(a.utilidad_bruta)) + fila(Number(a.cortesias) || Number(a.mermas) ? 'Gastos (caja, comisión, tus salidas, cortesías y merma)' : 'Gastos (caja, comisión y tus salidas)', dinero(-a.gastos_total)) + fila('Utilidad neta estimada', dinero(a.utilidad_neta), true)
         + `<p>Es ESTIMADA: ${Number(a.salidas_n) ? 'solo resta las salidas que registraste' : 'faltan los gastos que no pasan por la caja'}. Lo que tomas para ti (${dinero(a.personal || 0)}) no se resta: no es gasto del negocio.</p>`)}
       ${tarjeta('Flujo de efectivo', cf.flujo, f.neto, `<span>Entró ${dinero(f.entradas)} · salió ${dinero(f.salidas)}</span>${Number(f.retiros_personales) ? `<span>Lo que tomaste: ${dinero(f.retiros_personales)}</span>` : ''}${reCambio(f.neto, p ? p.flujo.neto : null)}`,
         fila('Cobrado en efectivo', dinero(f.cobrado_efectivo)) + fila('Cobrado con tarjeta', dinero(f.cobrado_tarjeta)) + fila('Comisión de tarjeta', dinero(-f.comision))
@@ -1117,7 +1121,7 @@ function pintarResumen() {
         fila('Ventas', dinero(a.venta)) + fila('Costo de lo vendido', dinero(-a.costo)) + fila('Utilidad bruta', dinero(a.utilidad_bruta), true)
         + `<p>El costo es el que tenía cada producto <b>al momento de venderse</b>.${Number(a.renglones_sin_costo) ? ` Ojo: se vendieron ${dinero(a.venta_sin_costo)} de productos sin costo (cuentan como ganancia completa); por eso es ESTIMADO.` : ''} No incluye los envases.</p>`)}
       ${tarjeta('Gastos', cf.gastos, a.gastos_total, `<span>${(a.gastos_categoria || []).map(g => esc(g.categoria)).join(', ') || 'Sin gastos registrados'}</span>${reCambio(a.gastos_total, pv('gastos_total'), true)}`,
-        (a.gastos_categoria || []).map(g => fila('Gasto de caja: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + (Number(a.cortesias) ? fila('Cortesías (a lo que te costaron)', dinero(a.cortesias)) : '')
+        (a.gastos_categoria || []).map(g => fila('Gasto de caja: ' + esc(g.categoria), dinero(g.monto))).join('') + fila('Comisión de tarjeta (Clip)', dinero(a.comision)) + (Number(a.cortesias) ? fila('Cortesías (a lo que te costaron)', dinero(a.cortesias)) : '') + (Number(a.mermas) ? fila('Merma autorizada (a lo que te costó)', dinero(a.mermas)) : '')
         + (a.salidas_categoria || []).map(g => fila('Tus salidas: ' + esc((SD_CAT[g.categoria] || ['', g.categoria])[1]), dinero(g.monto))).join('') + fila('Total', dinero(a.gastos_total), true)
         + (Number(a.salidas_n) ? `<p>Gastos de la caja + comisión de la Clip + lo que registraste en <b>Tus salidas de dinero</b> (sin lo personal${Number(a.salidas_de_caja) ? ' y sin ' + dinero(a.salidas_de_caja) + ' que salieron de la caja, que ya están arriba' : ''}). Es ESTIMADO: solo cuenta lo que registres.</p>`
           : '<p>Solo lo que se registró en las cajas como gasto, más la comisión de la Clip. Todavía <b>no hay salidas registradas</b> (nómina, gasolina, luz, renta…) en este periodo: por eso es INCOMPLETO.</p>')
@@ -1662,7 +1666,7 @@ function htmlFiltros(extra = '') {
   return `<div class="tarjeta filtros">
     <div><label>Desde</label><input type="date" id="fDesde" value="${F.desde}"></div>
     <div><label>Hasta</label><input type="date" id="fHasta" value="${F.hasta}"></div>
-    <div><label>Sucursal</label><select id="fTienda"><option value="">Todas</option>
+    <div><label>Sucursal</label><select id="fTienda">${F.sucursales.length === 1 ? '' : '<option value="">Todas</option>'}
       ${F.sucursales.map(t => `<option value="${t.id}" ${String(t.id) === String(F.tienda) ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
     ${extra}
     <div class="rapidos"><label>&nbsp;</label>
@@ -1806,32 +1810,35 @@ async function vistaCortes() {
   if (!(await prepararFiltros())) return;
   $('contenido').innerHTML = `<h2>Cortes de caja</h2>
     <p class="suave">Cada turno de cada caja. Presiona un renglón para ver el detalle del corte.</p>` + htmlFiltros();
-  activarFiltros(async () => {
-    cargando();
+  const buscar = async () => {
+    const abrir = JF.abrir; JF.abrir = null; cargando();
     const r = await rpc('rep_cortes', argsFiltro());
     if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
     const cs = r.cortes;
     const cerrados = cs.filter(c => c.estado === 'cerrado');
-    const dif = cerrados.reduce((a, c) => a + Number(c.diferencia || 0), 0);
+    const dif = cerrados.reduce((a, c) => a + jfQueda(c), 0), hayJf = cs.some(jfSuma);
     $('resultado').innerHTML = `<div class="totales">
         ${totalCaja('Turnos', entero(cs.length))}${totalCaja('Abiertos ahora', entero(cs.length - cerrados.length))}
         ${totalCaja('Venta efectivo', dinero(cs.reduce((a, c) => a + Number(c.ventas_efectivo), 0)))}
         ${totalCaja('Venta tarjeta', dinero(cs.reduce((a, c) => a + Number(c.ventas_tarjeta), 0)))}
         ${cs.some(c => Number(c.ventas_premio) > 0) ? totalCaja('🎁 Premios Modelo', dinero(cs.reduce((a, c) => a + Number(c.ventas_premio || 0), 0))) : ''}
-        <div><small>Diferencias</small><b class="${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}">${dinero(dif)}</b></div></div>
+        <div><small>${hayJf ? 'Diferencias por aclarar' : 'Diferencias'}</small><b class="${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}">${dinero(dif)}</b></div></div>
       <div class="tarjeta">${cs.length ? `<table><thead><tr><th>Abrió</th><th>Cerró</th><th>Sucursal · Caja</th><th>Cajero</th>
-          <th class="num">Ventas</th><th class="num">Debía haber</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+          <th class="num">Ventas</th><th class="num">Debía haber</th><th class="num">Contado</th><th class="num">Diferencia</th>${hayJf ? '<th class="num">Por aclarar</th>' : ''}</tr></thead>
         <tbody>${cs.map((c, i) => `<tr class="clic" data-i="${i}">
           <td>${fechaHora(c.abierto_en)}</td>
           <td>${c.estado === 'abierto' ? '<span class="etq si">ABIERTO</span>' : fechaHora(c.cerrado_en)}</td>
           <td>${esc(c.tienda)} · ${esc(c.caja)}</td><td>${esc(c.cajero || '')}</td>
           <td class="num">${entero(c.num_ventas)}</td><td class="num">${dinero(c.efectivo_esperado)}</td>
           <td class="num">${c.estado === 'cerrado' ? dinero(c.efectivo_contado) : '—'}</td>
-          <td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(c.diferencia) : '—'}</td></tr>`).join('')}
+          <td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(c.diferencia) : '—'}</td>${hayJf ? `<td class="num ${jfQueda(c) < 0 ? 'neg' : jfQueda(c) > 0 ? 'pos' : ''}">${c.estado === 'cerrado' ? dinero(jfQueda(c)) : '—'}</td>` : ''}</tr>`).join('')}
         </tbody></table>` : '<p class="suave">No hay turnos en esas fechas.</p>'}</div>
       <div id="detalleCorte"></div>`;
     $('resultado').querySelectorAll('tr.clic').forEach(tr => tr.onclick = () => detalleCorte(cs[tr.dataset.i]));
-  });
+    if (abrir) { const c = cs.find(x => x.id === abrir.turno); if (c) { detalleCorte(c); if ($('jfMsg')) $('jfMsg').innerHTML = `<div class="msg ok">${esc(abrir.texto)}</div>`; } }
+    JF.recargar = buscar;
+  };
+  activarFiltros(buscar);
 }
 async function detalleCorte(c) {
   const abierto = c.estado === 'abierto';
@@ -1873,6 +1880,7 @@ async function detalleCorte(c) {
         ${abierto ? '' : `<tr><td>Contado</td><td class="num">${dinero(c.efectivo_contado)}</td></tr>
         <tr class="tot"><td>Diferencia</td><td class="num ${c.diferencia < 0 ? 'neg' : c.diferencia > 0 ? 'pos' : ''}">${dinero(c.diferencia)}</td></tr>`}
       </table>
+      ${jfHtml(c)}
       ${c.motivo_diferencia ? `<div class="msg aviso"><b>Motivo de la diferencia:</b> ${esc(c.motivo_diferencia)}</div>` : ''}</div>
       <div><h3>Tarjeta y más</h3><table class="cuentas">
         <tr><td>${entero(c.num_ventas)} ventas · tarjeta según sistema</td><td class="num">${dinero(Number(c.ventas_tarjeta) - Number(c.cancelado_tarjeta))}</td></tr>
@@ -1890,9 +1898,94 @@ async function detalleCorte(c) {
     <h3 style="margin-top:16px">Entradas y salidas de este turno</h3><div id="dcMov"><p class="suave">Cargando…</p></div>
   </div>`;
   $('dcCerrar').onclick = () => { $('detalleCorte').innerHTML = ''; };
+  jfActivar(c);
   $('dcTarjeta').scrollIntoView({ behavior: 'smooth' });
   const r = await rpc('rep_dinero', { p_desde: null, p_hasta: null, p_tienda: null, p_turno: c.id });
   $('dcMov').innerHTML = r.ok ? tablaMovimientos(r.movimientos, false) : `<div class="msg err">${textoError(r)}</div>`;
+}
+
+// ---------- Justificar un faltante con un pago a proveedor sin sistema (Formato 5 del manual; paso 96, 29 dic) ----------
+// El corte NO se cambia: la justificación va aparte. Solo la hace el propietario. En los reportes sale como pago a proveedor.
+const JF = { abrir: null, recargar: null };
+const JF_MOTIVO = { sin_luz: 'sin luz', sin_internet: 'sin internet', falla_caja: 'falla de la caja' };
+Object.assign(MENSAJES, { sin_faltante: 'A este corte ya no le queda faltante por justificar.', corte_no_encontrado: 'No se encontró ese corte. Presiona Buscar otra vez.' });
+const jfSuma = c => (c.justificados || []).reduce((a, x) => a + Number(x.monto), 0);
+const jfQueda = c => Math.round((Number(c.diferencia || 0) + jfSuma(c)) * 100) / 100;
+function jfHtml(c) {
+  if (c.estado !== 'cerrado' || c.corte_id === undefined) return '';       // la nube todavía no tiene el paso 96
+  const js = c.justificados || [], q = jfQueda(c), dueno = S.yo.rol === 'dueno';
+  const lista = !js.length ? '' : `<table class="cuentas" style="margin-top:10px">
+      ${js.map(x => `<tr><td>+ Pagado a ${esc(x.proveedor)} sin sistema</td><td class="num">${dinero(x.monto)}</td></tr>`).join('')}
+      <tr class="tot"><td>${q > 0 ? 'Sobra' : 'Queda por aclarar'}</td><td class="num ${q < 0 ? 'neg' : q > 0 ? 'pos' : ''}">${dinero(q)}</td></tr></table>
+    ${js.map((x, i) => `<div class="msg ok" style="font-weight:400">✅ Justificado por ${esc(x.por)} el ${fechaHora(x.creado_en)} · ${x.ticket ? 'ticket ' + esc(x.ticket) + ' · ' : ''}${JF_MOTIVO[x.motivo] || ''}${x.nota ? '<br>' + esc(x.nota) : ''}
+      ${dueno ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.foto ? `<button class="sec chico" data-jfver="${i}">📄 Ver Formato 5</button>` : '<small class="suave" style="align-self:center">Sin foto</small>'}
+        <button class="sec chico" data-jfquitar="${i}">Quitar</button></div>` : ''}</div>`).join('')}`;
+  return `${lista}<div id="jfMsg"></div>${dueno && q < 0 ? `<button id="jfNuevo" class="${js.length ? 'sec' : ''}" style="width:100%;margin:12px 0 18px">🧾 Justificar ${js.length ? 'lo que falta' : 'faltante'} con pago a proveedor</button><div id="jfForm" style="scroll-margin-top:90px"></div>` : ''}`;
+}
+function jfActivar(c) {
+  const js = c.justificados || [], tarjeta = $('dcTarjeta');
+  if ($('jfNuevo')) $('jfNuevo').onclick = () => jfAbrir(c);
+  tarjeta.querySelectorAll('[data-jfver]').forEach(b => b.onclick = async () => {
+    const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(js[b.dataset.jfver].foto, 600);
+    if (error || !data) { msg('jfMsg', 'No se pudo abrir la foto. Revisa el internet.'); return; }
+    verFotoCaja(encodeURIComponent(data.signedUrl));
+  });
+  tarjeta.querySelectorAll('[data-jfquitar]').forEach(b => b.onclick = async () => {
+    const x = js[b.dataset.jfquitar];
+    if (!confirm(`¿Quitar la justificación de ${dinero(x.monto)} de ${x.proveedor}?\n\nEl faltante vuelve a quedar por aclarar. En la bitácora queda anotado.`)) return;
+    b.disabled = true;
+    const r = await rpc('anular_justificacion', { p_id: x.id });
+    if (!r || !r.ok) { b.disabled = false; msg('jfMsg', textoError(r)); return; }
+    JF.abrir = { turno: c.id, texto: 'Justificación quitada.' }; JF.recargar();
+  });
+}
+async function jfAbrir(c) {
+  const id = crId(), falta = -jfQueda(c); let archivo = null, ruta = null, duda = false, provs = [];
+  $('jfNuevo').disabled = true;
+  try { const { data, error } = await sb.from('proveedores').select('id,nombre,activo,es_otro'); if (error) throw error;
+    provs = (data || []).filter(p => p.activo !== false && !p.es_otro).sort((a, b) => a.nombre.localeCompare(b.nombre)); } catch (e) { provs = null; }
+  if (!$('jfNuevo')) return;
+  $('jfNuevo').disabled = false;
+  if (!provs) { msg('jfMsg', 'No se pudo leer la lista de proveedores. Revisa el internet.'); return; }
+  $('jfNuevo').classList.add('oculto'); $('jfMsg').innerHTML = '';
+  $('jfForm').innerHTML = `<div class="tarjeta" style="border:2px solid var(--azul2);margin:12px 0 18px"><h3 style="margin-top:0">Justificar faltante con un pago a proveedor</h3>
+    <p class="suave">Copia los datos del Formato 5. Solo si ese pago <b>no</b> se registró en la caja.</p>
+    <label>Proveedor</label><select id="jfProv"><option value="">Elige…</option>${provs.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
+    <div class="rej2"><div><label>Importe pagado</label><input id="jfMonto" inputmode="decimal" placeholder="0.00"></div><div><label>Número de ticket</label><input id="jfTicket" maxlength="60"></div></div>
+    <label>Motivo</label><select id="jfMotivo"><option value="">Elige…</option><option value="sin_luz">Sin luz</option><option value="sin_internet">Sin internet</option><option value="falla_caja">Falla de la caja</option></select>
+    <label>Nota (opcional)</label><input id="jfNota" maxlength="300">
+    <label>Foto del Formato 5 firmado</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${esCelular() ? '<button class="sec" id="jfTomar">📷 Tomar foto</button><input type="file" id="jfCam" accept="image/*" capture="environment" class="oculto">' : ''}
+      <button class="sec" id="jfElegir">🖼 Elegir foto</button><input type="file" id="jfArch" accept="image/*" class="oculto"><small id="jfFotoTxt" class="suave">Sin foto todavía</small></div>
+    <table class="cuentas" style="margin-top:12px"><tr><td>Faltante por aclarar</td><td class="num">${dinero(falta)}</td></tr><tr><td>− Pago a proveedor</td><td class="num" id="jfPago">${dinero(0)}</td></tr>
+      <tr class="tot"><td id="jfQuedaT">Queda por aclarar</td><td class="num" id="jfQueda">${dinero(falta)}</td></tr></table>
+    <div id="jfFMsg"></div><div class="pie"><button class="sec" id="jfNo">Cancelar</button><button class="verde" id="jfOk">Guardar</button></div></div>`;
+  $('jfForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const cuenta = () => { const m = num($('jfMonto').value) || 0, q = Math.round((falta - m) * 100) / 100;
+    $('jfPago').textContent = dinero(m); $('jfQueda').textContent = dinero(Math.abs(q)); $('jfQuedaT').textContent = q < 0 ? 'Sobraría' : 'Queda por aclarar';
+    $('jfQueda').className = 'num ' + (q > 0 ? 'neg' : q < 0 ? 'pos' : ''); };
+  $('jfMonto').oninput = cuenta; $('jfForm').oninput = () => { if (!$('jfOk').disabled) msg('jfFMsg', ''); };
+  const tomar = f => { if (!f) return; archivo = f; ruta = null; $('jfFotoTxt').textContent = '✅ Foto lista'; };
+  if ($('jfTomar')) { $('jfTomar').onclick = () => $('jfCam').click(); $('jfCam').onchange = () => tomar($('jfCam').files[0]); }
+  $('jfElegir').onclick = () => $('jfArch').click(); $('jfArch').onchange = () => tomar($('jfArch').files[0]);
+  $('jfNo').onclick = () => { if (ruta && !duda) sb.storage.from('comprobantes').remove([ruta]).catch(() => {}); $('jfForm').innerHTML = ''; $('jfNuevo').classList.remove('oculto'); };
+  $('jfOk').onclick = async () => {
+    const monto = num($('jfMonto').value), datos = { p_id: id, p_corte: c.corte_id, p_proveedor: $('jfProv').value, p_monto: monto, p_ticket: $('jfTicket').value, p_motivo: $('jfMotivo').value, p_nota: $('jfNota').value };
+    if (!datos.p_proveedor) { msg('jfFMsg', 'Elige el proveedor.'); return; }
+    if (!(monto > 0)) { msg('jfFMsg', MENSAJES.monto_no_valido || 'Escribe el importe.'); return; }
+    if (!datos.p_motivo) { msg('jfFMsg', 'Elige el motivo.'); return; }
+    if (!archivo && !confirm('No agregaste la foto del Formato 5 firmado. ¿Guardar sin la foto?')) return;
+    const boton = $('jfOk'), listo = () => { boton.disabled = false; $('jfNo').disabled = false; }; boton.disabled = $('jfNo').disabled = true; msg('jfFMsg', 'Guardando…', 'aviso');
+    if (archivo && !ruta) try { ruta = await subirComprobante(id, 1800, archivo); } catch (e) {
+      console.error(e); if (!confirm('No se pudo subir la foto. ¿Guardar sin la foto?')) { listo(); msg('jfFMsg', 'No se guardó nada. Intenta otra vez.'); return; } }
+    let r = await rpc('justificar_faltante', { ...datos, p_foto: ruta });
+    const pregunta = !r || r.ok ? null : r.motivo === 'mas_que_faltante' ? `El pago es mayor que el faltante: sobrarían ${dinero(r.sobra)}. ¿El importe del Formato 5 está bien?`
+      : r.motivo === 'ya_en_caja' ? 'En ese turno la caja YA tiene un pago a ese proveedor por la misma cantidad. Si es el mismo, no lo justifiques: contaría doble.\n\n¿Es otro pago distinto?'
+      : r.motivo === 'pago_repetido' ? 'Ya justificaste un pago igual (mismo ticket, o mismo proveedor e importe).\n\n¿Es otro pago distinto?' : null;
+    if (pregunta) { if (!confirm(pregunta)) { listo(); msg('jfFMsg', 'No se guardó. Revisa los datos.'); return; } r = await rpc('justificar_faltante', { ...datos, p_foto: ruta, p_confirmar: true }); }
+    if (!r || !r.ok) { duda = duda || !r || /^error_/.test(r.motivo || ''); listo(); msg('jfFMsg', textoError(r)); return; }
+    JF.abrir = { turno: c.id, texto: 'Faltante justificado.' }; JF.recargar();
+  };
 }
 
 // ---------- Entradas y salidas de dinero ----------
@@ -2500,7 +2593,8 @@ async function verCorteX(caja, info) {
 // =====================================================================
 const ET = { sel: new Map(), filtro: { q: '', dep: '', marca: '', pres: '', tipo: 'normal' }, tienda: null, tam: 'mediana',
              conCodigo: true, conPromo: true, conFecha: true, promos: [] };
-const TAM_ET = { chica: { w: 50, h: 30, nom: 9, pre: 22 }, mediana: { w: 63, h: 38, nom: 11, pre: 30 }, grande: { w: 95, h: 55, nom: 15, pre: 46 } };
+// porta = papel para el porta precio de plástico de 6 × 4.2 cm (2 mm menos para que entre sin doblarse); 18 por hoja carta
+const TAM_ET = { chica: { w: 50, h: 30, nom: 9, pre: 22 }, porta: { w: 58, h: 40, nom: 11, pre: 31, nombre: 'Porta precio' }, mediana: { w: 63, h: 38, nom: 11, pre: 30 }, grande: { w: 95, h: 55, nom: 15, pre: 46 } };
 
 // Código de barras Code 128 (lo lee cualquier lector)
 function codigo128(txt) {
@@ -2564,7 +2658,7 @@ function pintarEtiquetas() {
       </div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <label style="margin:0">Tamaño
-          <select id="etTam" style="width:auto;display:inline-block;margin-left:6px">${Object.entries(TAM_ET).map(([k, t]) => `<option value="${k}" ${ET.tam === k ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${t.w / 10} × ${t.h / 10} cm)</option>`).join('')}</select></label>
+          <select id="etTam" style="width:auto;display:inline-block;margin-left:6px">${Object.entries(TAM_ET).map(([k, t]) => `<option value="${k}" ${ET.tam === k ? 'selected' : ''}>${t.nombre || k[0].toUpperCase() + k.slice(1)} (${t.w / 10} × ${t.h / 10} cm)</option>`).join('')}</select></label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etCB" ${ET.conCodigo ? 'checked' : ''} style="width:auto"> Código de barras</label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etPr" ${ET.conPromo ? 'checked' : ''} style="width:auto"> Promoción vigente</label>
         <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="etFe" ${ET.conFecha ? 'checked' : ''} style="width:auto"> Fecha</label>
@@ -3709,7 +3803,7 @@ function formUsuario(u) {
       <div><label>Nombre (así aparece en la caja)</label><input id="uf_nombre" value="${esc(u.nombre || '')}"></div>
       <div><label>Puesto</label><select id="uf_rol" ${u.rol === 'dueno' ? 'disabled' : ''}>${u.rol === 'dueno' ? '<option value="dueno">Propietario</option>'
         : '<option value="cajero">Cajero</option><option value="encargado">Encargado</option>'}</select></div>
-      <div><label>Sucursal</label><select id="uf_tienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${t.id === u.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Sucursal</label><select id="uf_tienda"><option value="">Todas</option>${d.tiendas.map(t => `<option value="${t.id}" ${t.id === u.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select><small class="suave">Un encargado con sucursal solo ve y mueve la suya; con "Todas", las dos.</small></div>
       ${u.rol === 'dueno' ? '' : `<div><label>Estado</label><select id="uf_activo"><option value="true">Activo</option><option value="false" ${u.activo ? '' : 'selected'}>Inactivo (ya no puede entrar)</option></select></div>`}
     </div>
     ${nuevo ? '<p class="suave">Después de crearlo, ponle su NIP con el botón NIP (o lo crea él la primera vez que entre a la caja, con tu NIP o el de Joel).</p>' : ''}
@@ -3780,7 +3874,7 @@ const ACCION_B = { alta: ['si', 'ALTA'], cambio: ['gris', 'CAMBIO'], baja: ['no'
   entrada_fallida: ['no', 'NIP EQUIVOCADO'], cambio_nip: ['gris', 'CAMBIO DE NIP'], cambio_contrasena: ['gris', 'CAMBIO DE CONTRASEÑA'], reimpresion: ['gris', 'REIMPRESIÓN'], importacion: ['si', 'IMPORTACIÓN'] };
 const MODULO_B = { productos: 'Producto', kit_componentes: 'Kit', empleados: 'Usuario', tiendas: 'Sucursal', cajas: 'Caja', departamentos: 'Departamento',
   clientes: 'Cliente', proveedores: 'Proveedor', promociones: 'Promoción', solicitudes_precio: 'Cambio de precio', ventas: 'Venta', cancelaciones: 'Cancelación',
-  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', compras_envase: 'Compra de envase',
+  turnos: 'Turno', cortes: 'Corte', retiros: 'Retiro', gastos: 'Gasto', compras_proveedor: 'Pago a proveedor', faltantes_justificados: 'Faltante justificado', mermas: 'Merma', compras_envase: 'Compra de envase',
   depositos_envase: 'Depósito de envase', autorizaciones: 'Autorización', devoluciones: 'Devolución', configuracion: 'Configuración',
   permisos_puesto: 'Permiso', empleados_ficha: 'Ficha de empleado', empresa: 'Empresa', camaras_caja: 'Cámara (DVR)', caja: 'Caja (entrada)', panel: 'Panel', promociones_pantalla: 'Promociones', punto_venta: 'Punto de venta' };
 const CAMPO_B = { precio_venta: 'Precio', costo: 'Costo', nombre: 'Nombre', activo: 'Activo', activa: 'Activa', foto: 'Foto', estado: 'Estado',
@@ -5049,16 +5143,57 @@ async function listaRecepciones() {
     const r = await rpc('lista_recepciones', argsFiltro());
     if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${textoError(r)}</div>`; return; }
     const rs = r.recepciones;
-    $('resultado').innerHTML = `<div class="tarjeta">${rs.length ? `<table><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Proveedor · ticket</th><th>Recibió</th><th class="num">Piezas</th><th class="num">Rotos</th><th></th></tr></thead>
+    $('resultado').innerHTML = `<div id="rlMsg"></div><div class="tarjeta">${rs.length ? `<table><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Proveedor · ticket</th><th>Recibió</th><th class="num">Piezas</th><th class="num">Rotos</th><th></th></tr></thead>
       <tbody>${rs.map((x, i) => { const pz = (x.renglones || []).reduce((s, l) => s + l.piezas, 0), ro = (x.renglones || []).reduce((s, l) => s + l.rotos, 0);
-        return `<tr><td>${x.folio}${x.tipo === 'reposicion' ? '<br><span class="etq gris">REPOSICIÓN</span>' : ''}</td><td style="white-space:nowrap">${fechaHora(x.creado_en)}</td><td>${esc(x.tienda)}</td>
+        return `<tr><td>${x.folio}${x.tipo === 'reposicion' ? '<br><span class="etq gris">REPOSICIÓN</span>' : ''}${(x.fotos || []).length ? `<br><button class="sec chico" style="white-space:nowrap" data-vtk="${i}">🧾 Ver ticket${x.fotos.length > 1 ? ` (${x.fotos.length})` : ''}</button>` : ''}</td><td style="white-space:nowrap">${fechaHora(x.creado_en)}</td><td>${esc(x.tienda)}</td>
         <td>${esc(x.proveedor || '')}<br><small class="suave">${esc(x.ticket || '—')}</small></td><td>${esc(x.recibio || '')}${x.caja ? `<br><small class="suave">en ${esc(x.caja)}</small>` : ''}</td>
         <td class="num">${entero(pz)}</td><td class="num ${ro ? 'neg' : ''}">${entero(ro)}</td>
         <td style="white-space:nowrap"><button class="sec chico" data-imp="${i}">🖨</button> <button class="sec chico" data-xls="${i}">⬇</button></td></tr>`; }).join('')}</tbody></table>`
       : '<p class="suave">No hay recepciones en esas fechas.</p>'}</div>`;
     $('resultado').querySelectorAll('[data-imp]').forEach(b => b.onclick = () => formatoRecepcion(rs[b.dataset.imp], 'imprimir'));
     $('resultado').querySelectorAll('[data-xls]').forEach(b => b.onclick = () => formatoRecepcion(rs[b.dataset.xls], 'excel'));
+    $('resultado').querySelectorAll('[data-vtk]').forEach(b => b.onclick = async () => {
+      b.disabled = true; msg('rlMsg', ''); await verTicketRecepcion(rs[b.dataset.vtk]); b.disabled = false;
+    });
   });
+}
+// Fotos del ticket de una recepción (paso 95): almacén privado "tickets-proveedor", solo el propietario
+async function verTicketRecepcion(x) {
+  let urls = [];
+  try {
+    const { data, error } = await sb.storage.from('tickets-proveedor').createSignedUrls(x.fotos, 600);
+    if (error) throw error;
+    urls = (data || []).filter(d => d.signedUrl && !d.error).map(d => d.signedUrl);
+  } catch (e) { console.error(e); msg('rlMsg', 'No se pudo abrir el ticket. Revisa el internet y vuelve a intentar.'); return; }
+  if (!urls.length) { msg('rlMsg', `No se encontró la foto del ticket de la recepción ${esc(String(x.folio))}.`); return; }
+  if (urls.length < x.fotos.length) msg('rlMsg', `Faltan ${x.fotos.length - urls.length} de las ${x.fotos.length} fotos de la recepción ${esc(String(x.folio))}.`, 'aviso');
+  visorTicket(urls, `Recepción ${x.folio} · ${x.proveedor || ''}`);
+}
+// La foto llena el ancho y se desliza hacia abajo (hay tickets muy largos); al tocarla se agranda
+function visorTicket(urls, titulo) {
+  let n = 0, grande = false;
+  const capa = document.createElement('div');
+  capa.id = 'visorTicket';
+  capa.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;flex-direction:column';
+  capa.innerHTML = `<div style="display:flex;gap:8px;align-items:center;padding:10px 12px;color:#fff"><b style="flex:1;min-width:0">${esc(titulo)}</b>
+      ${urls.length > 1 ? '<button class="sec chico" data-v="-1" aria-label="Foto anterior">‹</button><span data-n style="white-space:nowrap"></span><button class="sec chico" data-v="1" aria-label="Foto siguiente">›</button>' : ''}
+      <button class="sec chico" data-x>✕ Cerrar</button></div>
+    <div data-m style="flex:1;overflow:auto;text-align:center;-webkit-overflow-scrolling:touch"><img alt="Foto del ticket"></div>`;
+  const q = s => capa.querySelector(s), img = q('img'), marco = q('[data-m]');
+  const medir = () => { img.style.cssText = grande ? 'width:250%;max-width:none;cursor:zoom-out' : 'width:100%;max-width:900px;cursor:zoom-in'; };
+  const pintar = () => { grande = false; medir(); img.src = urls[n]; marco.scrollTo(0, 0); if (q('[data-n]')) q('[data-n]').textContent = `${n + 1} de ${urls.length}`; };
+  const mover = d => { n = (n + d + urls.length) % urls.length; pintar(); };
+  const tecla = e => { if (e.key === 'Escape') cerrar(); else if (urls.length > 1 && e.key === 'ArrowRight') mover(1); else if (urls.length > 1 && e.key === 'ArrowLeft') mover(-1); };
+  const cerrar = () => { document.removeEventListener('keydown', tecla); capa.remove(); };
+  img.onclick = e => {
+    const c = img.getBoundingClientRect(), fx = (e.clientX - c.left) / c.width, fy = (e.clientY - c.top) / c.height, m = marco.getBoundingClientRect();
+    grande = !grande; medir();
+    if (grande) marco.scrollTo(img.offsetWidth * fx - (e.clientX - m.left), img.offsetHeight * fy - (e.clientY - m.top));
+  };
+  capa.querySelectorAll('[data-v]').forEach(b => b.onclick = () => mover(Number(b.dataset.v)));
+  q('[data-x]').onclick = cerrar;
+  document.addEventListener('keydown', tecla);
+  document.body.appendChild(capa); pintar();
 }
 async function rotosPorReponer() {
   const r = await rpc('reposiciones_pendientes', { p_tienda: null, p_turno: null });
@@ -5082,15 +5217,15 @@ async function rotosPorReponer() {
 // ---------- Traspasos entre sucursales ----------
 async function vistaTraspasos(mensaje) {
   if (!(await cargarInventario()) || !(await prepararFiltros())) return;
-  const d = I.datos;
-  if (d.tiendas.length < 2) { $('contenido').innerHTML = '<h2>Traspasos</h2><p>Necesitas al menos dos sucursales.</p>'; return; }
-  const origen = I.trOrigen || d.tiendas[0].id, destino = I.trDestino && I.trDestino !== origen ? I.trDestino : d.tiendas.find(t => t.id !== origen).id;
+  const d = I.datos, todas = d.tiendas_todas || d.tiendas;   // paso 98: el encargado de una tienda solo manda desde la suya
+  if (todas.length < 2) { $('contenido').innerHTML = '<h2>Traspasos</h2><p>Necesitas al menos dos sucursales.</p>'; return; }
+  const origen = I.trOrigen || d.tiendas[0].id, destino = I.trDestino && I.trDestino !== origen ? I.trDestino : todas.find(t => t.id !== origen).id;
   $('contenido').innerHTML = `<h2>Traspasos entre sucursales</h2>
     <p class="suave">Cuando llevas mercancía de una tienda a otra: se descuenta de una y se suma a la otra en el momento.</p>
     ${mensaje ? `<div class="msg ok">${mensaje}</div>` : ''}
     <div class="tarjeta"><div class="rej3">
       <div><label>Sale de</label><select id="trOrigen">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === origen ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
-      <div><label>Llega a</label><select id="trDestino">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === destino ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Llega a</label><select id="trDestino">${todas.map(t => `<option value="${t.id}" ${t.id === destino ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
       <div><label>Notas (opcional)</label><input id="trNotas"></div></div>
       <div id="trCaptura" style="margin-top:10px"></div><div id="trMsg"></div>
       <div class="pie"><button class="verde" id="trGuardar">Registrar traspaso</button></div></div>
@@ -5110,7 +5245,7 @@ async function vistaTraspasos(mensaje) {
     $('trGuardar').disabled = false;
     if (!r.ok) { msg('trMsg', textoError(r)); return; }
     I.trOrigen = o; I.trDestino = de;
-    vistaTraspasos(`Traspaso <b>${r.folio}</b> registrado: ${entero(ls.reduce((s, l) => s + l.piezas, 0))} piezas de ${esc(d.tiendas.find(t => t.id === o).nombre)} a ${esc(d.tiendas.find(t => t.id === de).nombre)}.`);
+    vistaTraspasos(`Traspaso <b>${r.folio}</b> registrado: ${entero(ls.reduce((s, l) => s + l.piezas, 0))} piezas de ${esc(todas.find(t => t.id === o).nombre)} a ${esc(todas.find(t => t.id === de).nombre)}.`);
   };
   const r = await rpc('lista_traspasos', { p_desde: sumarDias(F.hoy, -60), p_hasta: F.hoy });
   const ts = r.ok ? r.traspasos : [];
@@ -7244,7 +7379,7 @@ async function cargarSobrantes() {
     ${co.map(x => `<tr><td>${fh(x.creado_en)}</td><td>${esc(x.cajero)}</td><td>${esc(x.tienda)}</td><td>${x.ventas}</td>
       <td style="${color(Number(x.dif))};font-weight:600;white-space:nowrap">${tx(Number(x.dif))}</td>
       <td style="${x.dif_tarjeta == null ? '' : color(Number(x.dif_tarjeta))};white-space:nowrap">${x.dif_tarjeta == null ? '—' : tx(Number(x.dif_tarjeta))}</td>
-      <td class="suave">${x.clip_primera != null ? `<b>Clip: primero escribió ${$$(x.clip_primera)} y lo cambió a ${$$(x.tarjeta_clip)} después de ver el sistema.</b> ` : ''}${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}</td></tr>`).join('')}
+      <td class="suave">${x.clip_primera != null ? `<b>Clip: primero escribió ${$$(x.clip_primera)} y lo cambió a ${$$(x.tarjeta_clip)} después de ver el sistema.</b> ` : ''}${esc(/^Sobrante de efectivo: no se le mostró/.test(x.motivo || '') ? '' : x.motivo || '')}${Number(x.justificado) > 0 ? ` <b>Justificado: ${$$(x.justificado)} pagados a proveedor sin sistema.</b>` : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 Object.assign(VISTAS_VENTAS, { sobrantes: () => vistaSobrantes() });
@@ -7349,6 +7484,112 @@ async function avisoBajoCosto() {
   const n = new Set((r.lista || []).map(x => x.tipo + x.ref)).size;
   ponerAvisos('bajocosto', n ? [{ g: 'Mercancía', t: `${n} ${pl(n, 'precio', 'precios')} al costo o abajo`, s: 'Productos o promociones que no te dejan ganancia', b: 'Ver', fn: () => ir('bajocosto') }] : []);
 }
+// ---------- Merma (paso 97): la registra la caja o el encargado; la autoriza el propietario ----------
+const MM = { ver: 'todas', datos: [] };
+const MM_MOTIVO = { roto: 'Roto', danado: 'Dañado', caducado: 'Caducado' };
+const MM_ESTADO = { pendiente: ['gris', 'POR AUTORIZAR'], autorizada: ['si', 'AUTORIZADA'], rechazada: ['no', 'RECHAZADA'], anulada: ['no', 'ANULADA'] };
+Object.assign(MENSAJES, { falta_motivo_merma: 'Elige el motivo.', falta_nota_merma: 'Escribe el motivo.', merma_ya_resuelta: 'Esa merma ya estaba resuelta. Vuelve a buscar.' });
+async function vistaMermas(mensaje) {
+  if (!(await prepararFiltros())) return;
+  const dueno = S.yo.rol === 'dueno';
+  $('contenido').innerHTML = `<h2>Merma</h2>
+    <p class="suave">Producto roto, dañado o caducado. ${dueno ? 'Mientras no la autorices, sigue contando en el inventario.' : 'Separa el producto y no lo tires mientras el propietario no la autorice.'}</p>
+    <div id="mmAviso"></div><button id="mmNueva">＋ Registrar merma</button><div id="mmForm"></div>`
+    + htmlFiltros(`<div><label>Ver</label><select id="mmVer"><option value="todas">Todas</option><option value="pendiente">Por autorizar</option><option value="autorizada">Autorizadas</option><option value="rechazada">Rechazadas</option><option value="anulada">Anuladas</option></select></div>`);
+  if (mensaje) msg('mmAviso', mensaje, 'ok');
+  $('mmVer').value = MM.ver; $('mmVer').onchange = () => { MM.ver = $('mmVer').value; pintarMermas(); };
+  $('mmNueva').onclick = formMerma;
+  activarFiltros(cargarMermas);
+}
+async function cargarMermas() {
+  cargando();
+  const r = await rpc('rep_mermas', argsFiltro());
+  if (!$('mmVer')) return;
+  if (!r.ok) { $('resultado').innerHTML = `<div class="msg err">${r.motivo === 'sin_funcion' ? 'La merma todavía no está instalada en el sistema (paso 97).' : textoError(r)}</div>`; return; }
+  MM.datos = r.mermas; pintarMermas();
+  if (S.yo.rol === 'dueno' && !F.tienda) { S.mermas = r.mermas.filter(m => m.estado === 'pendiente').length; pintarCampana(); }
+}
+async function formMerma() {
+  $('mmNueva').disabled = true;
+  const bien = await cargarInventario(); if (!$('mmForm')) return;
+  $('mmNueva').disabled = false; if (!bien) return;
+  $('mmNueva').classList.add('oculto');
+  const d = I.datos;
+  $('mmForm').innerHTML = `<div class="tarjeta"><h3 style="margin-top:0">Registrar merma</h3><div class="rej3">
+      <div><label>Sucursal</label><select id="mmTienda">${d.tiendas.map(t => `<option value="${t.id}" ${t.id === I.tienda ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Motivo</label><select id="mmMotivo"><option value="">— Elige —</option>${Object.entries(MM_MOTIVO).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+      <div><label>Foto (recomendada)</label><input type="file" id="mmFoto" accept="image/*"></div></div>
+    <div id="mmCap" style="margin-top:10px"></div>
+    <label>Qué pasó</label><input id="mmNota" maxlength="200" placeholder="Ej. llegó golpeado, se cayó, venció el 20 de diciembre">
+    <div id="mmMsg"></div>
+    <div class="pie"><button class="sec" id="mmNo">Cancelar</button><button class="verde" id="mmOk">Guardar merma</button></div></div>`;
+  const cap = capturaRenglones($('mmCap'), { productos: d.productos }), ids = {};
+  $('mmForm').oninput = () => msg('mmMsg', '');
+  $('mmNo').onclick = () => { $('mmForm').innerHTML = ''; $('mmNueva').classList.remove('oculto'); };
+  $('mmOk').onclick = async () => {
+    const t = +$('mmTienda').value, ls = cap.lineas().filter(l => l.piezas > 0), nota = $('mmNota').value.trim(), motivo = $('mmMotivo').value, foto = $('mmFoto').files[0];
+    if (!motivo) { msg('mmMsg', MENSAJES.falta_motivo_merma); return; }
+    if (!ls.length) { msg('mmMsg', 'Agrega el producto y escribe cuántas piezas.'); return; }
+    if (!nota) { msg('mmMsg', 'Escribe qué pasó.'); return; }
+    I.tienda = t; $('mmOk').disabled = true;
+    ls.forEach(l => { ids[l.producto_id] = ids[l.producto_id] || crId(); });   // fijo por producto: el doble clic o un reintento no repite
+    const r = await rpc('registrar_mermas', { p_tienda: t, p_lista: ls.map(l => ({ id: ids[l.producto_id], producto_id: l.producto_id, piezas: l.piezas, motivo, nota })) });
+    if (!$('mmOk')) return;
+    if (!r.ok) { $('mmOk').disabled = false; msg('mmMsg', textoError(r)); return; }
+    let sinFoto = false;
+    if (foto) for (const m of r.mermas) if (!(await subirFotoMerma(m.id, t, foto))) sinFoto = true;
+    if (S.vista !== 'mermas') return;
+    await vistaMermas(r.autorizada ? 'Merma guardada: ya salió del inventario.' : 'Merma guardada. Le llegó el aviso al propietario para que la autorice.');
+    if (sinFoto) $('mmAviso').insertAdjacentHTML('beforeend', '<div class="msg err">La foto no se subió. Agrégala con el botón 📷.</div>');
+  };
+}
+async function subirFotoMerma(id, tienda, archivo) {
+  const ruta = `${tienda}/${id}-${Date.now()}.jpg`;
+  try {
+    const img = await createImageBitmap(archivo), f = Math.min(1, 1200 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    const { error } = await sb.storage.from('mermas').upload(ruta, await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.8)), { contentType: 'image/jpeg' });
+    if (error) throw error;
+  } catch (e) { console.error(e); return false; }
+  const g = await rpc('poner_foto_merma', { p_id: id, p_foto: ruta });
+  if (g.ok && g.sobra && S.yo.rol === 'dueno') sb.storage.from('mermas').remove([g.sobra]).catch(() => {});
+  return !!g.ok;
+}
+function pintarMermas() {
+  if (!$('resultado')) return;
+  const dueno = S.yo.rol === 'dueno', l = MM.datos.filter(m => MM.ver === 'todas' || m.estado === MM.ver), pend = l.filter(m => m.estado === 'pendiente'), au = l.filter(m => m.estado === 'autorizada');
+  const suma = (x, k) => x.reduce((s, m) => s + Number(m[k] || 0), 0), por = new Map();
+  au.forEach(m => { const g = por.get(m.producto_id) || { n: m.producto, p: 0, i: 0 }; g.p += m.piezas; g.i += Number(m.importe); por.set(m.producto_id, g); });
+  const top = [...por.values()].sort((a, b) => b.i - a.i || b.p - a.p);
+  $('resultado').innerHTML = `<div class="totales">${totalCaja('Por autorizar', entero(pend.length))}${totalCaja('Piezas autorizadas', entero(suma(au, 'piezas')))}${totalCaja('Te costaron', dinero(suma(au, 'importe')))}</div>
+    <div id="mmRes"></div>
+    ${pend.length ? `<div class="tarjeta" id="mmPend"><h3 style="margin-top:0">Por autorizar</h3>${pend.map(m => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--borde)">
+        <div style="flex:1;min-width:220px"><b>${entero(m.piezas)} × ${esc(m.producto)}</b> · ${MM_MOTIVO[m.motivo].toLowerCase()} · ${dinero(m.importe)}<br><small class="suave">M-${m.folio} · ${esc(m.tienda)} · ${esc(m.registro)} · ${fechaHora(m.creado_en)}</small>${m.nota ? `<br>${esc(m.nota)}` : ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${m.foto ? `<button class="sec chico" data-ver="${m.id}">Ver foto</button>` : `<button class="sec chico" data-foto="${m.id}">📷 Agregar foto</button>`}
+          ${dueno ? `<button class="verde chico" data-si="${m.id}">Autorizar</button><button class="rojo chico" data-no="${m.id}">Rechazar</button>` : ''}</div></div>`).join('')}
+      ${dueno && pend.length > 1 ? `<div class="pie"><button class="verde" id="mmTodas">Autorizar las ${pend.length}</button></div>` : ''}</div>` : ''}
+    <div class="tarjeta">${l.length ? `<div class="tabla-scroll"><table id="mmTabla"><thead><tr><th>Folio</th><th>Fecha</th><th>Sucursal</th><th>Producto</th><th class="num">Piezas</th><th>Motivo</th><th>Qué pasó</th><th class="num">Costo</th><th>Registró</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${l.map(m => `<tr><td style="white-space:nowrap"><b>M-${m.folio}</b></td><td style="white-space:nowrap">${fechaHora(m.creado_en)}</td><td>${esc(m.tienda)}</td><td>${esc(m.producto)}</td><td class="num">${entero(m.piezas)}</td><td>${MM_MOTIVO[m.motivo]}</td>
+        <td>${esc(m.nota || '')}</td><td class="num">${dinero(m.importe)}</td><td>${esc(m.registro)}${m.caja ? '<br><small class="suave">en la caja</small>' : ''}</td>
+        <td><span class="etq ${MM_ESTADO[m.estado][0]}">${MM_ESTADO[m.estado][1]}</span>${m.estado === 'rechazada' ? `<br><small class="suave">${esc(m.resuelta_nota || '')}</small>` : m.estado === 'anulada' ? `<br><small class="suave">${esc(m.anulada_motivo || '')}</small>` : m.estado === 'autorizada' && !m.mueve_inventario ? '<br><small class="suave">el conteo ya la había descontado</small>' : ''}</td>
+        <td style="white-space:nowrap">${m.estado === 'pendiente' ? '' : m.foto ? `<button class="sec chico" data-ver="${m.id}">Ver foto</button> ` : dueno ? `<button class="sec chico" data-foto="${m.id}" aria-label="Agregar foto">📷</button> ` : ''}${dueno && m.estado === 'autorizada' ? `<button class="sec chico" data-anular="${m.id}">Anular</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="suave">No hay merma con estos filtros.</p>'}</div>
+    ${top.length > 1 ? `<div class="tarjeta"><h3 style="margin-top:0">Por producto (autorizada)</h3><div class="tabla-scroll"><table><thead><tr><th>Producto</th><th class="num">Piezas</th><th class="num">Costo</th></tr></thead><tbody>${top.map(g => `<tr><td>${esc(g.n)}</td><td class="num">${entero(g.p)}</td><td class="num">${dinero(g.i)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+  const R0 = $('resultado'), de = id => MM.datos.find(m => m.id === id), cada = (a, fn) => R0.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => fn(de(b.dataset[a]), b));
+  const hacer = async (b, n, a, bien) => { b.disabled = true; const r = await rpc(n, a); if (!$('mmRes')) return;
+    if (!r.ok) { b.disabled = false; msg('mmRes', textoError(r)); return; } await cargarMermas(); if ($('mmRes')) msg('mmRes', bien, 'ok'); };
+  if ($('mmTodas')) $('mmTodas').onclick = () => { if (confirm(`¿Autorizar las ${pend.length} mermas pendientes? Son ${suma(pend, 'piezas')} piezas, ${dinero(suma(pend, 'importe'))} a costo, y salen del inventario.`)) hacer($('mmTodas'), 'resolver_mermas', { p_ids: pend.map(m => m.id), p_autorizar: true }, 'Autorizadas: ya salieron del inventario.'); };
+  cada('si', (m, b) => { if (confirm(`¿Autorizar ${m.piezas} × ${m.producto}? Sale del inventario de ${m.tienda}.`)) hacer(b, 'resolver_mermas', { p_ids: [m.id], p_autorizar: true }, `M-${m.folio} autorizada: ya salió del inventario.`); });
+  cada('no', (m, b) => { const n = prompt(`¿Por qué rechazas la merma M-${m.folio} (${m.piezas} × ${m.producto})?`); if (n !== null) hacer(b, 'resolver_mermas', { p_ids: [m.id], p_autorizar: false, p_nota: n }, `M-${m.folio} rechazada: el inventario no se movió.`); });
+  cada('anular', (m, b) => { const n = prompt(`¿Por qué anulas la merma M-${m.folio}?${m.mueve_inventario ? ` Las ${m.piezas} piezas regresan al inventario.` : ''}`); if (n !== null) hacer(b, 'anular_merma', { p_id: m.id, p_motivo: n }, `M-${m.folio} anulada.`); });
+  cada('foto', (m, b) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    f.onchange = async () => { if (!f.files[0]) return; b.disabled = true; const s = await subirFotoMerma(m.id, m.tienda_id, f.files[0]); if (!$('mmRes')) return; if (s) await cargarMermas(); else b.disabled = false; if ($('mmRes')) msg('mmRes', s ? 'Foto guardada.' : 'No se pudo subir la foto. Revisa el internet y vuelve a intentar.', s ? 'ok' : 'err'); };
+    f.click(); });
+  cada('ver', async m => { try { const { data, error } = await sb.storage.from('mermas').createSignedUrl(m.foto, 600); if (error || !data) throw error; visorTicket([data.signedUrl], `Merma M-${m.folio} · ${m.producto}`); } catch (e) { msg('mmRes', 'No se pudo abrir la foto. Revisa el internet.'); } });
+}
+Object.assign(VISTAS_VENTAS, { mermas: () => vistaMermas() });
+
 // ---------- Premios y cortesías (paso 91, solo propietario) ----------
 const PC = { ver: 'todo', q: '', datos: null, todo: false };
 const fCort = f => 'CT-' + String(f).padStart(4, '0');
@@ -7850,7 +8091,7 @@ function pintarCreditos() {
     <div class="tb-tarjetas">
       <div class="tb-t"><small>Debes en total</small><b>${dinero(total)}</b><span>${debo.length} cuenta${debo.length === 1 ? '' : 's'} por pagar</span></div>
       <div class="tb-t"><small>Adelantos a tu favor</small><b>${dinero(favor)}</b><span>${favor ? 'Se descuentan de lo que vence primero' : 'No tienes adelantos sin usar'}</span></div></div>
-    <div class="cr-botones"><button id="crNuevoP" class="cr-pdf">📄 Subir PDF de BEES</button><button class="sec" id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button></div>
+    <div class="cr-botones"><button id="crNuevoP" class="cr-pdf">📄 Subir PDF de BEES</button><button class="sec" id="crNuevoA">＋ Adelanto</button><button class="sec" id="crNuevoC">＋ Crédito o pedido</button><button class="sec" id="crEstado">📊 Estado de cuenta (Excel)</button></div>
     <div id="crForm"></div>
     <h3 style="margin-top:20px">Próximos pagos</h3>
     ${ven.length ? ven.map((v, i) => `<div class="tarjeta cr-ven ${crNivel(v.dias)}">
@@ -7868,7 +8109,7 @@ function pintarCreditos() {
         <small>${esc(crFecha(g.fecha))} · ${esc(g.tienda)} · ${esc(crNombre(g.proveedor))}${g.referencia ? ' · Ref. ' + esc(g.referencia) : ''}</small>
         ${(g.usos || []).map(u => `<small>→ ${u.tipo === 'contado' ? 'Pedido' : 'Crédito'}${u.referencia ? ' ' + esc(u.referencia) : ''} (${esc(crFecha(u.vence))}): ${dinero(u.monto)}</small>`).join('')}
         ${Number(g.saldo) ? `<small style="color:var(--verde);font-weight:700">A favor: ${dinero(g.saldo)}</small>` : ''}${g.nota ? `<small>${esc(g.nota)}</small>` : ''}</div>
-        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> ` : ''}${g.nota === 'Del PDF de BEES' ? '' : `<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button>`}</span></div></div></div>`).join('')
+        <div class="cr-der"><b>${dinero(g.monto)}</b><span>${g.foto ? `<button class="sec chico" data-crf="${g.id}">Ver foto</button> <button class="sec chico" data-crfa="${g.id}">Cambiar foto</button> ` : `<button class="sec chico" data-crfa="${g.id}">📷 Agregar foto</button> `}${g.nota === 'Del PDF de BEES' ? '' : `<button class="sec chico" data-crq="${g.id}">${g.adelanto && (g.usos || []).length ? 'Regresar a favor' : g.adelanto ? 'Borrar' : 'Deshacer'}</button>`}</span></div></div></div>`).join('')
       : '<p class="suave">Todavía no hay pagos registrados.</p>'}
     ${crDe(CR.bees && CR.bees.entregas).length ? `<h3 style="margin-top:20px">Entregas de Grupo Modelo</h3>${crDe(CR.bees.entregas).map(e => `<div class="tarjeta cr-pago"><div class="cr-cta" style="border:0;padding:0"><div><b>${esc(crFecha(e.fecha))} · ${esc(e.tienda)}</b>
         <small>Contado ${dinero(e.contado)} · A crédito ${dinero(e.credito)}</small>${Number(e.anteriores) ? `<small>Créditos anteriores pagados ${dinero(e.anteriores)}</small>` : ''}</div>
@@ -7883,12 +8124,14 @@ function pintarCreditos() {
   caja.querySelectorAll('[data-bsv]').forEach(b => b.onclick = () => verPdfBees(ent.find(e => e.id === b.dataset.bsv)));
   caja.querySelectorAll('[data-bsq]').forEach(b => b.onclick = () => quitarEntregaBees(ent.find(e => e.id === b.dataset.bsq)));
   $('crNuevoC').onclick = () => formCuenta(null);
+  $('crEstado').onclick = () => formEstadoCuenta();
   const busca = id => r.cuentas.find(c => c.id === id);
   caja.querySelectorAll('[data-cre]').forEach(b => b.onclick = () => formCuenta(busca(b.dataset.cre)));
   caja.querySelectorAll('[data-crp]').forEach(b => b.onclick = () => formPagar([busca(b.dataset.crp)]));
   caja.querySelectorAll('[data-crv]').forEach(b => b.onclick = () => { const v = ven[+b.dataset.crv];
     formPagar(debo.filter(c => c.vence === v.vence && c.tienda_id === v.tienda_id && c.proveedor_id === v.proveedor_id)); });
   caja.querySelectorAll('[data-crf]').forEach(b => b.onclick = () => verComprobante(r.pagos.find(g => g.id === b.dataset.crf)));
+  caja.querySelectorAll('[data-crfa]').forEach(b => b.onclick = () => formFotoPagos(r.pagos.find(g => g.id === b.dataset.crfa)));
   caja.querySelectorAll('[data-crq]').forEach(b => b.onclick = () => quitarPagoProv(r.pagos.find(g => g.id === b.dataset.crq)));
 }
 function crAbrir(html) {
@@ -7933,9 +8176,9 @@ function formCuenta(c) {
 }
 
 // Foto del comprobante: hasta 1400 px para que se lea; va al almacén privado "comprobantes"
-async function subirComprobante(id) {
-  const a = $('cfFoto') && $('cfFoto').files[0]; if (!a) return null;
-  const img = await createImageBitmap(a), f = Math.min(1, 1400 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+async function subirComprobante(id, lado = 1400, archivo = null) {
+  const a = archivo || ($('cfFoto') && $('cfFoto').files[0]); if (!a) return null;
+  const img = await createImageBitmap(a), f = Math.min(1, lado / Math.max(img.width, img.height)), cv = document.createElement('canvas');
   cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
   const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82)), ruta = `${id}/${Date.now()}.jpg`;
@@ -8002,6 +8245,126 @@ function formPagar(cs) {
     const r = await crGuardarPago(id, foto => rpc('pagar_cuentas', { p_id: id, p_cuentas: cs.map(c => c.id), p_usar_adelantos: conAd, p_monto: monto, p_forma: $('cfForma').value,
       p_fecha: $('cfFecha').value || null, p_referencia: $('cfRef').value, p_foto: foto }));
     if (r) vistaCreditos(Number(r.falta) > 0 ? `Abono guardado. Te faltan ${dinero(r.falta)}.` : 'Pago guardado: ya quedó pagado.');
+  };
+}
+// ---------- Estado de cuenta de los créditos en Excel (paso 93, solo lectura) ----------
+// Solo Grupo Modelo da crédito (José Manuel, 28 dic 2026): es el primero de la lista de proveedores.
+MENSAJES.fechas_al_reves = 'La fecha "Desde" va antes que la fecha "Hasta".';
+const crMes = n => { const [a, m] = crHoy().split('-').map(Number), f = (y, x, d) => new Date(Date.UTC(y, x, d)).toISOString().slice(0, 10); return [f(a, m - 1 + n, 1), f(a, m + n, 0)]; };
+function formEstadoCuenta() {
+  const prov = CR.datos.proveedores[0];
+  if (!prov) { msg('crMsg', MENSAJES.falta_proveedor); return; }
+  crAbrir(`<h3>Estado de cuenta · ${esc(crNombre(prov.nombre))}</h3><p class="suave" style="margin-top:-4px">Cada crédito, cada abono y cuánto quedaste debiendo. Los pedidos de contado no se incluyen.</p><div class="rej2">
+      <div><label>Tienda</label><select id="cfTienda"><option value="">Las dos tiendas</option>${crOpTiendas(CR.tienda)}</select></div>
+      <div><label>Periodo</label><select id="cfPer"><option value="todo">Desde el primer crédito</option><option value="mes">Este mes</option><option value="pasado">Mes pasado</option><option value="fechas">Elegir fechas</option></select></div>
+      <div class="cfF" hidden><label>Desde</label><input type="date" id="cfDesde" max="${crHoy()}" value="${crMes(0)[0]}"></div>
+      <div class="cfF" hidden><label>Hasta</label><input type="date" id="cfHasta" max="${crHoy()}" value="${crHoy()}"></div></div>
+      <div id="cfMsg"></div><div class="pie"><button class="sec" id="cfNo">Cerrar</button><button class="verde" id="cfOk">Descargar Excel</button></div>`);
+  $('cfPer').onchange = () => document.querySelectorAll('.cfF').forEach(x => { x.hidden = $('cfPer').value !== 'fechas'; });
+  $('cfOk').onclick = async () => {
+    const per = $('cfPer').value, hoy = crHoy();
+    let desde = null, hasta = hoy;
+    if (per === 'mes') desde = crMes(0)[0];
+    if (per === 'pasado') [desde, hasta] = crMes(-1);
+    if (per === 'fechas') { desde = $('cfDesde').value; hasta = $('cfHasta').value; if (!desde || !hasta) { msg('cfMsg', MENSAJES.falta_fecha); return; } }
+    const suc = $('cfTienda').selectedOptions[0].textContent;
+    $('cfOk').disabled = true; msg('cfMsg', 'Preparando…', 'aviso');
+    const r = await rpc('estado_cuenta_creditos', { p_proveedor: prov.id, p_tienda: $('cfTienda').value ? Number($('cfTienda').value) : null, p_desde: desde, p_hasta: hasta });
+    if (!$('cfOk')) return;
+    $('cfOk').disabled = false;
+    if (!r || !r.ok) { msg('cfMsg', faltaFuncion(r) ? 'Falta instalar el paso 93 en Supabase.' : esc(textoError(r))); return; }
+    if (!r.movimientos.length && !Number(r.saldo_inicial)) { msg('cfMsg', 'No hay créditos ni abonos en esas fechas.', 'aviso'); return; }
+    const e = libroEstadoCuenta(r, suc);
+    descargarArchivo(e.blob, `Estado_de_cuenta_${crNombre(r.proveedor).replace(/\s+/g, '_')}_${suc.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_')}_${r.desde || r.primero}_a_${r.hasta}.xlsx`);
+    msg('cfMsg', `Listo. Créditos ${dinero(e.cargos)}, abonos ${dinero(e.abonos)}. <b>Saldo al ${esc(crFecha(r.hasta))}: ${dinero(e.saldo)}</b>.`, 'ok');
+  };
+}
+// Libro con 3 hojas. Celdas: [valor, estilo, fórmula]. Fechas y cantidades van como fecha y número de verdad; el saldo lleva fórmula.
+function libroEstadoCuenta(r, suc) {
+  const T = 0, NEG = 1, TIT = 2, ENC = 3, FEC = 4, DIN = 5, DINB = 6, FECB = 7, ENCD = 8, ROJ = 9, NOTA = 10, ENCS = 11, TS = 12;
+  const cts = x => Math.round(Number(x || 0) * 100), pesos = c => c / 100, suma = (l, k) => l.reduce((s, x) => s + cts(x[k]), 0);
+  const fec = iso => iso ? Date.UTC(...iso.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 864e5 + 25569 : '';
+  const ini = cts(r.saldo_inicial), cargos = suma(r.movimientos, 'cargo'), abonos = suma(r.movimientos, 'abono'), saldo = ini + cargos - abonos;
+  const enc = (l, din) => l.map((x, i) => [x, din.includes(i) ? ENCD : i > din[0] ? ENCS : ENC]);
+  const cab = titulo => [[[titulo, TIT]], [[`${crNombre(r.proveedor)} · ${suc}`, NEG]], [['Desde', NEG], [fec(r.desde || r.primero), FECB], ['Hasta', NEG], [fec(r.hasta), FECB]]];
+
+  const h1 = [...cab('ESTADO DE CUENTA DE CRÉDITOS'), []];
+  const n = r.movimientos.length, f0 = 12, fz = f0 + n;       // f0 = renglón del saldo inicial; los movimientos van de f0+1 a fz
+  h1.push([['Saldo inicial', T], [pesos(ini), DIN]], [['+ Créditos', T], [pesos(cargos), DIN, `G${fz + 1}`]], [['− Abonos', T], [pesos(abonos), DIN, `H${fz + 1}`]],
+    [['Saldo que debes', NEG], [pesos(saldo), DINB, 'B5+B6-B7']], [['A tu favor sin usar', T], [pesos(cts(r.a_favor)), DIN]], []);
+  h1.push(enc(['Fecha', 'Movimiento', 'Tienda', 'Orden del crédito', 'Vence', 'Folio o referencia', 'Crédito', 'Abono', 'Saldo', 'Detalle'], [6, 7, 8]));
+  h1.push([[fec(r.desde || r.primero), FEC], ['Saldo inicial', NEG], '', '', '', '', '', '', [pesos(ini), DINB, 'B5'], '']);
+  let s = ini;
+  r.movimientos.forEach((m, i) => {
+    const f = f0 + 1 + i, cargo = cts(m.cargo), abono = cts(m.abono); s += cargo - abono;
+    h1.push([[fec(m.fecha), FEC], [cargo ? 'Crédito nuevo' : 'Abono · ' + (CR_FORMA[m.forma] || m.forma), T], [m.tienda, T], [m.orden || '', T], [fec(m.vence), FEC], [m.folio || '', T],
+      cargo ? [pesos(cargo), DIN] : '', abono ? [pesos(abono), DIN] : '', [pesos(s), DIN, `I${f - 1}+G${f}-H${f}`], [cargo ? m.nota || '' : m.adelanto ? 'De un adelanto' : '', NOTA]]);
+  });
+  h1.push(['', ['Totales', NEG], '', '', '', '', [pesos(cargos), DINB, n ? `SUM(G${f0 + 1}:G${fz})` : '0'], [pesos(abonos), DINB, n ? `SUM(H${f0 + 1}:H${fz})` : '0'], [pesos(saldo), DINB, `I${fz}`], '']);
+
+  const h2 = [...cab('CRÉDITOS: CÓMO VA CADA ORDEN'), [], enc(['Orden', 'Tienda', 'Fecha', 'Vence', 'Monto', 'Abonado', 'Falta', 'Estado', 'Detalle'], [4, 5, 6])], c = r.creditos;
+  c.forEach((x, i) => { const f = 6 + i, falta = cts(x.falta), ven = falta > 0 && x.vence < r.hasta;
+    h2.push([[x.orden || '', T], [x.tienda, T], [fec(x.fecha), FEC], [fec(x.vence), FEC], [pesos(cts(x.monto)), DIN], [pesos(cts(x.abonado)), DIN], [pesos(falta), DIN, `E${f}-F${f}`],
+      [falta <= 0 ? 'Pagado' : falta < 100 && cts(x.abonado) ? 'Pagado (centavos)' : ven ? 'Vencido' : cts(x.abonado) ? 'Con abonos' : 'Por pagar', ven && falta >= 100 ? ROJ : TS], [x.nota || '', NOTA]]); });
+  h2.push([['Totales', NEG], '', '', '', ...['E', 'F', 'G'].map((L, i) => [pesos(suma(c, ['monto', 'abonado', 'falta'][i])), DINB, c.length ? `SUM(${L}6:${L}${5 + c.length})` : '0']), '', '']);
+
+  const h3 = [...cab('PAGOS: CADA DEPÓSITO O TRANSFERENCIA COMPLETO'), [], enc(['Fecha', 'Tienda', 'Forma de pago', 'Folio o referencia', 'Pagado', 'A créditos', 'A pedidos de contado', 'A favor sin usar'], [4, 5, 6, 7])], g = r.pagos;
+  g.forEach(x => h3.push([[fec(x.fecha), FEC], [x.tienda, T], [CR_FORMA[x.forma] || x.forma, T], [x.folio || '', T], ...['monto', 'a_creditos', 'a_contado', 'a_favor'].map(k => [pesos(cts(x[k])), DIN])]));
+  h3.push([['Totales', NEG], '', '', '', ...['E', 'F', 'G', 'H'].map((L, i) => [pesos(suma(g, ['monto', 'a_creditos', 'a_contado', 'a_favor'][i])), DINB, g.length ? `SUM(${L}6:${L}${5 + g.length})` : '0'])]);
+
+  return { cargos: pesos(cargos), abonos: pesos(abonos), saldo: pesos(saldo), blob: XLSX_MINI.libroFino([
+    { nombre: 'Estado de cuenta', filas: h1, anchos: [21, 29, 12, 20, 13, 46, 15, 15, 15, 95], fija: 0 },
+    { nombre: 'Créditos', filas: h2, anchos: [20, 13, 13, 13, 15, 15, 15, 20, 95], fija: 5 },
+    { nombre: 'Pagos', filas: h3, anchos: [13, 13, 22, 46, 15, 15, 21, 17], fija: 5 }]) };
+}
+// Excel con formato: pesos, fechas, encabezado de color y renglones fijos. Los estilos son los números de libroEstadoCuenta.
+XLSX_MINI.libroFino = function (hojas) {
+  const e = s => String(s ?? '').slice(0, 32000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006';
+  const hoja = (h, k) => `${X}<worksheet xmlns="${NS}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"${k ? '' : ' tabSelected="1"'}>${h.fija ? `<pane ySplit="${h.fija}" topLeftCell="A${h.fija + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><cols>${h.anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${
+    h.filas.map((f, r) => `<row r="${r + 1}">${f.map((c, i) => { if (!c || c[0] === '') return ''; const a = `r="${String.fromCharCode(65 + i)}${r + 1}" s="${c[1]}"`;
+      return typeof c[0] === 'number' ? `<c ${a}>${c[2] ? `<f>${e(c[2])}</f>` : ''}<v>${c[0]}</v></c>` : `<c ${a} t="inlineStr"><is><t xml:space="preserve">${e(c[0])}</t></is></c>`; }).join('')}</row>`).join('')
+    }</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const xf = (num, fu, fi, bo, al = '') => `<xf numFmtId="${num}" fontId="${fu}" fillId="${fi}" borderId="${bo}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${al ? ` applyAlignment="1"><alignment ${al}/></xf>` : '/>'}`;
+  const letra = x => `<font>${x}<name val="Calibri"/></font>`;
+  const estilos = `${X}<styleSheet xmlns="${NS}"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="6">${
+    letra('<sz val="11"/>')}${letra('<b/><sz val="11"/>')}${letra('<b/><sz val="15"/><color rgb="FF14305C"/>')}${letra('<b/><sz val="11"/><color rgb="FFFFFFFF"/>')}${letra('<b/><sz val="11"/><color rgb="FFB42318"/>')}${letra('<sz val="10"/><color rgb="FF5B6472"/>')}</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14305C"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">${
+    [xf(0, 0, 0, 0), xf(0, 1, 0, 0), xf(0, 2, 0, 0), xf(0, 3, 2, 0), xf(165, 0, 0, 0, 'horizontal="left"'), xf(164, 0, 0, 0), xf(164, 1, 0, 0), xf(165, 1, 0, 0, 'horizontal="left"'), xf(0, 3, 2, 0, 'horizontal="right"'), xf(0, 4, 0, 0, 'horizontal="left" indent="1"'), xf(0, 5, 0, 0, 'horizontal="left" indent="1"'), xf(0, 3, 2, 0, 'horizontal="left" indent="1"'), xf(0, 0, 0, 0, 'horizontal="left" indent="1"')].join('')}</cellXfs></styleSheet>`;
+  return XLSX_MINI._zip([
+    ['[Content_Types].xml', `${X}<Types xmlns="${PK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="${PK}/relationships"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${NS}" xmlns:r="${OD}"><sheets>${hojas.map((h, i) => `<sheet name="${e(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${PK}/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${OD}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="${OD}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', estilos], ...hojas.map((h, i) => [`xl/worksheets/sheet${i + 1}.xml`, hoja(h, i)])]);
+};
+// Foto para pagos ya registrados (paso 94): una sola foto puede cubrir varios pagos. No cambia montos ni créditos.
+Object.assign(MENSAJES, { sin_pagos: 'Marca al menos un pago.', foto_no_guardada: 'La foto no llegó a la nube. Vuelve a intentarlo.', pagos_cambiaron: 'Alguno de esos pagos ya no existe. Vuelve a abrir Créditos.' });
+function formFotoPagos(g0) {
+  const lista = CR.datos.pagos.filter(g => g.id === g0.id || (!g.foto && g.tienda_id === g0.tienda_id && g.proveedor_id === g0.proveedor_id));
+  let subida = null;   // si falla el guardado, no se vuelve a subir la misma foto
+  crAbrir(`<h3>${g0.foto ? 'Cambiar foto' : 'Agregar foto'} del comprobante</h3>
+      <p class="suave" style="margin-top:-4px">${esc(g0.tienda)} · ${esc(crNombre(g0.proveedor))}. Si en la foto salen varios tickets, marca todos los pagos que se ven.</p>
+      <div><label>Foto</label><input type="file" id="cfFoto" accept="image/*"></div>
+      <div id="cfPagos">${lista.map(g => `<label style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--borde, #ddd);color:var(--texto);cursor:pointer">
+        <input type="checkbox" value="${g.id}" ${g.id === g0.id ? 'checked' : ''} style="width:22px;height:22px;flex-shrink:0">
+        <span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${dinero(g.monto)}</b> · ${esc(crFecha(g.fecha))} · ${CR_FORMA[g.forma] || esc(g.forma)}${g.referencia ? `<br><small>${esc(g.referencia)}</small>` : ''}</span></label>`).join('')}</div>
+      <p class="suave" id="cfQueda" aria-live="polite"></p><div id="cfMsg"></div>
+      <div class="pie"><button class="sec" id="cfNo">Cancelar</button><button class="verde" id="cfOk">Guardar foto</button></div>`);
+  const marcados = () => [...document.querySelectorAll('#cfPagos input:checked')].map(x => x.value);
+  const cuenta = () => { const m = marcados(); $('cfQueda').textContent = `${m.length} pago${m.length === 1 ? '' : 's'} · ${dinero(crSuma(lista.filter(g => m.includes(g.id)), 'monto'))}`; };
+  cuenta(); $('cfPagos').onchange = () => { cuenta(); msg('cfMsg', ''); }; $('cfFoto').onchange = () => { subida = null; };
+  $('cfOk').onclick = async () => {
+    const m = marcados();
+    if (!$('cfFoto').files[0]) { msg('cfMsg', 'Elige la foto.'); return; }
+    if (!m.length) { msg('cfMsg', MENSAJES.sin_pagos); return; }
+    const otra = e => { if ($('cfOk')) { $('cfOk').disabled = false; msg('cfMsg', e); } };
+    $('cfOk').disabled = true; msg('cfMsg', 'Guardando…', 'aviso');
+    try { subida = subida || await subirComprobante(crId(), 2400); }
+    catch (e) { console.error(e); otra('No se pudo subir la foto. Revisa el internet y que el archivo sea una foto.'); return; }
+    const r = await rpc('poner_foto_pagos', { p_pagos: m, p_foto: subida });
+    if (!r || !r.ok) { otra(faltaFuncion(r) ? 'Falta instalar el paso 94 en Supabase.' : esc(textoError(r))); return; }
+    if ((r.sobran || []).length) sb.storage.from('comprobantes').remove(r.sobran).catch(() => {});
+    if (S.vista === 'creditos') vistaCreditos(m.length === 1 ? 'Foto guardada en el pago.' : `Foto guardada en ${m.length} pagos.`);
   };
 }
 async function quitarPagoProv(g) {
