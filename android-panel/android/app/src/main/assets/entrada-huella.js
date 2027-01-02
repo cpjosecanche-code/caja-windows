@@ -34,7 +34,7 @@
     } catch (e) {}
   }
   const caja = document.createElement('div'); caja.id = 'huellaCaja'; caja.style.display = 'none';
-  caja.innerHTML = '<button type="button" id="btnHuella" style="width:100%;margin-top:14px;min-height:54px">👆 Entrar con huella</button>'
+  caja.innerHTML = '<button type="button" id="btnHuella" style="width:100%;margin-top:14px;min-height:54px">Entrar con huella</button>'
     + '<div id="huellaMsg" class="suave" style="text-align:center;margin-top:6px"></div>'
     + '<div class="suave" style="text-align:center;margin-top:10px">o con tu contraseña</div>';
   $('vLogin').insertBefore(caja, $('vLogin').querySelector('label'));
