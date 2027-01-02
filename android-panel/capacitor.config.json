@@ -1,6 +1,6 @@
 {
   "appId": "mx.modelorama.panel",
-  "appName": "Panel Modelorama",
+  "appName": "Pos Mode",
   "webDir": "www",
   "server": {
     "url": "https://caja-modelorama.modeloramas-tenabo.workers.dev/panel.html",

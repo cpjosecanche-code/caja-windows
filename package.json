@@ -1,7 +1,7 @@
 {
   "name": "caja-modelorama",
   "productName": "Caja Modelorama",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Caja del punto de venta de los Modeloramas San José (Tenabo) y Pioneros (Hecelchakán)",
   "author": "José Manuel",
   "license": "UNLICENSED",
@@ -46,7 +46,8 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Caja Modelorama",
+      "shortcutName": "Pos Mode",
+      "uninstallDisplayName": "Pos Mode ${version}",
       "deleteAppDataOnUninstall": false
     },
     "publish": [

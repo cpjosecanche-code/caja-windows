@@ -255,7 +255,7 @@ function arrancar() {
 function crearInicio() {
   if (ventanaInicio) { if (ventanaInicio.isMinimized()) ventanaInicio.restore(); ventanaInicio.show(); ventanaInicio.focus(); return; }
   ventanaInicio = new BrowserWindow({
-    width: 620, height: 420, resizable: false, maximizable: false, show: false, title: 'Modelorama', icon: ICONO,
+    width: 620, height: 420, resizable: false, maximizable: false, show: false, title: 'Pos Mode', icon: ICONO,
     backgroundColor: '#EEF2F8', autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
   });
@@ -307,14 +307,14 @@ function abrirPanel(resto) {
 }
 function crearPanel(url) {
   const w = ventanaPanel = new BrowserWindow({
-    width: 1366, height: 768, minWidth: 900, minHeight: 600, show: false, title: 'Panel — Modelorama', icon: ICONO,
+    width: 1366, height: 768, minWidth: 900, minHeight: 600, show: false, title: 'Panel — Pos Mode', icon: ICONO,
     backgroundColor: '#EEF2F8', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload-panel.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true }
   });
   w.setMenu(null);
   w.once('ready-to-show', () => { w.maximize(); w.show(); });
   w.loadURL(url);
-  w.on('page-title-updated', e => { e.preventDefault(); w.setTitle((w.webContents.getTitle() || 'Panel — Modelorama') + '   ·   versión ' + app.getVersion()); });
+  w.on('page-title-updated', e => { e.preventDefault(); w.setTitle((w.webContents.getTitle() || 'Panel — Pos Mode') + '   ·   versión ' + app.getVersion()); });
 
   // Ventanas que abre el panel: las de imprimir (reportes, etiquetas) se quedan dentro del programa;
   // la Revisión de cobros se abre en esta misma ventana; "Punto de venta" del propietario y páginas de fuera, en el navegador.
@@ -359,7 +359,7 @@ function crearPanel(url) {
 function crearVentana() {
   ventana = new BrowserWindow({
     width: 1366, height: 768, minWidth: 1000, minHeight: 640,
-    show: false, title: 'Caja — Modelorama', icon: ICONO, backgroundColor: '#EEF2F8', autoHideMenuBar: true,
+    show: false, title: 'Caja — Pos Mode', icon: ICONO, backgroundColor: '#EEF2F8', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -433,7 +433,7 @@ function crearVentana() {
 
 function ponerTitulo() {
   if (!ventana || ventana.isDestroyed()) return;
-  const t = ventana.webContents.getTitle() || 'Caja — Modelorama';
+  const t = ventana.webContents.getTitle() || 'Caja — Pos Mode';
   ventana.setTitle(`${t}   ·   versión ${app.getVersion()}` + (actualizacion.lista ? `   ·   versión ${actualizacion.version} lista: se instala al cerrar el programa` : ''));
 }
 
@@ -842,8 +842,8 @@ async function verVersion() {
   const botones = [actualizacion.lista ? 'Instalar ahora' : 'Buscar versión nueva', 'Abrir carpeta de datos', 'Cerrar'];
   const c = leerConfig();
   const { response } = await dialog.showMessageBox(ventana, {
-    type: 'info', title: 'Caja Modelorama', buttons: botones, cancelId: 2, defaultId: 2, noLink: true,
-    message: `Caja Modelorama — versión ${app.getVersion()}`,
+    type: 'info', title: 'Pos Mode', buttons: botones, cancelId: 2, defaultId: 2, noLink: true,
+    message: `Pos Mode — versión ${app.getVersion()}`,
     detail: `Actualizaciones: ${actualizacion.estado}\n`
       + `Impresora de tickets: ${c.impresora || 'la predeterminada de Windows'} (Ctrl+Shift+P para cambiarla)\n`
       + `Arranque automático: ${c.arranqueAutomatico === false ? 'apagado' : 'prendido'}\n\n`

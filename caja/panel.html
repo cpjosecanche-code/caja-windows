@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="panel-version" content="2026-12-29-mermas">
-<title>Panel — Modelorama</title>
+<meta name="panel-version" content="2027-01-02-pos-mode">
+<title>Panel — Pos Mode</title>
 <link rel="manifest" href="panel.webmanifest"><meta name="theme-color" content="#0B2350">
 <script>try { if (localStorage.getItem('panel-tema') === 'oscuro') document.documentElement.classList.add('oscuro'); } catch (e) {}</script>
 <link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
@@ -425,7 +425,7 @@
 <div id="cabecera">
 <div class="barra">
   <button id="btnMenu" class="oculto" title="Ocultar o mostrar el menú" aria-label="Menú">☰</button>
-  <h1>Panel · <b>Modelorama</b></h1>
+  <h1>Panel · <b>Pos Mode</b></h1>
   <div class="esp"></div>
   <span id="quien"></span>
   <button id="btnAvisos" class="oculto" aria-expanded="false" aria-controls="avisosPanel"></button>
@@ -6609,7 +6609,7 @@ async function pintarAvisosApp(mensaje) {
   $('auCel').innerHTML = `<div class="tarjeta" style="margin-top:18px">
     <h3 style="margin-top:0">📱 Notificaciones en este celular (app)</h3>
     ${mensaje || ''}
-    ${permiso === 'denied' ? `<div class="msg err">Las notificaciones de la app están <b>bloqueadas</b>. En el celular: Ajustes → Aplicaciones → <b>Panel Modelorama</b> →
+    ${permiso === 'denied' ? `<div class="msg err">Las notificaciones de la app están <b>bloqueadas</b>. En el celular: Ajustes → Aplicaciones → <b>Pos Mode</b> →
         Notificaciones → Permitir. Luego vuelve a tocar Activar.</div>`
       : activas ? '<div class="msg ok">Activadas en este celular. Te avisa aunque la app esté cerrada.</div>'
       : '<p>Actívalas para que te llegue un aviso cada vez que una caja pida autorización.</p>'}
@@ -6618,7 +6618,7 @@ async function pintarAvisosApp(mensaje) {
       ${!activas ? '<button class="verde" id="auActivar">🔔 Activar notificaciones</button>' : ''}
       ${activas ? '<button class="sec" id="auProbar">Mandar una prueba</button><button class="sec" id="auQuitar">Desactivar en este celular</button>' : ''}
     </div>
-    <p class="suave" style="margin-bottom:0">Si no te llegan con la pantalla apagada: Ajustes → Aplicaciones → Panel Modelorama → Batería → <b>Sin restricciones</b>.</p>
+    <p class="suave" style="margin-bottom:0">Si no te llegan con la pantalla apagada: Ajustes → Aplicaciones → Pos Mode → Batería → <b>Sin restricciones</b>.</p>
   </div>`;
   if ($('auActivar')) $('auActivar').onclick = async () => {
     const aviso = t => pintarAvisosApp(`<div class="msg err">${t}</div>`);
@@ -6666,7 +6666,7 @@ async function pintarAvisosCelular(mensaje) {
       ${AU.instalar && !instalada ? '<button class="sec" id="auInstalar">⬇ Instalar como app</button>' : ''}
     </div>
     ${!instalada ? `<p class="suave" style="margin-bottom:0">Para tenerla como app: en Chrome toca <b>⋮</b> → <b>Instalar app</b> (o "Agregar a pantalla principal").
-      Así se abre con un toque y las notificaciones llegan con el ícono de Modelorama.</p>` : ''}
+      Así se abre con un toque y las notificaciones llegan con el ícono de Pos Mode.</p>` : ''}
   </div>`;
   if ($('auActivar')) $('auActivar').onclick = activarAvisosCelular;
   if ($('auProbar')) $('auProbar').onclick = async () => {

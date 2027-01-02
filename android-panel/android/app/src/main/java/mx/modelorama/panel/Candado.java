@@ -116,7 +116,7 @@ class Candado {
             boton.setVisibility(View.GONE); return;
         }
         boton.setVisibility(View.VISIBLE);
-        lector.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Panel Modelorama")
+        lector.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Pos Mode")
             .setSubtitle("Desbloquea para entrar").setAllowedAuthenticators(CON).setConfirmationRequired(false).build());
     }
 

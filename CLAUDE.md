@@ -492,3 +492,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   (3) NADIE AUTORIZA LO DE SU CAJA: `autorizar()` y el segundo conteo de `hacer_corte` en la nube; `esMiCaja` en la caja (lista y sin internet). El propietario sí. Lo que ya se hizo sin internet ('LOCAL') no se rechaza.
   Pruebas: `BASE=t98 python3 pruebas/mermas_encargado.py` 102/102 (Postgres local) y `base_igual.py` 4,461 iguales (la caja 1.18.1 puede seguir trabajando con la base nueva).
 - PUBLICADA la 1.19.0 (29 dic 2026, 23:10): pasos 93 a 98 instalados en Supabase ese día, con las cajas cerradas. Lo que arriba diga "sin publicar" de los pasos 93 a 98 ya está publicado.
+- Versión 1.20.0 (2 ene 2027, rama `prueba-1.20.0`, sin SQL; NO publicada: espera su "publícala"): EL SISTEMA SE LLAMA **Pos Mode** (decisión del propietario). Cambia en ventanas, entrada, panel, acceso directo, lista de
+  programas de Windows y app de Android. NO cambia en los tickets, los reportes ni la página web: ahí sigue el nombre de la tienda ("Modelorama San José").
+  **`productName` se queda "Caja Modelorama" A PROPÓSITO**: de ahí sale la carpeta `%APPDATA%\Caja Modelorama` (ventas sin subir, impresora, cámara). Tampoco cambiar appId, `name`, `modelorama-panel`, direcciones ni `respaldo_modelorama`.
+  App de Android: trae el candado con huella (`Candado.java`, antes rama `android-huella`): huella, rostro o PIN del celular al abrir y tras 5 min fuera; se ofrece una vez ya dentro del panel. La APK de prueba sale de las ramas `android-*`.

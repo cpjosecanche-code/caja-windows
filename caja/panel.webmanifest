@@ -1,6 +1,6 @@
 {
   "id": "panel",
-  "name": "Modelorama · Panel del propietario",
+  "name": "Pos Mode · Panel del propietario",
   "short_name": "Panel",
   "description": "Autorizaciones de las cajas, ventas e inventarios de San José y Pioneros.",
   "start_url": "panel.html",
