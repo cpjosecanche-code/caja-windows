@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,6 +31,7 @@ import com.getcapacitor.BridgeActivity;
 class Candado {
     private static final int CON = Authenticators.BIOMETRIC_WEAK | Authenticators.DEVICE_CREDENTIAL;
     private static final String CLAVE = "activado";   // "si" | "no" | sin valor = todavía no se le pregunta
+    private static final String FUERA = "fuera";      // true = nadie ha entrado al panel (se ve la entrada, no las ventas)
     // Del proceso, no de la pantalla: si Android rehace la pantalla no se vuelve a pedir; si cierra la app, sí
     private static boolean abierta = false;
     private static long salida = -1;
@@ -46,13 +46,15 @@ class Candado {
     private Button boton;
     private boolean pedidoSolo, alFrente, preguntando;
 
-    Candado(BridgeActivity a) {
-        act = a;
+    private final Runnable alActivar;
+
+    Candado(BridgeActivity a, Runnable alActivar) {
+        act = a; this.alActivar = alActivar;
         pref = a.getSharedPreferences("candado", Context.MODE_PRIVATE);
         lector = new BiometricPrompt(a, ContextCompat.getMainExecutor(a), new BiometricPrompt.AuthenticationCallback() {
-            @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult r) { abrir(); }
+            @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult r) { if (!responder(true)) abrir(); }
             @Override public void onAuthenticationError(int codigo, @NonNull CharSequence mensaje) {
-                if (tapa != null) texto.setText("Usa tu huella, tu rostro o el PIN de tu celular.");
+                if (!responder(false) && tapa != null) texto.setText("Usa tu huella, tu rostro o el PIN de tu celular.");
             }
         });
         atras = new OnBackPressedCallback(false) {
@@ -61,16 +63,16 @@ class Candado {
         a.getOnBackPressedDispatcher().addCallback(a, atras);
     }
 
-    private boolean activado() { return "si".equals(pref.getString(CLAVE, "")); }
-    private boolean sePuede() { return BiometricManager.from(act).canAuthenticate(CON) == BiometricManager.BIOMETRIC_SUCCESS; }
+    boolean activado() { return "si".equals(pref.getString(CLAVE, "")); }
+    boolean sePuede() { return BiometricManager.from(act).canAuthenticate(CON) == BiometricManager.BIOMETRIC_SUCCESS; }
+    private boolean prueba() { return (act.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
     private long espera() {   // solo la app de pruebas (debuggable) puede acortar los 5 minutos
-        boolean prueba = (act.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        return prueba ? pref.getLong("espera_prueba", ReglaCandado.ESPERA_MS) : ReglaCandado.ESPERA_MS;
+        return prueba() ? pref.getLong("espera_prueba", ReglaCandado.ESPERA_MS) : ReglaCandado.ESPERA_MS;
     }
     private WebView web() { return act.getBridge() == null ? null : act.getBridge().getWebView(); }
 
     void alEmpezar() {   // onStart: antes de que se vea nada
-        if (ReglaCandado.pedir(activado(), abierta, salida, SystemClock.elapsedRealtime(), espera())) tapar();
+        if (ReglaCandado.pedir(activado() && !pref.getBoolean(FUERA, false), abierta, salida, SystemClock.elapsedRealtime(), espera())) tapar();
         ocultarEnRecientes(activado());
     }
     void alVolver() {   // onResume
@@ -116,6 +118,9 @@ class Candado {
             boton.setVisibility(View.GONE); return;
         }
         boton.setVisibility(View.VISIBLE);
+        autenticar();
+    }
+    private void autenticar() {
         lector.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Pos Mode")
             .setSubtitle("Desbloquea para entrar").setAllowedAuthenticators(CON).setConfirmationRequired(false).build());
     }
@@ -128,27 +133,41 @@ class Candado {
         if (w != null) { w.setVisibility(View.VISIBLE); w.requestFocus(); }
     }
 
-    // Quita la sesión del panel y el candado; hay que escribir la contraseña. Si no se pudo quitar la sesión, sigue bloqueada.
-    // Solo se borra la sesión: lo demás (sobres escaneados sin subir) se conserva.
+    // Aparta la sesión del panel y enseña la entrada, donde se elige contraseña o huella (assets/entrada-huella.js).
+    // Si no se pudo apartar (sin internet no carga la página), sigue bloqueada.
     private void conContrasena() {
-        new AlertDialog.Builder(act).setTitle("Entrar con contraseña")
-            .setMessage("Se cerrará tu cuenta en este celular y tendrás que escribir tu correo y contraseña.")
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Continuar", (x, y) -> {
-                WebView w = web(); String url = act.getBridge().getServerUrl();
-                if (w == null || url == null) { avisar(); return; }
-                Uri u = Uri.parse(url);
-                String js = "(function(){try{if(location.origin!=='" + u.getScheme() + "://" + u.getAuthority() + "')return 'no';"
-                    + "try{sb.auth.signOut({scope:'local'}).catch(function(){})}catch(e){}"
-                    + "localStorage.removeItem('modelorama-panel');"
-                    + "return localStorage.getItem('modelorama-panel')===null?'ok':'no'}catch(e){return 'no'}})()";
-                w.evaluateJavascript(js, r -> {
-                    if (!"\"ok\"".equals(r)) { avisar(); return; }
-                    pref.edit().remove(CLAVE).apply(); ocultarEnRecientes(false);
-                    w.loadUrl(url); abrir();
-                });
-            }).show();
+        WebView w = web();
+        if (w == null) { avisar(); return; }
+        w.evaluateJavascript("(function(){try{return window.__apartarSesion&&window.__apartarSesion()?'ok':'no'}catch(e){return 'no'}})()", r -> {
+            if (!"\"ok\"".equals(r)) { avisar(); return; }
+            sesion(false); abrir();
+        });
     }
+
+    // ---- Lo que pide la entrada del panel (CandadoPlugin) ----
+    interface Respuesta { void lista(boolean ok, String mensaje); }
+    private Respuesta pendiente;
+
+    // hay = alguien está dentro del panel. Sin nadie dentro no se tapa: la entrada ya pide huella o contraseña.
+    void sesion(boolean hay) {
+        if (prueba() && pref.getBoolean("sesion_fija", false)) return;   // solo la app de pruebas: en el emulador no hay cuenta
+        boolean antes = pref.getBoolean(FUERA, false);
+        pref.edit().putBoolean(FUERA, !hay).apply();
+        if (hay && antes) { abierta = true; salida = -1; }
+    }
+    void huella(Respuesta r) {
+        if (tapa != null || pendiente != null) { r.lista(false, ""); return; }
+        if (!sePuede()) { r.lista(false, "Tu celular no tiene huella ni PIN activos. Entra con tu contraseña."); return; }
+        pendiente = r; autenticar();
+    }
+    private boolean responder(boolean ok) {
+        Respuesta r = pendiente; if (r == null) return false;
+        pendiente = null;
+        if (ok) { pref.edit().putBoolean(FUERA, false).apply(); abierta = true; salida = -1; }
+        r.lista(ok, ok ? "" : "No se usó la huella. Toca el botón para intentar otra vez o usa tu contraseña.");
+        return true;
+    }
+    void quitar() { pref.edit().remove(CLAVE).remove(FUERA).apply(); ocultarEnRecientes(false); }
     private void avisar() { if (tapa != null) texto.setText("No se pudo abrir la entrada. Revisa el internet y vuelve a intentar."); }
 
     // Se ofrece una vez, cuando ya hay alguien dentro del panel y el celular tiene huella o PIN
@@ -162,7 +181,7 @@ class Candado {
             new AlertDialog.Builder(act).setTitle("¿Proteger el panel con tu huella?")
                 .setMessage("Se pedirá tu huella, tu rostro o el PIN del celular al abrir la app y después de 5 minutos fuera de ella.")
                 .setCancelable(false)
-                .setPositiveButton("Sí, activar", (x, y) -> { preguntando = false; pref.edit().putString(CLAVE, "si").apply(); ocultarEnRecientes(true); tapar(); pedidoSolo = true; pedir(); })
+                .setPositiveButton("Sí, activar", (x, y) -> { preguntando = false; pref.edit().putString(CLAVE, "si").apply(); alActivar.run(); ocultarEnRecientes(true); tapar(); pedidoSolo = true; pedir(); })
                 .setNegativeButton("No", (x, y) -> { preguntando = false; pref.edit().putString(CLAVE, "no").apply(); abierta = true; })
                 .show();
         });

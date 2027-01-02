@@ -496,3 +496,7 @@ El dueño, José Manuel, no sabe programar: explícale todo en español sencillo
   programas de Windows y app de Android. NO cambia en los tickets, los reportes ni la página web: ahí sigue el nombre de la tienda ("Modelorama San José").
   **`productName` se queda "Caja Modelorama" A PROPÓSITO**: de ahí sale la carpeta `%APPDATA%\Caja Modelorama` (ventas sin subir, impresora, cámara). Tampoco cambiar appId, `name`, `modelorama-panel`, direcciones ni `respaldo_modelorama`.
   App de Android: trae el candado con huella (`Candado.java`, antes rama `android-huella`): huella, rostro o PIN del celular al abrir y tras 5 min fuera; se ofrece una vez ya dentro del panel. La APK de prueba sale de las ramas `android-*`.
+- Entrar con huella O con contraseña en UNA sola pantalla (2 ene 2027, rama `android-entrada-huella`, solo la app de Android; sin cambios en `caja/`, Windows ni Supabase). Antes, con "Salir" la app pedía la huella y luego la contraseña.
+  `assets/entrada-huella.js` lo mete la app en panel.html al cargar (`MainActivity.onPageFinished`; usa `#vLogin`, `#vApp`, `#btnEntrar`, `#btnSalir`, `#lgCorreo` y `clienteTemporal`: si cambian en el panel, revisar ese archivo) y habla con
+  `CandadoPlugin`. La contraseña NUNCA se guarda: con la huella puesta, "Salir" aparta la sesión (`panel-apartada`) y la huella la regresa; si entran con contraseña, la apartada se cierra en la nube. `fuera` (preferencia) = nadie dentro → no se tapa.
+  Pruebas: `pruebas/entrada_huella.py` 14/14 (app simulada) y `pruebas/candado_android.py` (emulador, en GitHub Actions).

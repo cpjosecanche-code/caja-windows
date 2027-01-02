@@ -101,7 +101,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: python3 pruebas/candado_android.py android-panel/android/app/build/outputs/apk/debug/app-debug.apk
+          script: pip install -q --break-system-packages websocket-client && python3 pruebas/candado_android.py android-panel/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Miniaturas de las pantallas en el registro
         if: always()
         run: |

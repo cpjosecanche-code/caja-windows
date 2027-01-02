@@ -14,20 +14,35 @@ import androidx.activity.EdgeToEdge;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.getcapacitor.PluginHandle;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 
 public class MainActivity extends BridgeActivity {
     private Candado candado;   // huella (25 dic)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(Descargas.class);
+        registerPlugin(Descargas.class); registerPlugin(CandadoPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         crearCanalAvisos();
-        candado = new Candado(this);
+        candado = new Candado(this, () -> {
+            PluginHandle h = getBridge().getPlugin("Candado");
+            if (h != null) ((CandadoPlugin) h.getInstance()).activado();
+        });
+        final String entrada = leerEntrada();
         // Ligas especiales del panel (abrir DMSS, WhatsApp, teléfono): las abre Android, no la app.
         Bridge b = getBridge();
         b.setWebViewClient(new BridgeWebViewClient(b) {
+            @Override
+            public void onPageFinished(WebView view, String url) {   // la huella en la pantalla de contraseña (2 ene 2027)
+                super.onPageFinished(view, url);
+                String casa = b.getServerUrl();
+                if (casa == null || url == null || entrada.isEmpty()) return;
+                Uri x = Uri.parse(casa), y = Uri.parse(url);
+                if ("https".equals(y.getScheme()) && x.getAuthority() != null && x.getAuthority().equals(y.getAuthority())) view.evaluateJavascript(entrada, null);
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -48,6 +63,15 @@ public class MainActivity extends BridgeActivity {
                 return super.shouldOverrideUrlLoading(view, request);
             }
         });
+    }
+
+    Candado candado() { return candado; }
+    private String leerEntrada() {
+        try (InputStream i = getAssets().open("entrada-huella.js")) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] t = new byte[8192]; int n;
+            while ((n = i.read(t)) > 0) o.write(t, 0, n);
+            return o.toString("UTF-8");
+        } catch (Exception e) { return ""; }
     }
 
     @Override public void onStart() { super.onStart(); candado.alEmpezar(); }
