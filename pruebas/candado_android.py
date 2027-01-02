@@ -65,9 +65,10 @@ matar(); abrir(); time.sleep(5); ok, x = esperar(lambda v: libre(v) and 'Entrar 
 js("localStorage.setItem('panel-apartada', JSON.stringify({access_token:'a',refresh_token:'b',expires_at:4e9,user:{id:'u',email:'prueba@ejemplo.com'}}))")
 time.sleep(12)   # el celular tarda unos segundos en escribirlo en su memoria
 matar(); abrir(); ok, x = esperar(lambda v: 'Desbloquea para entrar' in v or 'password="true"' in v and 'Entrar al panel' not in v); rev('con la cuenta apartada, la huella sale sola en la entrada', ok, x)
-for _ in range(3):
-    if 'Entrar con huella' in ver(): break
-    sh('input keyevent KEYCODE_BACK'); time.sleep(2)
+for _ in range(4):
+    v = ver(); print('   ', re.findall(r'text="([^"]+)"', v)[:14], flush=True)
+    if 'Entrar al panel' in v: break
+    sh('input keyevent KEYCODE_BACK'); time.sleep(4)
 ok, x = esperar(lambda v: 'Entrar con huella' in v and 'o con tu contraseña' in v, 15); rev('si la cancela, quedan los dos caminos', ok, x)
 rev('no entró sin huella', js("localStorage.getItem('panel-apartada') !== null && localStorage.getItem('modelorama-panel') === null"))
 tocar('.*Entrar con huella'); pin(); time.sleep(6)
