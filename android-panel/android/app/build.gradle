@@ -39,7 +39,7 @@ android {
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.panel
+            signingConfig System.getenv("PANEL_KEYSTORE") ? signingConfigs.panel : signingConfigs.debug   // sin llave: solo para pruebas en el emulador
         }
         release {
             signingConfig signingConfigs.panel
@@ -54,6 +54,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.biometric:biometric:1.1.0"   // candado con huella (Candado.java)
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

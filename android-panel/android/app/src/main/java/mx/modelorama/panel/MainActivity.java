@@ -16,6 +16,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private Candado candado;   // huella (25 dic)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         crearCanalAvisos();
+        candado = new Candado(this);
         // Ligas especiales del panel (abrir DMSS, WhatsApp, teléfono): las abre Android, no la app.
         Bridge b = getBridge();
         b.setWebViewClient(new BridgeWebViewClient(b) {
@@ -47,6 +49,11 @@ public class MainActivity extends BridgeActivity {
             }
         });
     }
+
+    @Override public void onStart() { super.onStart(); candado.alEmpezar(); }
+    @Override public void onResume() { super.onResume(); candado.alVolver(); }
+    @Override public void onPause() { super.onPause(); candado.alPausar(); }
+    @Override public void onStop() { super.onStop(); candado.alSalir(); }
 
     // Canal "Autorizaciones": suena y aparece arriba de la pantalla (prioridad alta).
     private void crearCanalAvisos() {
