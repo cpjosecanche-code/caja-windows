@@ -63,6 +63,7 @@ def js(c):
 matar(); prefs(300000, fija='false'); abrir(); esperar(bloq); pin(); esperar(lambda v: libre(v) and 'Entrar al panel' in v); time.sleep(3)
 matar(); abrir(); time.sleep(5); ok, x = esperar(lambda v: libre(v) and 'Entrar al panel' in v); rev('sin cuenta abierta va directo a la entrada, sin pedir la huella antes', ok, x)
 js("localStorage.setItem('panel-apartada', JSON.stringify({access_token:'a',refresh_token:'b',expires_at:4e9,user:{id:'u',email:'prueba@ejemplo.com'}}))")
+time.sleep(12)   # el celular tarda unos segundos en escribirlo en su memoria
 matar(); abrir(); ok, x = esperar(lambda v: 'Desbloquea para entrar' in v or 'password="true"' in v and 'Entrar al panel' not in v); rev('con la cuenta apartada, la huella sale sola en la entrada', ok, x)
 for _ in range(3):
     if 'Entrar con huella' in ver(): break
@@ -71,6 +72,9 @@ ok, x = esperar(lambda v: 'Entrar con huella' in v and 'o con tu contraseña' in
 rev('no entró sin huella', js("localStorage.getItem('panel-apartada') !== null && localStorage.getItem('modelorama-panel') === null"))
 tocar('.*Entrar con huella'); pin(); time.sleep(6)
 rev('con la huella regresa la cuenta', js("localStorage.getItem('panel-apartada') === null")); rev('y queda anotado que ya abrió', 'name="fuera" value="true"' not in sh(f'run-as {P} cat shared_prefs/candado.xml') or 'Entrar al panel' in ver())
+js("localStorage.removeItem('panel-apartada'); localStorage.setItem('modelorama-panel', JSON.stringify({access_token:'a',refresh_token:'b',expires_at:4e9,user:{id:'u'}}))"); time.sleep(12)
+matar(); prefs(300000, fija='false" /><boolean name="fuera" value="true'); abrir(); ok, x = esperar(lambda v: 'Desbloquea para entrar' in v or 'password="true"' in v and 'Entrar al panel' not in v, 20)
+rev('Salir y cerrar de golpe: si la sesión seguía ahí, pide la huella', ok, x)
 matar(); prefs(300000); sh('locksettings clear --old 1234'); abrir(); ok, x = esperar(lambda v: 'no tiene huella ni PIN' in v)
 rev('si el celular se queda sin PIN, no se abre solo', ok, x)
 print('FALLAS:', mal); sys.exit(bool(mal))

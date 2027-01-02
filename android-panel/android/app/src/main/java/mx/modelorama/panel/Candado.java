@@ -43,8 +43,8 @@ class Candado {
     private final OnBackPressedCallback atras;
     private View tapa;
     private TextView texto;
-    private Button boton;
-    private boolean pedidoSolo, alFrente, preguntando;
+    private Button boton, otra;
+    private boolean esperando, pedidoSolo, alFrente, preguntando;
 
     private final Runnable alActivar;
 
@@ -72,13 +72,30 @@ class Candado {
     private WebView web() { return act.getBridge() == null ? null : act.getBridge().getWebView(); }
 
     void alEmpezar() {   // onStart: antes de que se vea nada
-        if (ReglaCandado.pedir(activado() && !pref.getBoolean(FUERA, false), abierta, salida, SystemClock.elapsedRealtime(), espera())) tapar();
+        boolean fuera = pref.getBoolean(FUERA, false);
+        if (!(fuera && abierta) && ReglaCandado.pedir(activado(), abierta, salida, SystemClock.elapsedRealtime(), espera())) {
+            tapar();
+            // Parece que nadie está dentro: se queda tapado hasta que la página confirme que no hay sesión (sesion()).
+            // No basta con la nota: si cerraron la app de golpe después de "Salir", la sesión pudo no alcanzar a apartarse.
+            if (fuera) esperarPagina();
+        }
         ocultarEnRecientes(activado());
     }
     void alVolver() {   // onResume
         alFrente = true;
         if (tapa != null && !pedidoSolo) { pedidoSolo = true; pedir(); }
         if (tapa == null && !pref.contains(CLAVE)) reloj.postDelayed(this::ofrecer, 4000);
+    }
+    private void esperarPagina() {
+        esperando = true; pedidoSolo = true;
+        texto.setText("Abriendo…"); boton.setVisibility(View.GONE); otra.setVisibility(View.GONE);
+        act.getWindow().getDecorView().postDelayed(() -> { if (esperando) yaNoEsperar(); }, 10_000);   // sin internet no carga la página
+    }
+    private void yaNoEsperar() {
+        esperando = false;
+        if (tapa == null) return;
+        texto.setText("Usa tu huella, tu rostro o el PIN de tu celular."); boton.setVisibility(View.VISIBLE); otra.setVisibility(View.VISIBLE);
+        if (alFrente) pedir(); else pedidoSolo = false;
     }
     void alPausar() { alFrente = false; reloj.removeCallbacksAndMessages(null); }
     void alSalir() { if (tapa == null) salida = SystemClock.elapsedRealtime(); }   // onStop
@@ -104,7 +121,7 @@ class Candado {
         texto.setText("Usa tu huella, tu rostro o el PIN de tu celular."); texto.setTextColor(Color.WHITE); texto.setTextSize(17);
         texto.setGravity(Gravity.CENTER); texto.setPadding(0, m / 2, 0, m);
         boton = new Button(act); boton.setText("Desbloquear"); boton.setOnClickListener(v -> pedir());
-        Button otra = new Button(act); otra.setText("Entrar con contraseña"); otra.setOnClickListener(v -> conContrasena());
+        otra = new Button(act); otra.setText("Entrar con contraseña"); otra.setOnClickListener(v -> conContrasena());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         l.addView(t); l.addView(texto); l.addView(boton, p); l.addView(otra, p);
         act.addContentView(l, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -140,7 +157,7 @@ class Candado {
         if (w == null) { avisar(); return; }
         w.evaluateJavascript("(function(){try{return window.__apartarSesion&&window.__apartarSesion()?'ok':'no'}catch(e){return 'no'}})()", r -> {
             if (!"\"ok\"".equals(r)) { avisar(); return; }
-            sesion(false); abrir();
+            abrir(); sesion(false);
         });
     }
 
@@ -153,7 +170,10 @@ class Candado {
         if (prueba() && pref.getBoolean("sesion_fija", false)) return;   // solo la app de pruebas: en el emulador no hay cuenta
         boolean antes = pref.getBoolean(FUERA, false);
         pref.edit().putBoolean(FUERA, !hay).apply();
-        if (hay && antes) { abierta = true; salida = -1; }
+        if (tapa != null) {
+            if (!esperando) return;
+            if (hay) yaNoEsperar(); else { esperando = false; abrir(); }   // hay sesión: huella · no hay: directo a la entrada
+        } else if (hay && antes) { abierta = true; salida = -1; }
     }
     void huella(Respuesta r) {
         if (tapa != null || pendiente != null) { r.lista(false, ""); return; }

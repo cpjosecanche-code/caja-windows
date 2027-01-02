@@ -74,8 +74,9 @@
   }
   // La app necesita saber si hay alguien dentro: con sesión se tapa al volver; sin sesión se va directo a la entrada
   function revisar() {
-    const dentro = ver('vApp'), fuera = ver('vLogin') && !lee(SESION), hay = dentro ? true : fuera ? false : null;
-    if (hay !== null && hay !== avisado) { avisado = hay; P.sesion({ hay }).catch(() => { avisado = null; }); if (hay) cerrarApartada(); }
+    const dentro = ver('vApp'), hay = dentro || lee(SESION) ? true : ver('vLogin') ? false : null;
+    if (hay !== null && hay !== avisado) { avisado = hay; P.sesion({ hay }).catch(() => { avisado = null; }); }
+    if (dentro) cerrarApartada();
     pintar();
   }
   P.estado().then(e => {
