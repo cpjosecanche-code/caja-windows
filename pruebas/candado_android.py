@@ -66,10 +66,10 @@ js("localStorage.setItem('panel-apartada', JSON.stringify({access_token:'a',refr
 time.sleep(12)   # el celular tarda unos segundos en escribirlo en su memoria
 matar(); abrir(); ok, x = esperar(lambda v: 'Desbloquea para entrar' in v or 'password="true"' in v and 'Entrar al panel' not in v); rev('con la cuenta apartada, la huella sale sola en la entrada', ok, x)
 for _ in range(4):
-    v = ver(); print('   ', re.findall(r'text="([^"]+)"', v)[:14], flush=True)
-    if 'Entrar al panel' in v: break
+    v = ver()
+    if 'Desbloquea para entrar' not in v: break
     sh('input keyevent KEYCODE_BACK'); time.sleep(4)
-ok, x = esperar(lambda v: 'Entrar con huella' in v and 'o con tu contraseña' in v, 15); rev('si la cancela, quedan los dos caminos', ok, x)
+ok, x = esperar(lambda v: 'Entrar con huella' in v and 'o con tu contraseña' in v, 15); rev('si la cancela, quedan los dos caminos', ok, [x, sh('uiautomator dump /sdcard/w.xml'), ver()[:600], sh('dumpsys window | grep mCurrentFocus')])
 rev('no entró sin huella', js("localStorage.getItem('panel-apartada') !== null && localStorage.getItem('modelorama-panel') === null"))
 tocar('.*Entrar con huella'); pin(); time.sleep(6)
 rev('con la huella regresa la cuenta', js("localStorage.getItem('panel-apartada') === null")); rev('y queda anotado que ya abrió', 'name="fuera" value="true"' not in sh(f'run-as {P} cat shared_prefs/candado.xml') or 'Entrar al panel' in ver())
